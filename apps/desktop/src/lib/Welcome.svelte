@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Check, LoaderCircle } from "@lucide/svelte";
+  import Logo from "./Logo.svelte";
   import { app } from "./store.svelte";
 
   // Rough download sizes, so the choice is informed.
@@ -45,59 +46,56 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
-  <div class="stagger-item px-1 pt-2 pb-4">
-    <h1 class="hero">Welcome <span>aboard</span></h1>
-    <p class="mt-1.5 text-[12.5px] leading-[1.55] text-muted">
-      Images, audio, PDFs, data and archives convert out of the box. Engines unlock more formats. Pick what you need; the rest can be added later in Settings.
-    </p>
+  <div class="stage stagger-item flex flex-col items-center px-4 pt-5 pb-4 text-center">
+    <div class="float"><Logo size={56} glow /></div>
+    <h1 class="hero mt-3 !text-[21px]">Welcome to <span>Refract</span></h1>
+    <p class="mt-1 text-[12px] leading-[1.5] text-muted">Convert and download anything. Engines unlock more formats.</p>
   </div>
   {#if app.status && picked && tools.every((t) => t.path)}
-    <div class="sect !pt-0">All engines are already installed</div>
+    <div class="sect">All engines are already installed</div>
   {:else}
-    <div class="sect !pt-0">Engines</div>
+    <div class="sect">Engines</div>
   {/if}
 
   {#if !app.status || !picked}
     <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />Looking for installed engines…</div>
   {:else}
-    <div class="card stagger min-h-0 overflow-y-auto divide-y divide-line">
+    <div class="stagger grid min-h-0 grid-cols-2 gap-1.5 overflow-y-auto">
       {#each tools as t (t.key)}
         {@const on = picked.includes(t.key)}
         {@const busy = app.installing.includes(t.key)}
         <button
-          class="row engine w-full text-left {on ? 'is-on' : ''}"
+          class="engine engine-card flex items-start gap-2 text-left {on ? 'is-on' : ''}"
           disabled={!!t.path || !t.canInstall || started}
           onclick={() => toggle(t.key)}
           role="checkbox"
           aria-checked={!!t.path || on}
         >
-          <span class="check" class:is-done={!!t.path}>
+          <span class="check mt-px" class:is-done={!!t.path}>
             {#if busy}<LoaderCircle size={11} class="animate-spin" />{:else if t.path || on}<Check size={11} strokeWidth={3} />{/if}
           </span>
           <div class="min-w-0 flex-1">
-            <div class="flex items-baseline gap-1.5">
-              <span class="font-medium">{LABEL[t.key] ?? t.name}</span>
-              <span class="text-[10.5px] text-muted/70">{t.path ? "Installed" : (SIZE[t.key] ?? "")}</span>
-            </div>
-            <div class="truncate text-[11px] text-muted" title={t.unlocks}>
+            <div class="truncate text-[12.5px] font-medium">{LABEL[t.key] ?? t.name}</div>
+            <div class="truncate text-[10.5px] text-muted" title={t.unlocks}>
               {#if busy}{app.installing[0] === t.key ? "Installing…" : "Queued"}{:else}{t.unlocks}{/if}
             </div>
+            <div class="text-[10px] {t.path ? 'text-ok' : 'text-muted/70'}">{t.path ? "Installed" : (SIZE[t.key] ?? "")}</div>
           </div>
         </button>
       {/each}
     </div>
-    <div class="flex items-center gap-2 pt-3">
+    <div class="flex flex-col gap-2 pt-3">
       {#if started}
-        <span class="min-w-0 flex-1 truncate text-[11.5px] text-muted">
+        <span class="truncate text-center text-[11.5px] text-muted">
           {app.installing.length ? `Installing ${app.installing.length} engine${app.installing.length === 1 ? "" : "s"}…` : "All done"}
         </span>
-        <button class="btn-primary" onclick={finish}>Continue</button>
+        <button class="btn-primary w-full justify-center !h-9" onclick={finish}>Continue</button>
       {:else}
-        {#if picked.length}<button class="chip" onclick={finish}>Skip</button>{/if}
-        <span class="flex-1"></span>
-        <button class="btn-primary" onclick={go}>
-          {picked.length ? `Install ${picked.length} engine${picked.length === 1 ? "" : "s"}` : "Get started"}
+        <button class="btn-primary w-full justify-center !h-9" onclick={go}>
+          {picked.length ? `Install ${picked.length} engine${picked.length === 1 ? "" : "s"} and get started` : "Get started"}
         </button>
+        {#if picked.length}<button class="text-[11.5px] text-muted hover:text-fg" onclick={finish}>Skip for now</button>{/if}
+        <p class="text-center text-[11px] text-muted/80">You can add engines later in Settings</p>
       {/if}
     </div>
   {/if}
