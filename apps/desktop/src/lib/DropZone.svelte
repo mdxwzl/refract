@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { ArrowRight, FilePlus2, FolderOpen, FolderPlus, Link } from "@lucide/svelte";
+  import { ArrowRight, FilePlus2, FoldVertical, FolderOpen, FolderPlus, Link, Trash2 } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import { historyMenu } from "./menus";
   import { formatColor } from "./util";
   import type { Snippet } from "svelte";
 
@@ -20,6 +21,19 @@
     const h = Math.round(m / 60);
     if (h < 24) return `${h} h ago`;
     return `${Math.round(h / 24)} d ago`;
+  }
+
+  let confirmClear = $state(false);
+  let clearTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearClick() {
+    if (!confirmClear) {
+      confirmClear = true;
+      clearTimer = setTimeout(() => (confirmClear = false), 3000);
+      return;
+    }
+    clearTimeout(clearTimer);
+    confirmClear = false;
+    app.clearHistory();
   }
 
   function openHistory() {
@@ -46,11 +60,12 @@
 {/if}
 
 <div class="mt-2.5 grid grid-cols-3 gap-2">
-  <button class="tile" onclick={() => app.browseFiles()}>
-    <FilePlus2 size={18} /><span>Files</span><small>Pick files</small>
-  </button>
-  <button class="tile" onclick={() => app.browseFolder()}>
-    <FolderPlus size={18} /><span>Folder</span><small>Whole folder</small>
+  <div class="flex flex-col gap-1.5">
+    <button class="tile tile-row flex-1" onclick={() => app.browseFiles()}><FilePlus2 size={16} /><span>Files</span></button>
+    <button class="tile tile-row flex-1" onclick={() => app.browseFolder()}><FolderPlus size={16} /><span>Folder</span></button>
+  </div>
+  <button class="tile" onclick={() => app.browseFiles({ compress: true })}>
+    <FoldVertical size={18} /><span>Compress</span><small>Make files smaller</small>
   </button>
   <button class="tile" onclick={() => (app.downloadOpen = true)}>
     <Link size={18} /><span>Download from link</span><small>YouTube, TikTok &amp; more</small>
@@ -60,11 +75,18 @@
 {#if recent.length}
   <div class="mt-3.5 flex items-center justify-between px-1">
     <span class="text-[11px] font-semibold tracking-wide text-muted uppercase">Recent</span>
-    <button class="flex items-center gap-1 text-[11.5px] text-muted hover:text-fg" onclick={openHistory}>View all<ArrowRight size={12} /></button>
+    <div class="flex items-center gap-3">
+      <button
+        class="flex items-center gap-1 text-[11.5px] {confirmClear ? 'font-medium text-danger' : 'text-muted hover:text-fg'}"
+        onclick={clearClick}
+      ><Trash2 size={12} />{confirmClear ? "Clear history?" : "Clear"}</button>
+      <button class="flex items-center gap-1 text-[11.5px] text-muted hover:text-fg" onclick={openHistory}>View all<ArrowRight size={12} /></button>
+    </div>
   </div>
   <div class="recent mt-1.5">
     {#each recent as h (h.id)}
-      <div class="flex items-center gap-2.5 px-3 py-2">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="flex items-center gap-2.5 px-3 py-2" oncontextmenu={(e) => app.openMenu(e, historyMenu(h))}>
         <span class="kind w-12 shrink-0 text-center !py-0 font-mono uppercase" style="color:{formatColor(h.to)};background:color-mix(in srgb, {formatColor(h.to)} 14%, transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb, {formatColor(h.to)} 30%, transparent)">{h.to}</span>
         <span class="min-w-0 flex-1 truncate text-[12.5px]" title={h.outputs[0]}>{h.name}</span>
         <span class="shrink-0 text-[11px] text-muted">{ago(h.at)}</span>

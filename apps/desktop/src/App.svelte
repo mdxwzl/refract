@@ -13,6 +13,7 @@
   import OptionsDrawer from "./lib/OptionsDrawer.svelte";
   import QueueRow from "./lib/QueueRow.svelte";
   import SettingsDialog from "./lib/SettingsDialog.svelte";
+  import ContextMenu from "./lib/ContextMenu.svelte";
   import Toasts from "./lib/Toasts.svelte";
   import Toolbar from "./lib/Toolbar.svelte";
   import Welcome from "./lib/Welcome.svelte";
@@ -258,3 +259,4 @@
 {/if}
 
 <Toasts />
+<ContextMenu />

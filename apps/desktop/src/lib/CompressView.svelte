@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, Download, LoaderCircle, Minimize2 } from "@lucide/svelte";
+  import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
   import type { CompressPlan, OptionSpec } from "./types";
@@ -255,7 +255,7 @@
       {/if}
     </div>
 
-    <button onclick={run} class="btn-primary w-full justify-center"><Minimize2 size={14} />Compress</button>
+    <button onclick={run} class="btn-primary w-full justify-center"><FoldVertical size={14} />Compress</button>
     <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}.</p>
   </div>
 {/if}

@@ -65,6 +65,11 @@ function load<T>(key: string, fallback: T): T {
   }
 }
 
+export type MenuItem =
+  | { label: string; icon?: unknown; run: () => void; danger?: boolean; disabled?: boolean }
+  | { separator: true };
+export type MenuState = { x: number; y: number; items: MenuItem[] } | null;
+
 export type PickerState = { kind: "row"; itemId: string; rect: DOMRect } | { kind: "all"; rect: DOMRect } | null;
 
 class AppStore {
@@ -79,6 +84,7 @@ class AppStore {
   dragging = $state(false);
   adding = $state(false);
   picker = $state.raw<PickerState>(null);
+  menu = $state.raw<MenuState>(null);
   settingsOpen = $state(false);
   paletteOpen = $state(false);
   optionsFor = $state<string | null>(null);
@@ -119,6 +125,18 @@ class AppStore {
   addHistory(e: Omit<HistoryEntry, "id" | "at">) {
     if (!e.outputs.length) return;
     this.history = [{ ...e, id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, at: Date.now() }, ...this.history].slice(0, 300);
+    this.saveHistory();
+  }
+  openMenu(e: MouseEvent, items: MenuItem[]) {
+    e.preventDefault();
+    e.stopPropagation();
+    this.menu = { x: e.clientX, y: e.clientY, items };
+  }
+  closeMenu() {
+    this.menu = null;
+  }
+  removeHistory(id: string) {
+    this.history = this.history.filter((h) => h.id !== id);
     this.saveHistory();
   }
   clearHistory() {
@@ -177,9 +195,14 @@ class AppStore {
     }
     return result;
   }
-  async browseFiles() {
-    const r = await openDialog({ multiple: true, title: "Add files" });
-    if (r) await this.addPaths(Array.isArray(r) ? r : [r]);
+  async browseFiles(opts: { compress?: boolean } = {}) {
+    const r = await openDialog({ multiple: true, title: opts.compress ? "Choose files to compress" : "Add files" });
+    if (!r) return;
+    const added = await this.addPaths(Array.isArray(r) ? r : [r]);
+    if (!opts.compress) return;
+    const first = added[0];
+    if (first?.format && compressible(first.format.id)) this.compressFor = first.id;
+    else if (first) this.toast("info", "This file type can't be compressed");
   }
   async browseFolder() {
     const r = await openDialog({ directory: true, title: "Add folder" });

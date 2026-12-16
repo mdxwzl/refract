@@ -372,6 +372,15 @@ button:disabled {
   .recent > div + div {
     border-top: 1px solid var(--border);
   }
+  .tile-row {
+    flex-direction: row;
+    justify-content: center;
+    gap: 7px;
+    padding: 0;
+  }
+  .tile-row span {
+    margin-top: 0;
+  }
   .tile:hover {
     color: var(--fg);
     background: var(--surface-hover);

@@ -2,6 +2,7 @@
   import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw, Upload } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import { historyMenu } from "./menus";
   import { basename, formatBytes, formatColor, fuzzy, relativeTime } from "./util";
 
   let query = $state("");
@@ -39,7 +40,8 @@
   <div class="-mx-1 mt-1.5 h-[300px] overflow-y-auto px-1">
     {#each shown as h (h.id)}
       {@const out = h.outputs[0]}
-      <div class="opt !h-auto min-h-[40px] gap-2 !py-1.5 {missing(out) ? 'opacity-45' : ''}">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div oncontextmenu={(e) => app.openMenu(e, historyMenu(h, missing(out)))} class="opt !h-auto min-h-[40px] gap-2 !py-1.5 {missing(out) ? 'opacity-45' : ''}">
         <span class="shrink-0 text-muted">{#if h.kind === "download"}<Download size={13} />{:else}<RefreshCw size={13} />{/if}</span>
         <div class="min-w-0 flex-1">
           <div class="truncate text-[12.5px]" title={out}>{basename(out)}</div>

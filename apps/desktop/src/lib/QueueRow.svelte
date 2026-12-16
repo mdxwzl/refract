@@ -1,24 +1,61 @@
 <script lang="ts">
-  import { ChevronDown, Copy, Minimize2, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2 } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
-  import { app, compressible, type QueueItem } from "./store.svelte";
+  import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
   import { api } from "./api";
   import { categoryColor, formatBytes, formatMs } from "./util";
 
   let { item }: { item: QueueItem } = $props();
   let toBtn = $state<HTMLButtonElement>();
 
-  function pick() {
-    if (!toBtn || item.busy || !item.format) return;
-    app.picker = { kind: "row", itemId: item.id, rect: toBtn.getBoundingClientRect() };
+  let rowEl = $state<HTMLDivElement>();
+  function pick(rect?: DOMRect) {
+    const r = rect ?? toBtn?.getBoundingClientRect();
+    if (!r || item.busy || !item.format) return;
+    app.picker = { kind: "row", itemId: item.id, rect: r };
+  }
+  function menuItems(anchor?: DOMRect): MenuItem[] {
+    const out = item.outputs[0];
+    const fail = (e: unknown) => app.toast("error", String(e));
+    const r = anchor ?? rowEl?.getBoundingClientRect();
+    const canCompress = !!item.format && compressible(item.format.id) && !item.busy;
+    const list: MenuItem[] = [];
+    if (item.status === "done" && out) {
+      list.push(
+        { label: "Open", icon: ExternalLink, run: () => api.openPath(out).catch(fail) },
+        { label: "Show in folder", icon: FolderOpen, run: () => api.revealPath(out).catch(fail) },
+        { label: "Copy file", icon: Copy, run: () => app.copyFiles(item.outputs) },
+      );
+      if (app.sharex) list.push({ label: "Upload with ShareX", icon: Upload, run: () => app.uploadSharex(item.outputs) });
+      list.push({ separator: true });
+    }
+    if (item.format && !item.busy) {
+      list.push({ label: item.status === "done" ? "Convert again to…" : "Convert to…", icon: Wand2, run: () => pick(r) });
+      if (item.status !== "done") list.push({ label: "Options", icon: SlidersHorizontal, disabled: !item.to, run: () => (app.optionsFor = item.id) });
+    }
+    if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
+    if (item.status === "error") list.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
+    list.push({ separator: true });
+    list.push(
+      item.busy
+        ? { label: "Cancel", icon: X, danger: true, run: () => app.cancel(item) }
+        : { label: "Remove from list", icon: Trash2, danger: true, run: () => app.remove(item) },
+    );
+    return list;
+  }
+  function onMenu(e: MouseEvent) {
+    app.openMenu(e, menuItems());
   }
   const c = $derived(item.format ? categoryColor[item.format.category] : "#888");
   const saved = $derived(item.compressing && item.outBytes != null && item.size > 0 ? Math.round((1 - item.outBytes / item.size) * 100) : null);
   const pct = $derived(Math.round(item.progress * 100));
 </script>
 
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
+  bind:this={rowEl}
+  oncontextmenu={onMenu}
   class="item group relative flex min-h-[50px] items-center gap-2.5 py-2 pr-1.5 pl-2 {item.status === 'error' ? 'is-error' : ''} {item.status === 'done' ? 'is-done' : ''}"
 >
   <div
@@ -42,10 +79,6 @@
       {:else if item.status === "done"}
         <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />Done</span>
         {#if saved !== null && item.outBytes != null}<span class="shrink-0 whitespace-nowrap tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} <b class="font-semibold {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</b></span>{/if}
-        <button onclick={() => api.openPath(item.outputs[0])} class="flex shrink-0 items-center gap-0.5 whitespace-nowrap hover:text-fg" title="Open" aria-label="Open output"><ExternalLink size={11} />Open</button>
-        <button onclick={() => api.revealPath(item.outputs[0])} class="hover:text-fg" title="Show in folder" aria-label="Show in folder"><FolderOpen size={12} /></button>
-        <button onclick={() => app.copyFiles(item.outputs)} class="hover:text-fg" title="Copy file" aria-label="Copy file"><Copy size={12} /></button>
-        {#if app.sharex}<button onclick={() => app.uploadSharex(item.outputs)} class="hover:text-fg" title="Upload with ShareX" aria-label="Upload with ShareX"><Upload size={12} /></button>{/if}
       {:else if item.status === "error"}
         <CircleAlert size={12} class="shrink-0 text-danger" />
         <span class="min-w-0 truncate text-danger" title={item.message}>{item.message}</span>
@@ -59,10 +92,20 @@
     </div>
   </div>
 
+  {#if item.status === "done" && item.outputs[0]}
+    <button onclick={() => api.openPath(item.outputs[0]).catch((e) => app.toast("error", String(e)))} class="chip shrink-0 !gap-1" title="Open" aria-label="Open output"><ExternalLink size={12} />Open</button>
+    <button
+      onclick={(e) => app.openMenu(e, menuItems((e.currentTarget as HTMLElement).getBoundingClientRect()))}
+      class="ico-btn"
+      title="More"
+      aria-label="More actions"
+      aria-haspopup="menu"><Ellipsis size={14} /></button
+    >
+  {/if}
   {#if item.format && item.status !== "done"}
     <button
       bind:this={toBtn}
-      onclick={pick}
+      onclick={() => pick()}
       disabled={item.busy}
       class="chip shrink-0 !gap-1 !pr-1.5 !pl-2.5 {item.to ? 'is-set font-mono !text-[11.5px] !font-semibold uppercase' : 'text-muted'}"
       aria-label="Choose target format"
@@ -72,7 +115,7 @@
       <ChevronDown size={12} class="text-muted" />
     </button>
     {#if compressible(item.format.id)}
-      <button onclick={() => (app.compressFor = item.id)} disabled={item.busy} title="Compress" aria-label="Compress" class="ico-btn"><Minimize2 size={13} /></button>
+      <button onclick={() => (app.compressFor = item.id)} disabled={item.busy} title="Compress" aria-label="Compress" class="ico-btn"><FoldVertical size={13} /></button>
     {/if}
     <button
       onclick={() => (app.optionsFor = item.id)}
