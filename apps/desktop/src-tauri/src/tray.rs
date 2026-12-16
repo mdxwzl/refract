@@ -1,5 +1,6 @@
 //! Tray icon, the global "open" shortcut, and hide-instead-of-close.
 
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
@@ -82,4 +83,27 @@ pub fn set_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(), S
         }
     })
     .map_err(|e| format!("{acc} is already used by another program ({e})"))
+}
+
+/// Swaps the window and tray icon for the one matching an accent palette (unknown ids use aurora).
+#[tauri::command]
+pub fn set_app_icon(app: AppHandle, palette: String) -> Result<(), String> {
+    let bytes: &'static [u8] = match palette.as_str() {
+        "sunset" => include_bytes!("../icons/palettes/sunset.png"),
+        "ocean" => include_bytes!("../icons/palettes/ocean.png"),
+        "ember" => include_bytes!("../icons/palettes/ember.png"),
+        "synthwave" => include_bytes!("../icons/palettes/synthwave.png"),
+        "lagoon" => include_bytes!("../icons/palettes/lagoon.png"),
+        "rose" => include_bytes!("../icons/palettes/rose.png"),
+        "glacier" => include_bytes!("../icons/palettes/glacier.png"),
+        _ => include_bytes!("../icons/palettes/aurora.png"),
+    };
+    let icon = Image::from_bytes(bytes).map_err(|e| e.to_string())?;
+    if let Some(w) = main_window(&app) {
+        w.set_icon(icon.clone()).map_err(|e| e.to_string())?;
+    }
+    if let Some(t) = app.tray_by_id("main") {
+        t.set_icon(Some(icon)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }

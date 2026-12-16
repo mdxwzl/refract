@@ -75,6 +75,7 @@ pub fn run() {
             window::fit_window,
             tray::hide_window,
             tray::set_shortcut,
+            tray::set_app_icon,
         ])
         .run(tauri::generate_context!())
         .expect("error while running refract");

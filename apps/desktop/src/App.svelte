@@ -38,7 +38,9 @@
     document.documentElement.classList.toggle("dark", dark);
   });
   $effect(() => {
-    document.documentElement.dataset.palette = app.settings.palette ?? "aurora";
+    const palette = app.settings.palette ?? "aurora";
+    document.documentElement.dataset.palette = palette;
+    api.setAppIcon(palette).catch(() => {});
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
