@@ -44,7 +44,7 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 |---|---|
 | Convert files | Drop them on the window (or click **Files** / **Folder**), choose a target, press **Convert** |
 | Convert everything to one format | **All to…** in the bottom bar |
-| Download a video or song (YouTube, TikTok, Instagram…) | Click **Video link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
+| Download a video or song (YouTube, TikTok, Instagram…) | Click **Download from link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
 | Make a file smaller | The compress icon on a file |
 | Tweak quality, size, bitrate… | The sliders icon on a file |
 | Everything else | <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette |

@@ -53,7 +53,7 @@
     <FolderPlus size={18} /><span>Folder</span><small>Whole folder</small>
   </button>
   <button class="tile" onclick={() => (app.downloadOpen = true)}>
-    <Link size={18} /><span>Video link</span><small>YouTube, TikTok &amp; more</small>
+    <Link size={18} /><span>Download from link</span><small>YouTube, TikTok &amp; more</small>
   </button>
 </div>
 
