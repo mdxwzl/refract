@@ -1,22 +1,70 @@
 <script lang="ts">
-  import { FilePlus2, FolderPlus, Link } from "@lucide/svelte";
+  import { ArrowRight, FilePlus2, FolderOpen, FolderPlus, Link } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
+  import { api } from "./api";
   import { app } from "./store.svelte";
+
+  const KINDS = ["Images", "Video", "Audio", "Documents", "Ebooks", "Data", "Archives"];
+  const recent = $derived(app.history.slice(0, 3));
+
+  function ago(t: number): string {
+    const s = Math.max(1, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    const m = Math.round(s / 60);
+    if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h} h ago`;
+    return `${Math.round(h / 24)} d ago`;
+  }
+
+  function openHistory() {
+    app.historyFromSettings = false;
+    app.historyOpen = true;
+  }
 </script>
 
 <div class="stage relative overflow-hidden {app.dragging ? 'is-over' : ''}">
   <button class="absolute inset-0 z-10 rounded-[14px]" onclick={() => app.browseFiles()} aria-label="Drop files or click to browse"></button>
-  <div class="pointer-events-none flex flex-col items-center pt-5 pb-4">
-    <div class="float"><Logo size={46} glow /></div>
-    <div class="beam mt-3" aria-hidden="true"></div>
-    <div class="mt-3 text-[15px] font-semibold tracking-[-0.015em]">Drop anything here</div>
-    <div class="mt-1 text-[11.5px] text-muted">Files, folders or a link. Converted on your PC.</div>
+  <div class="pointer-events-none flex flex-col items-center px-4 pt-7 pb-5">
+    <div class="float"><Logo size={64} glow /></div>
+    <div class="beam mt-4" aria-hidden="true"></div>
+    <div class="mt-4 text-[18px] font-semibold tracking-[-0.02em]">Drop anything here</div>
+    <div class="mt-1 text-[12px] text-muted">Convert, compress or download. Everything stays on your PC.</div>
+    <div class="mt-3.5 flex flex-wrap justify-center gap-1">
+      {#each KINDS as k}<span class="kind">{k}</span>{/each}
+    </div>
   </div>
 </div>
 
-<div class="mt-2 grid grid-cols-3 gap-2">
-  <button class="tile" onclick={() => app.browseFiles()}><FilePlus2 size={16} /><span>Files</span></button>
-  <button class="tile" onclick={() => app.browseFolder()}><FolderPlus size={16} /><span>Folder</span></button>
-  <button class="tile" onclick={() => (app.downloadOpen = true)}><Link size={16} /><span>Link</span></button>
+<div class="mt-2.5 grid grid-cols-3 gap-2">
+  <button class="tile" onclick={() => app.browseFiles()}>
+    <FilePlus2 size={18} /><span>Files</span><small>Pick files</small>
+  </button>
+  <button class="tile" onclick={() => app.browseFolder()}>
+    <FolderPlus size={18} /><span>Folder</span><small>Whole folder</small>
+  </button>
+  <button class="tile" onclick={() => (app.downloadOpen = true)}>
+    <Link size={18} /><span>Link</span><small>YouTube and more</small>
+  </button>
 </div>
-<div class="mt-2 text-center text-[10.5px] text-muted/80">Tip: paste a link with <span class="kbd">Ctrl</span> <span class="kbd">V</span> to download it</div>
+
+{#if recent.length}
+  <div class="mt-3.5 flex items-center justify-between px-1">
+    <span class="text-[11px] font-semibold tracking-wide text-muted uppercase">Recent</span>
+    <button class="flex items-center gap-1 text-[11.5px] text-muted hover:text-fg" onclick={openHistory}>View all<ArrowRight size={12} /></button>
+  </div>
+  <div class="recent mt-1.5">
+    {#each recent as h (h.id)}
+      <div class="flex items-center gap-2.5 px-3 py-2">
+        <span class="kind w-12 shrink-0 text-center !py-0 font-mono uppercase">{h.to}</span>
+        <span class="min-w-0 flex-1 truncate text-[12.5px]" title={h.outputs[0]}>{h.name}</span>
+        <span class="shrink-0 text-[11px] text-muted">{ago(h.at)}</span>
+        {#if h.outputs[0]}
+          <button class="shrink-0 text-muted hover:text-fg" onclick={() => api.revealPath(h.outputs[0])} title="Show in folder" aria-label="Show in folder"><FolderOpen size={13} /></button>
+        {/if}
+      </div>
+    {/each}
+  </div>
+{:else}
+  <div class="mt-2.5 text-center text-[11px] text-muted/80">Tip: paste a link with <span class="kbd">Ctrl</span> <span class="kbd">V</span> to download it</div>
+{/if}

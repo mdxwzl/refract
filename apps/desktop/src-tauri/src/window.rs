@@ -8,7 +8,7 @@ use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// Logical width of the window.
-const WIDTH: f64 = 380.0;
+const WIDTH: f64 = 440.0;
 /// Smallest logical height.
 const MIN_HEIGHT: f64 = 140.0;
 /// Logical gap between the window and the work-area edge.

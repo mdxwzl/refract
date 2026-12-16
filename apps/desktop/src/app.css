@@ -307,7 +307,7 @@ button:disabled {
     animation: float 5s ease-in-out infinite;
   }
   .stage .beam {
-    width: 120px;
+    width: 160px;
     height: 2px;
     border-radius: 2px;
     background: linear-gradient(90deg, transparent, var(--sp1), var(--sp2), var(--sp3), transparent);
@@ -319,8 +319,8 @@ button:disabled {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 5px;
-    padding: 10px 0 9px;
+    gap: 3px;
+    padding: 13px 0 11px;
     border-radius: 11px;
     font-size: 11.5px;
     font-weight: 500;
@@ -332,6 +332,31 @@ button:disabled {
       background-color 140ms,
       box-shadow 140ms,
       transform 120ms;
+  }
+  .tile span {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .tile small {
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+  .kind {
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    color: var(--muted);
+    background: rgb(255 255 255 / 0.04);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .recent {
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .recent > div + div {
+    border-top: 1px solid var(--border);
   }
   .tile:hover {
     color: var(--fg);
