@@ -5355,6 +5355,7 @@ dependencies = [
  "directories",
  "glob",
  "indicatif",
+ "notify",
  "predicates",
  "rayon",
  "refract-backends",
@@ -5430,6 +5431,7 @@ name = "refract-external"
 version = "0.3.0"
 dependencies = [
  "refract-core",
+ "serde",
  "serde_json",
  "tempfile",
  "tracing",

@@ -129,6 +129,7 @@ pub fn download_url(
         end: extra.end,
         playlist: extra.playlist,
         subtitles: extra.subtitles,
+        ..Default::default()
     };
 
     std::thread::spawn(move || {

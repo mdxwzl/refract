@@ -13,16 +13,23 @@ Examples:
   refract docs/ -r --to pdf -O out/           whole folder tree into out/
   refract talk.mp4 --to srt -o model=small -o language=de   offline speech-to-text subtitles
   cat a.csv | refract - --from csv --to json  stdin to stdout
+  refract compress clip.gif --target-size 8   shrink a GIF, image, video or audio file
+  refract download <URL> --audio              save a video's audio as MP3
+  refract sites tiktok                        is my site supported for downloads?
   refract formats png                         what can a PNG become?
-  refract route docx epub                     how would it be converted?
+  refract options png webp                    every option of a conversion
+  refract watch ~/Downloads --to webp         convert new files automatically
   refract doctor                              which backends and tools are ready";
 
 #[derive(Parser, Debug)]
 #[command(
     name = "refract",
     version,
-    about = "refract: convert any file to any format, locally.",
-    long_about = "refract: a local-first universal file converter.\n\n\
+    about = "refract: convert, compress and download files, all on your PC.",
+    long_about = "refract: convert, compress and download files, all on your PC.\n\n\
+        Convert between 400+ formats, shrink images, GIFs, video and audio, download video or audio from \
+        YouTube, TikTok and 1000+ other sites, and make subtitles from speech (Whisper). Nothing leaves \
+        your machine.\n\n\
         Running `refract <files> --to <format>` is shorthand for `refract convert`.",
     after_help = EXAMPLES,
     arg_required_else_help = true,
@@ -40,25 +47,39 @@ pub struct Cli {
 pub enum Command {
     /// Convert files (default when no subcommand is given).
     Convert(ConvertArgs),
-    /// Compress files in their own format (images, GIF, video, audio) with one strength level.
+    /// Compress images, GIFs, video and audio in their own format with one strength level.
     Compress(CompressArgs),
-    /// Download a video or audio from a URL (YouTube and many other sites) with yt-dlp.
+    /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
     Download(DownloadArgs),
+    /// List the sites downloads work for, or check whether a link is supported.
+    Sites(SitesArgs),
+    /// Convert new files in a folder automatically (runs until Ctrl+C).
+    Watch(WatchArgs),
     /// List formats, or the targets a format can be converted to.
     Formats(FormatsArgs),
     /// Show the planned route between two formats and its options.
     Route(RouteArgs),
+    /// List every option (key, values, default) of a conversion.
+    Options(RouteArgs),
     /// Detect a file's format and show what it can become.
     Info(InfoArgs),
     /// Check backends and external tools.
+    #[command(after_help = "Examples:\n  refract doctor\n  refract doctor --json")]
     Doctor(JsonFlag),
-    /// List or install external tools (ffmpeg, pandoc, ...).
-    #[command(subcommand)]
+    /// List or install external tools (ffmpeg, yt-dlp, Whisper, ...).
+    #[command(
+        subcommand,
+        after_help = "Examples:\n  refract tools list                          what is installed (and which Whisper models)\n  refract tools install ffmpeg\n  refract tools install yt-dlp --yes\n  refract tools install whisper --model small"
+    )]
     Tools(ToolsCmd),
-    /// Manage saved option presets.
-    #[command(subcommand)]
+    /// Manage saved presets for convert and compress.
+    #[command(
+        subcommand,
+        after_help = "Examples:\n  refract preset save web --to webp -o quality=80          then: refract photo.png --preset web\n  refract preset save small-web --kind compress --level 70 -o max-width=1920\n                                                           then: refract compress a.jpg --preset small-web\n  refract preset list\n  refract preset rm web"
+    )]
     Preset(PresetCmd),
-    /// Generate shell completions.
+    /// Generate shell completions (bash, zsh, fish, powershell, elvish).
+    #[command(after_help = "Example:\n  refract completions powershell | Out-String | Invoke-Expression")]
     Completions {
         /// Target shell.
         shell: Shell,
@@ -69,8 +90,11 @@ pub const SUBCOMMANDS: &[&str] = &[
     "convert",
     "compress",
     "download",
+    "sites",
+    "watch",
     "formats",
     "route",
+    "options",
     "info",
     "doctor",
     "tools",
@@ -87,6 +111,8 @@ Examples:
   refract convert in/ --recursive --to mp3 -j 4 --dry-run
   refract convert report.docx --to pdf --json
   refract convert talk.mp4 --to srt -o model=small -o language=de   Whisper subtitles (`refract tools install whisper`)
+  refract convert photo.png --to webp --preset web   saved settings (`refract preset save --help`)
+  refract options png webp                          list the -o keys for a conversion
 
 Exit codes: 0 ok, 1 some failed, 2 usage error, 3 tool missing, 130 cancelled.")]
 pub struct ConvertArgs {
@@ -105,7 +131,7 @@ pub struct ConvertArgs {
     /// Conversion option, repeatable (see `refract route <from> <to>`); `-o via=<backend>` forces an engine.
     #[arg(short = 'o', long = "option", value_name = "KEY=VALUE")]
     pub options: Vec<String>,
-    /// Apply a saved preset (explicit -o options win).
+    /// Apply a saved convert preset (explicit -o options win).
     #[arg(short, long, value_name = "NAME")]
     pub preset: Option<String>,
     /// Parallel jobs (default: CPU count, max 8).
@@ -137,8 +163,14 @@ Examples:
   refract download https://youtu.be/dQw4w9WgXcQ                    MP4 into the current folder
   refract download <URL> --audio --quality 192                     MP3 at 192 kbit/s
   refract download <URL> --quality 720 --out ~/Videos              MP4 up to 720p
-  refract download <URL> --audio --to flac                         download, then convert to FLAC
+  refract download <URL> --audio --to flac                         then convert to FLAC
+  refract download <URL> --quality 2160                            4K (VP9/AV1 in MP4)
+  refract download <URL> --start 1:23 --end 2:10                   only that part
+  refract download <PLAYLIST-URL> --playlist -O ~/Music --audio    whole playlist, as MP3
+  refract download <URL> --sub-langs en,fr                         embed English+French subtitles (or `all`)
+  refract download <URL> --audio --whisper --whisper-language en   subtitles (.srt) from the speech
 
+Check a site first with `refract sites --check <URL>`.
 Requires yt-dlp (`refract tools install yt-dlp`); MP3 and merging also need ffmpeg.")]
 pub struct DownloadArgs {
     /// Link to the video or audio.
@@ -153,8 +185,8 @@ pub struct DownloadArgs {
     /// Output directory (default: current directory).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
-    /// Convert the download to this format afterwards (e.g. webm, flac, wav).
-    #[arg(short, long, value_name = "FMT")]
+    /// Convert the download to this format afterwards (e.g. webm, flac, wav). Not with --whisper.
+    #[arg(short, long, value_name = "FMT", conflicts_with = "whisper")]
     pub to: Option<String>,
     /// Start of the part to keep (e.g. 1:23 or 83.5).
     #[arg(long, value_name = "TIME")]
@@ -162,12 +194,24 @@ pub struct DownloadArgs {
     /// End of the part to keep.
     #[arg(long, value_name = "TIME")]
     pub end: Option<String>,
-    /// Download the whole playlist into a folder named after it.
+    /// Download the whole playlist, as MP3 named after it.
     #[arg(long)]
     pub playlist: bool,
-    /// Download and embed English and German subtitles (video only).
+    /// Download and embed subtitles (video only; English and German unless --sub-langs is given).
     #[arg(long)]
     pub subs: bool,
+    /// Subtitle languages to embed, comma separated: en,de,pt-BR or `all` (implies --subs).
+    #[arg(long, value_name = "LIST")]
+    pub sub_langs: Option<String>,
+    /// Write an .srt from the speech with Whisper after the download (offline; `refract tools install whisper`).
+    #[arg(long)]
+    pub whisper: bool,
+    /// Whisper model: tiny, base, small or medium (default: base).
+    #[arg(long, value_name = "NAME", requires = "whisper")]
+    pub whisper_model: Option<String>,
+    /// Spoken language for Whisper, e.g. en, de, or auto (default: auto).
+    #[arg(long, value_name = "CODE", requires = "whisper")]
+    pub whisper_language: Option<String>,
     /// Only print errors.
     #[arg(long)]
     pub quiet: bool,
@@ -180,22 +224,90 @@ Examples:
   refract compress clip.gif --level 80             stronger
   refract compress movie.mp4 -o codec=h265 -o max-height=720
   refract compress song.wav -o bitrate=128 --out ~/Music
-  refract compress clip.gif -o mode=size -o target-size=8   fit under 8 MB (also jpg, png, webp, avif, video)
+  refract compress clip.gif --target-size 8        fit under 8 MB (also jpg, png, webp, avif, video)
+  refract compress photo.jpg --preset small-web    saved compress preset
+  refract compress --list-options mp4              every advanced option of a format
+  refract compress --list-options gif --json       the same, machine readable
 
-Advanced options are the same keys the app shows (see them in the Compress view).")]
+Advanced options are the same keys the app shows; `--list-options <format>` prints them with their values.
+Supported: jpg, png, webp, avif, gif, mp4, mov, mkv, webm, mp3, m4a, ogg, opus, wav, flac.")]
 pub struct CompressArgs {
     /// Files to compress.
-    #[arg(required = true, value_name = "FILE")]
+    #[arg(required_unless_present = "list_options", value_name = "FILE")]
     pub files: Vec<std::path::PathBuf>,
-    /// Compression strength, 0 (light) to 100 (strong).
-    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u8).range(0..=100))]
-    pub level: u8,
+    /// Compression strength, 0 (light) to 100 (strong). Default 50, or the preset's.
+    #[arg(short, long, value_parser = clap::value_parser!(u8).range(0..=100))]
+    pub level: Option<u8>,
+    /// Fit under this many MB (images, GIF, video); same as `-o mode=size -o target-size=N`.
+    #[arg(short = 't', long, value_name = "MB")]
+    pub target_size: Option<f64>,
+    /// Apply a saved compress preset (explicit --level and -o win).
+    #[arg(short, long, value_name = "NAME")]
+    pub preset: Option<String>,
+    /// Print the advanced options of this format (key, values, default) and exit.
+    #[arg(long, value_name = "FMT", conflicts_with_all = ["files", "target_size", "preset", "out"])]
+    pub list_options: Option<String>,
+    /// With --list-options: machine-readable output.
+    #[arg(long, requires = "list_options")]
+    pub json: bool,
     /// Advanced option, repeatable (e.g. -o quality=70 -o codec=h265).
     #[arg(short = 'o', long = "option", value_name = "KEY=VALUE")]
     pub options: Vec<String>,
     /// Output directory (default: next to each input).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract sites                                 every supported site
+  refract sites tiktok                          search by name
+  refract sites --check https://youtu.be/abc    is this link supported?
+  refract sites --json | jq length              machine-readable list
+
+The list comes from yt-dlp (`refract tools install yt-dlp`) and is cached per yt-dlp version.
+Exit code with --check: 0 supported, 1 not supported.")]
+pub struct SitesArgs {
+    /// Only sites whose name contains this text (case-insensitive).
+    #[arg(value_name = "QUERY", conflicts_with = "check")]
+    pub query: Option<String>,
+    /// Tell whether this link can be downloaded.
+    #[arg(long, value_name = "URL")]
+    pub check: Option<String>,
+    /// Machine-readable output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Args, Debug, Clone)]
+#[command(after_help = "\
+Examples:
+  refract watch ~/Downloads --to webp                 convert new images as they arrive
+  refract watch inbox/ --to mp3 -o bitrate=192 -O out/
+  refract watch shots/ --to jpg --preset web --recursive
+
+Files that are still being written (.part, .crdownload, ...) wait until they are complete.
+Existing files are left alone. Stop with Ctrl+C.")]
+pub struct WatchArgs {
+    /// Folder to watch.
+    #[arg(value_name = "DIR")]
+    pub dir: std::path::PathBuf,
+    /// Target format for every new file (files of other kinds that cannot become it are reported and skipped).
+    #[arg(short, long, value_name = "FMT")]
+    pub to: Option<String>,
+    /// Conversion option, repeatable (see `refract options <from> <to>`).
+    #[arg(short = 'o', long = "option", value_name = "KEY=VALUE")]
+    pub options: Vec<String>,
+    /// Apply a saved convert preset.
+    #[arg(short, long, value_name = "NAME")]
+    pub preset: Option<String>,
+    /// Output directory (default: next to each file).
+    #[arg(short = 'O', long = "out", value_name = "DIR")]
+    pub out: Option<std::path::PathBuf>,
+    /// Also watch sub-folders.
+    #[arg(short, long)]
+    pub recursive: bool,
 }
 
 #[derive(Args, Debug, Clone, Default)]
@@ -217,22 +329,36 @@ pub struct FormatsArgs {
     /// Only this category (image, audio, video, document, ...).
     #[arg(short, long, value_name = "CAT")]
     pub category: Option<String>,
+    /// Machine-readable output.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Args, Debug)]
-#[command(after_help = "Example:\n  refract route docx png")]
+#[command(after_help = "\
+Examples:
+  refract route docx png        steps, backends and options for DOCX -> PNG
+  refract options png webp      only the options (-o key=value) of PNG -> WEBP
+  refract route docx epub --json")]
 pub struct RouteArgs {
+    /// Source format (id or extension).
     pub from: String,
+    /// Target format.
     pub to: String,
+    /// Machine-readable output.
     #[arg(long)]
     pub json: bool,
 }
 
 #[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract info photo.heic
+  refract info report.docx --json")]
 pub struct InfoArgs {
+    /// File to inspect.
     pub file: std::path::PathBuf,
+    /// Machine-readable output.
     #[arg(long)]
     pub json: bool,
 }
@@ -256,19 +382,36 @@ pub enum ToolsCmd {
 
 #[derive(Subcommand, Debug)]
 pub enum PresetCmd {
-    /// Save (or replace) a preset.
+    /// Save (or replace) a preset for `convert` or `compress`.
     Save {
+        /// Preset name.
         name: String,
+        /// What the preset is for.
+        #[arg(short, long, value_enum, default_value = "convert")]
+        kind: PresetKindArg,
+        /// Option, repeatable (see `refract options` / `refract compress --list-options`).
         #[arg(short = 'o', long = "option", value_name = "KEY=VALUE")]
         options: Vec<String>,
-        /// Default target format for this preset.
+        /// Convert presets: default target format.
         #[arg(short, long, value_name = "FMT")]
         to: Option<String>,
+        /// Compress presets: strength 0 (light) to 100 (strong).
+        #[arg(short, long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        level: Option<u8>,
     },
     /// List saved presets.
     List,
     /// Delete a preset.
-    Rm { name: String },
+    Rm {
+        /// Preset name.
+        name: String,
+    },
+}
+
+#[derive(clap::ValueEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PresetKindArg {
+    Convert,
+    Compress,
 }
 
 /// Make `refract a.png --to jpg` work: insert `convert` unless the first real

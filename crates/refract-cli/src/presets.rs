@@ -31,16 +31,44 @@ impl Scalar {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct RawPreset {
+    /// `convert` (default when absent) or `compress`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     to: Option<String>,
+    /// Compress presets: strength 0..=100.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    level: Option<u8>,
     #[serde(default)]
     options: BTreeMap<String, Scalar>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Preset {
+    pub kind: PresetKind,
     pub to: Option<String>,
+    /// Compress presets: strength 0..=100.
+    pub level: Option<u8>,
     pub options: Options,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PresetKind {
+    #[default]
+    Convert,
+    Compress,
+}
+
+impl PresetKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PresetKind::Convert => "convert",
+            PresetKind::Compress => "compress",
+        }
+    }
+    fn parse(s: Option<&str>) -> Self {
+        if s.is_some_and(|k| k.eq_ignore_ascii_case("compress")) { Self::Compress } else { Self::Convert }
+    }
 }
 
 /// Directory holding `presets.toml`. `REFRACT_CONFIG_DIR` overrides (tests, portable installs).
@@ -71,7 +99,7 @@ pub fn load() -> Result<BTreeMap<String, Preset>> {
             for (key, v) in p.options {
                 o.set(key, v.to_s());
             }
-            (k, Preset { to: p.to, options: o })
+            (k, Preset { kind: PresetKind::parse(p.kind.as_deref()), to: p.to, level: p.level, options: o })
         })
         .collect())
 }
@@ -85,10 +113,20 @@ pub fn save_all(presets: &BTreeMap<String, Preset>) -> Result<()> {
         .iter()
         .map(|(k, p)| {
             let options = p.options.0.iter().map(|(a, b)| (a.clone(), Scalar::S(b.clone()))).collect();
-            (k.clone(), RawPreset { to: p.to.clone(), options })
+            let kind = (p.kind == PresetKind::Compress).then(|| p.kind.as_str().to_string());
+            (k.clone(), RawPreset { kind, to: p.to.clone(), level: p.level, options })
         })
         .collect();
     std::fs::write(&path, toml::to_string_pretty(&raw)?).with_context(|| format!("writing {}", path.display()))
+}
+
+/// The preset `name`, which must be of `kind`.
+pub fn get_kind(name: &str, kind: PresetKind) -> Result<Preset> {
+    let p = get(name)?;
+    if p.kind != kind {
+        anyhow::bail!("preset '{name}' is a {} preset; use it with `refract {}`", p.kind.as_str(), p.kind.as_str());
+    }
+    Ok(p)
 }
 
 pub fn get(name: &str) -> Result<Preset> {

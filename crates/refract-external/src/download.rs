@@ -36,6 +36,27 @@ pub struct DownloadRequest {
     pub playlist: bool,
     /// Fetch and embed subtitles (video only).
     pub subtitles: bool,
+    /// Subtitle languages as a comma list (`en,de`, `all`, `pt-BR`); default `en,de`. See [`sub_langs_arg`].
+    pub sub_langs: Option<String>,
+}
+
+/// Default subtitle languages.
+pub const DEFAULT_SUB_LANGS: &str = "en,de";
+
+/// yt-dlp `--sub-langs` value from a comma list: bare codes match their regional variants (`en` -> `en.*`),
+/// `all` and patterns containing `.`/`*` are kept. Rejects anything that is not a language pattern.
+pub fn sub_langs_arg(list: &str) -> Result<String> {
+    let mut out = Vec::new();
+    for t in list.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        if t.len() > 20 || !t.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '*')) {
+            return Err(Error::other(format!("'{t}' is not a subtitle language code (use en, de, pt-BR or all)")));
+        }
+        out.push(if t == "all" || t.contains(['.', '*']) { t.to_string() } else { format!("{t}.*") });
+    }
+    if out.is_empty() {
+        return Err(Error::other("no subtitle languages given (use en,de or all)"));
+    }
+    Ok(out.join(","))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -156,7 +177,10 @@ pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<Strin
         a.push("--force-keyframes-at-cuts".into());
     }
     if req.subtitles && req.kind == DownloadKind::Video {
-        a.extend(["--write-subs", "--write-auto-subs", "--sub-langs", "en.*,de.*", "--embed-subs"].map(String::from));
+        let langs = req.sub_langs.as_deref().and_then(|l| sub_langs_arg(l).ok());
+        a.extend(["--write-subs", "--write-auto-subs", "--sub-langs"].map(String::from));
+        a.push(langs.unwrap_or_else(|| "en.*,de.*".into()));
+        a.push("--embed-subs".into());
     }
     match req.kind {
         DownloadKind::Video => {
@@ -262,6 +286,9 @@ pub fn download_with_events(
 ) -> Result<PathBuf> {
     validate_url(&req.url)?;
     validate_trim(req.start.as_deref(), req.end.as_deref())?;
+    if let Some(l) = req.sub_langs.as_deref() {
+        sub_langs_arg(l)?;
+    }
     let exe = tool_path(TOOL)?;
     let ffmpeg = tools::find("ffmpeg");
     if req.kind == DownloadKind::Audio && ffmpeg.is_none() {
@@ -512,6 +539,9 @@ mod tests {
         assert!(a.contains(&"--write-subs".to_string()) && a.contains(&"--write-auto-subs".to_string()));
         assert_eq!(val(&a, "--sub-langs"), "en.*,de.*");
         assert!(a.contains(&"--embed-subs".to_string()));
+        r.sub_langs = Some("fr, pt-BR,all".into());
+        assert_eq!(val(&build_args(&r, None), "--sub-langs"), "fr.*,pt-BR.*,all");
+        assert!(sub_langs_arg("en;rm").is_err() && sub_langs_arg(" , ").is_err());
         r.kind = DownloadKind::Audio;
         assert!(!build_args(&r, None).contains(&"--write-subs".to_string()));
     }

@@ -6,15 +6,16 @@ use refract_core::{CancelToken, Ctx, Engine, Error, format};
 
 use crate::UsageError;
 use crate::cli::CompressArgs;
-use crate::ui;
+use crate::commands::option_rows;
+use crate::presets::{self, PresetKind};
+use crate::ui::{self, bold, dim, table};
 
 /// Returns the process exit code (0 all ok, 1 some failed, 130 cancelled).
 pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result<i32> {
-    let mut params = Params { level: args.level, ..Default::default() };
-    for kv in &args.options {
-        let (k, v) = kv.split_once('=').ok_or_else(|| UsageError(format!("expected key=value, got '{kv}'")))?;
-        params.opts.insert(k.trim().to_string(), v.trim().to_string());
+    if let Some(f) = &args.list_options {
+        return list_options(f, args.json);
     }
+    let params = build_params(args)?;
     let _ = engine;
     let mut failed = 0;
     for input in &args.files {
@@ -60,6 +61,74 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
     }
     Ok(if failed > 0 { 1 } else { 0 })
 }
+
+/// Level, preset, `--target-size` and `-o` options merged (explicit flags win over the preset).
+fn build_params(args: &CompressArgs) -> Result<Params> {
+    let mut params = Params { level: 50, ..Default::default() };
+    if let Some(name) = &args.preset {
+        let p = presets::get_kind(name, PresetKind::Compress).map_err(|e| UsageError(e.to_string()))?;
+        if let Some(l) = p.level {
+            params.level = l;
+        }
+        params.opts.extend(p.options.0);
+    }
+    if let Some(l) = args.level {
+        params.level = l;
+    }
+    if let Some(mb) = args.target_size {
+        if !mb.is_finite() || mb <= 0.0 {
+            return Err(UsageError("--target-size must be a number of megabytes above 0".into()).into());
+        }
+        params.opts.insert("mode".into(), "size".into());
+        params.opts.insert("target-size".into(), mb.to_string());
+    }
+    for kv in &args.options {
+        let (k, v) = kv.split_once('=').ok_or_else(|| UsageError(format!("expected key=value, got '{kv}'")))?;
+        params.opts.insert(k.trim().to_string(), v.trim().to_string());
+    }
+    Ok(params)
+}
+
+/// `refract compress --list-options <fmt>`.
+fn list_options(fmt: &str, json: bool) -> Result<i32> {
+    let id = format::get(fmt)
+        .map(|f| f.id)
+        .ok_or_else(|| UsageError(format!("unknown format '{fmt}' (compressible: {})", COMPRESSIBLE.join(", "))))?;
+    if refract_compress::kind_of(id).is_none() {
+        return Err(
+            UsageError(format!("{id} files cannot be compressed (compressible: {})", COMPRESSIBLE.join(", "))).into()
+        );
+    }
+    let p = plan(id, &Params { level: 50, ..Default::default() });
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&serde_json::json!({
+                "format": id, "options": p.specs, "defaultsAtLevel50": p.values,
+            }))?
+        );
+        return Ok(0);
+    }
+    println!(
+        "{}  {}",
+        bold(format!("{id} compression options")),
+        dim("(-o key=value; defaults shown are for --level 50 and move with the level)")
+    );
+    println!();
+    let mut rows = vec![vec![dim("key"), dim("values"), dim("default"), dim("description")]];
+    for (spec, mut row) in p.specs.iter().zip(option_rows(&p.specs)) {
+        if let Some(v) = p.values.get(spec.key).filter(|v| !v.is_empty()) {
+            row[2] = v.clone();
+        }
+        rows.push(row);
+    }
+    print!("{}", table(&rows, 2));
+    println!("\n{}", dim("--target-size <MB> is shorthand for -o mode=size -o target-size=<MB>."));
+    Ok(0)
+}
+
+const COMPRESSIBLE: &[&str] =
+    &["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"];
 
 /// `name-compressed.ext`, then `name-compressed (1).ext`, ... so nothing is overwritten.
 fn unique(p: std::path::PathBuf) -> std::path::PathBuf {

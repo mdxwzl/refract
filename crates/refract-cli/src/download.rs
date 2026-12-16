@@ -2,8 +2,11 @@
 
 use anyhow::Result;
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
+use refract_core::tools;
 use refract_core::{CancelToken, ConvertRequest, Engine, Error, Options, default_output, format};
-use refract_external::download::{self, DownloadKind, DownloadRequest};
+use refract_external::download::{self, DownloadEvent, DownloadKind, DownloadRequest};
+use refract_external::whisper;
+use std::path::{Path, PathBuf};
 
 use crate::UsageError;
 use crate::cli::DownloadArgs;
@@ -11,12 +14,35 @@ use crate::ui;
 
 /// Returns the process exit code (0 ok, 1 failed, 3 tool missing, 130 cancelled).
 pub fn run(engine: &Engine, args: &DownloadArgs, cancel: &CancelToken) -> Result<i32> {
-    let to = match args.to.as_deref() {
+    let mut to = match args.to.as_deref() {
         Some(s) => Some(format::get(s).ok_or_else(|| {
             UsageError(format!("unknown format '{s}' (run `refract formats` to list known formats)"))
         })?),
         None => None,
     };
+    let mut options = Options::default();
+    if args.whisper {
+        let model = args.whisper_model.as_deref().unwrap_or(whisper::DEFAULT_MODEL);
+        if !whisper::MODELS.iter().any(|(n, _)| *n == model) {
+            let names: Vec<_> = whisper::MODELS.iter().map(|(n, _)| *n).collect();
+            return Err(UsageError(format!("unknown Whisper model '{model}' (one of: {})", names.join(", "))).into());
+        }
+        if tools::find("whisper").is_none() || !whisper::model_installed(model) {
+            eprintln!(
+                "{} Whisper model '{model}' is not installed. Run `refract tools install whisper --model {model}`.",
+                ui::err_label()
+            );
+            return Ok(3);
+        }
+        options.set("model", model);
+        if let Some(l) = &args.whisper_language {
+            options.set("language", l.trim());
+        }
+        to = format::get("srt");
+    }
+    if let Some(l) = &args.sub_langs {
+        download::sub_langs_arg(l).map_err(|e| UsageError(e.to_string()))?;
+    }
     let dir = match &args.out {
         Some(d) => d.clone(),
         None => std::env::current_dir()?,
@@ -29,34 +55,83 @@ pub fn run(engine: &Engine, args: &DownloadArgs, cancel: &CancelToken) -> Result
         start: args.start.clone(),
         end: args.end.clone(),
         playlist: args.playlist,
-        subtitles: args.subs,
+        subtitles: args.subs || args.sub_langs.is_some(),
+        sub_langs: args.sub_langs.clone(),
     };
 
     let bar = if args.quiet { ProgressBar::hidden() } else { bar_for("downloading") };
     let b2 = bar.clone();
-    let res = download::download(&req, cancel, &mut |f| b2.set_position((f.clamp(0.0, 1.0) * 1000.0) as u64));
+    let mut files: Vec<PathBuf> = Vec::new();
+    let res = download::download_with_events(
+        &req,
+        cancel,
+        &mut |f| b2.set_position((f.clamp(0.0, 1.0) * 1000.0) as u64),
+        &mut |ev| match ev {
+            DownloadEvent::File(p) => files.push(p),
+            DownloadEvent::Item { index, total } => {
+                if !args.quiet {
+                    bar.println(format!("item {index} of {total}"));
+                }
+            }
+        },
+    );
     bar.finish_and_clear();
 
     let path = match res {
         Ok(p) => p,
         Err(e) => return Ok(report_failure(&e)),
     };
+    if files.is_empty() {
+        files.push(path);
+    }
+    let mut failed = false;
+    for path in files {
+        match postprocess(engine, args, to, &options, &path, cancel) {
+            Ok(p) => println!("{}", p.display()),
+            Err(130) => return Ok(130),
+            Err(code) => {
+                println!("{}", path.display());
+                failed = true;
+                if code == 3 {
+                    return Ok(3);
+                }
+            }
+        }
+    }
+    Ok(i32::from(failed))
+}
 
-    let mut final_path = path.clone();
+/// Convert (or run Whisper on) one downloaded file. `Err` carries the exit code after reporting.
+fn postprocess(
+    engine: &Engine,
+    args: &DownloadArgs,
+    to: Option<&'static refract_core::Format>,
+    options: &Options,
+    path: &Path,
+    cancel: &CancelToken,
+) -> std::result::Result<PathBuf, i32> {
+    let mut final_path = path.to_path_buf();
+    if args.whisper && !args.quiet {
+        eprintln!("saved {}", path.display());
+    }
     if let Some(to) = to {
         let same =
             path.extension().and_then(|e| e.to_str()).is_some_and(|e| format::get(e).map(|f| f.id) == Some(to.id));
         if !same {
-            let output = default_output(&path, to, None);
+            let output = default_output(path, to, None);
             let creq = ConvertRequest {
-                input: path.clone(),
+                input: path.to_path_buf(),
                 output,
                 from: None,
                 to: to.id,
-                options: Options::default(),
+                options: options.clone(),
                 overwrite: false,
             };
-            let cbar = if args.quiet { ProgressBar::hidden() } else { bar_for("converting") };
+            let cbar = if args.quiet {
+                ProgressBar::hidden()
+            } else {
+                bar_for(if args.whisper { "transcribing" } else { "converting" })
+            };
             let c2 = cbar.clone();
             let r = engine.convert(&creq, &move |f| c2.set_position((f.clamp(0.0, 1.0) * 1000.0) as u64), cancel);
             cbar.finish_and_clear();
@@ -68,13 +143,12 @@ pub fn run(engine: &Engine, args: &DownloadArgs, cancel: &CancelToken) -> Result
                 }
                 Err(e) => {
                     eprintln!("{} downloaded {}, but converting failed: {e}", ui::err_label(), path.display());
-                    return Ok(report_failure(&e));
+                    return Err(report_failure(&e));
                 }
             }
         }
     }
-    println!("{}", final_path.display());
-    Ok(0)
+    Ok(final_path)
 }
 
 fn bar_for(msg: &'static str) -> ProgressBar {

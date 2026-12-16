@@ -342,7 +342,7 @@ pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) ->
     let mut options = Options::new();
     let mut preset_to = None;
     if let Some(name) = &args.preset {
-        let p = presets::get(name).map_err(|e| usage(e.to_string()))?;
+        let p = presets::get_kind(name, presets::PresetKind::Convert).map_err(|e| usage(e.to_string()))?;
         options = p.options.clone();
         preset_to = p.to;
     }

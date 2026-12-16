@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 pub mod download;
 pub mod install;
+pub mod sites;
 
 mod calibre;
 mod ffmpeg;

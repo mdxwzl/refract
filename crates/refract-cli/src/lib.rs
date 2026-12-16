@@ -7,7 +7,9 @@ pub mod convert;
 mod download;
 pub mod install;
 pub mod presets;
+mod sites;
 pub mod ui;
+mod watch;
 
 use clap::{CommandFactory, Parser};
 use refract_core::{CancelToken, Engine};
@@ -49,8 +51,11 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
         Convert(a) => Ok(convert::run_convert(engine, a, cancel)?.exit_code()),
         Compress(a) => compress::run(engine, a, cancel),
         Download(a) => download::run(engine, a, cancel),
+        Sites(a) => sites::run(a, cancel),
+        Watch(a) => watch::run(engine, a, cancel),
         Formats(a) => commands::formats(engine, a).map(|_| 0),
         Route(a) => commands::route(engine, a),
+        Options(a) => commands::options(engine, a),
         Info(a) => commands::info(engine, a),
         Doctor(j) => commands::doctor(engine, j.json).map(|_| 0),
         Tools(t) => commands::tools_cmd(t),

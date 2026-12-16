@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::io::{IsTerminal, Write};
 
 use crate::UsageError;
-use crate::cli::{FormatsArgs, InfoArgs, PresetCmd, RouteArgs, ToolsCmd};
-use crate::presets::{self, Preset};
+use crate::cli::{FormatsArgs, InfoArgs, PresetCmd, PresetKindArg, RouteArgs, ToolsCmd};
+use crate::presets::{self, Preset, PresetKind};
 use crate::ui::{self, bold, cyan, dim, green, red, table, yellow};
 
 fn usage(msg: impl Into<String>) -> anyhow::Error {
@@ -137,7 +137,7 @@ fn kind_desc(k: &OptionKind) -> (String, String) {
     }
 }
 
-fn option_rows(specs: &[OptionSpec]) -> Vec<Vec<String>> {
+pub(crate) fn option_rows(specs: &[OptionSpec]) -> Vec<Vec<String>> {
     specs
         .iter()
         .map(|s| {
@@ -223,6 +223,36 @@ pub fn route(engine: &Engine, a: &RouteArgs) -> Result<i32> {
     Ok(i32::from(err.is_some()))
 }
 
+/// `refract options <from> <to>`: just the option keys of a conversion.
+pub fn options(engine: &Engine, a: &RouteArgs) -> Result<i32> {
+    let from = fmt_arg(&a.from)?;
+    let to = fmt_arg(&a.to)?;
+    let route = match engine.route(from.id, to.id) {
+        Ok(r) => Some(r),
+        Err(refract_core::Error::ToolMissing { .. }) => engine.graph().shortest(from.id, to.id, &|_| true),
+        Err(_) => None,
+    };
+    let Some(route) = route else {
+        eprintln!("{} no route from {} to {} (see `refract formats {}`)", ui::err_label(), from.id, to.id, from.id);
+        return Ok(1);
+    };
+    let specs = engine.options_for(&route);
+    if a.json {
+        println!("{}", serde_json::to_string_pretty(&json!({"from": from.id, "to": to.id, "options": specs}))?);
+        return Ok(0);
+    }
+    println!("{}  {}", bold(route.describe()), dim("(use as -o key=value; -o via=<backend> picks the engine)"));
+    if specs.is_empty() {
+        println!("{}", dim("No options for this conversion."));
+        return Ok(0);
+    }
+    println!();
+    let mut rows = vec![vec![dim("key"), dim("type"), dim("default"), dim("description")]];
+    rows.extend(option_rows(&specs));
+    print!("{}", table(&rows, 2));
+    Ok(0)
+}
+
 // ───────────────────────────── info ─────────────────────────────
 
 pub fn info(engine: &Engine, a: &InfoArgs) -> Result<i32> {
@@ -272,7 +302,15 @@ fn tool_rows() -> Vec<Vec<String>> {
         .iter()
         .map(|t| match tools::find(t.key) {
             Some(p) => {
-                let v = tools::version(t.key).unwrap_or_default();
+                let mut v = tools::version(t.key).unwrap_or_default();
+                if t.key == "whisper" {
+                    let m = refract_external::whisper::installed_models();
+                    v = if m.is_empty() {
+                        "no models (refract tools install whisper --model base)".into()
+                    } else {
+                        format!("models: {}", m.join(", "))
+                    };
+                }
                 vec![green("✓"), t.key.to_string(), t.name.to_string(), p.display().to_string(), dim(v)]
             }
             None => vec![red("✗"), t.key.to_string(), t.name.to_string(), yellow("not found"), dim(t.unlocks)],
@@ -327,7 +365,8 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                 let v: Vec<_> = tools::TOOLS
                     .iter()
                     .map(|t| json!({"key": t.key, "name": t.name, "path": tools::find(t.key), "version": tools::version(t.key),
-                                    "homepage": t.homepage, "winget_id": t.winget_id, "unlocks": t.unlocks}))
+                                    "homepage": t.homepage, "winget_id": t.winget_id, "unlocks": t.unlocks,
+                                    "models": (t.key == "whisper").then(refract_external::whisper::installed_models)}))
                     .collect();
                 println!("{}", serde_json::to_string_pretty(&v)?);
             } else {
@@ -416,7 +455,7 @@ fn install_whisper_model_cmd(model: &str) -> Result<i32> {
 pub fn preset_cmd(c: &PresetCmd, engine: &Engine) -> Result<i32> {
     let _ = engine;
     match c {
-        PresetCmd::Save { name, options, to } => {
+        PresetCmd::Save { name, kind, options, to, level } => {
             if name.trim().is_empty() {
                 return Err(usage("preset name must not be empty"));
             }
@@ -424,17 +463,33 @@ pub fn preset_cmd(c: &PresetCmd, engine: &Engine) -> Result<i32> {
             for kv in options {
                 o.parse_kv(kv).map_err(|e| usage(e.to_string()))?;
             }
+            let kind = match kind {
+                PresetKindArg::Convert => PresetKind::Convert,
+                PresetKindArg::Compress => PresetKind::Compress,
+            };
+            if kind == PresetKind::Convert && level.is_some() {
+                return Err(usage("--level only applies to compress presets (--kind compress)"));
+            }
+            if kind == PresetKind::Compress && to.is_some() {
+                return Err(usage("--to only applies to convert presets"));
+            }
             let to = match to {
                 Some(t) => Some(fmt_arg(t)?.id.to_string()),
                 None => None,
             };
-            if to.is_none() && o.is_empty() {
-                return Err(usage("nothing to save: give --to and/or -o key=value"));
+            if to.is_none() && level.is_none() && o.is_empty() {
+                return Err(usage("nothing to save: give --to, --level and/or -o key=value"));
             }
             let mut all = presets::load()?;
-            let existed = all.insert(name.clone(), Preset { to, options: o }).is_some();
+            let existed = all.insert(name.clone(), Preset { kind, to, level: *level, options: o }).is_some();
             presets::save_all(&all)?;
-            println!("{} preset '{}' {}", green("✓"), name, if existed { "updated" } else { "saved" });
+            println!(
+                "{} {} preset '{}' {}",
+                green("✓"),
+                kind.as_str(),
+                name,
+                if existed { "updated" } else { "saved" }
+            );
             Ok(0)
         }
         PresetCmd::List => {
@@ -442,7 +497,9 @@ pub fn preset_cmd(c: &PresetCmd, engine: &Engine) -> Result<i32> {
             if all.is_empty() {
                 println!(
                     "{}",
-                    dim("No presets saved. Create one with `refract preset save <name> --to <fmt> -o key=value`.")
+                    dim(
+                        "No presets saved. Create one with `refract preset save <name> --to <fmt> -o key=value` (or `--kind compress --level N`)."
+                    )
                 );
                 return Ok(0);
             }
@@ -450,7 +507,12 @@ pub fn preset_cmd(c: &PresetCmd, engine: &Engine) -> Result<i32> {
                 .iter()
                 .map(|(n, p)| {
                     let opts = p.options.0.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
-                    vec![cyan(n), p.to.clone().map(|t| format!("--to {t}")).unwrap_or_default(), opts]
+                    let head = match (p.kind, &p.to, p.level) {
+                        (PresetKind::Compress, _, Some(l)) => format!("--level {l}"),
+                        (_, Some(t), _) => format!("--to {t}"),
+                        _ => String::new(),
+                    };
+                    vec![cyan(n), dim(p.kind.as_str()), head, opts]
                 })
                 .collect();
             print!("{}", table(&rows, 0));
