@@ -6,6 +6,7 @@
   import { ChevronLeft, Command, FilePlus2, FolderPlus, Link, Settings, Upload, X } from "@lucide/svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import DownloadView from "./lib/DownloadView.svelte";
+  import DropStrip from "./lib/DropStrip.svelte";
   import DropZone from "./lib/DropZone.svelte";
   import CompressView from "./lib/CompressView.svelte";
   import HistoryView from "./lib/HistoryView.svelte";
@@ -221,6 +222,9 @@
       {:else if app.items.length === 0}
         <main class="px-3 pb-3" in:fly={{ y: 6, duration: 220, easing: cubicOut }}><DropZone /></main>
       {:else}
+        {#if app.items.length <= 4}
+          <div transition:slide={{ duration: 180 }} class="shrink-0"><DropStrip /></div>
+        {/if}
         <main class="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pt-0.5 pb-1">
           {#each app.items as item (item.id)}
             <div

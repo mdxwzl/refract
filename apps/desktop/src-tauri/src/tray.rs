@@ -29,7 +29,7 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Creates the tray icon: left click opens the window, right click shows Open / Quit.
+/// Creates the tray icon: left click toggles the window, right click shows Open / Quit.
 pub fn init<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open refract", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
@@ -46,7 +46,13 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, e| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
-                show(tray.app_handle());
+                let app = tray.app_handle();
+                match main_window(app) {
+                    Some(w) if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) => {
+                        let _ = w.hide();
+                    }
+                    _ => show(app),
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {

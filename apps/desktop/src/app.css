@@ -315,6 +315,15 @@ button:disabled {
     opacity: 0.8;
     animation: beam 3.2s linear infinite;
   }
+  .strip-beam {
+    position: absolute;
+    inset: auto 14px 0 14px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent, var(--sp1), var(--sp2), var(--sp3), transparent);
+    opacity: 0.55;
+    pointer-events: none;
+  }
   .tile {
     display: flex;
     flex-direction: column;
