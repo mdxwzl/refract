@@ -48,6 +48,13 @@
     if (app.items.some((i) => i.format && compressible(i.format.id) && !i.busy)) {
       extra.push({ id: "compress-all", label: "Compress all", hint: "Smaller files, same format", run: () => app.compressAll() });
     }
+    const pre: Cmd[] = app.presets.map((p) => ({
+      id: "preset-" + p.id,
+      label: `Apply preset: ${p.name}`,
+      hint: app.describePreset(p),
+      run: () => app.applyPresetToAll(p),
+    }));
+    extra.push(...pre);
     const all = [...base, ...extra, ...dyn];
     const q = query.trim();
     if (!q) return [...base, ...extra, ...dyn.slice(0, 5)];

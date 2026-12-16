@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2 } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -35,6 +35,11 @@
       if (item.status !== "done") list.push({ label: "Options", icon: SlidersHorizontal, disabled: !item.to, run: () => (app.optionsFor = item.id) });
     }
     if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
+    const fits = item.format && !item.busy ? app.presets.filter((p) => app.presetFits(p, item.format!.id)) : [];
+    if (fits.length) {
+      list.push({ separator: true });
+      for (const p of fits.slice(0, 5)) list.push({ label: `Preset: ${p.name}`, icon: Bookmark, run: () => app.applyPreset(p, item) });
+    }
     if (item.status === "error") list.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
     list.push({ separator: true });
     list.push(
@@ -44,6 +49,9 @@
     );
     return list;
   }
+  $effect(() => {
+    if (item.format && app.presets.length) app.warmTargets(item.format.id);
+  });
   function onMenu(e: MouseEvent) {
     app.openMenu(e, menuItems());
   }

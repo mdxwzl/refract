@@ -2,6 +2,7 @@
   import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import PresetSave from "./PresetSave.svelte";
   import type { CompressPlan, OptionSpec } from "./types";
   import { formatBytes } from "./util";
 
@@ -111,6 +112,9 @@
     app.toast("success", "Saved as default");
   }
 
+  function savePreset(name: string) {
+    app.addPreset({ name, kind: "compress", formatId: fid, level, opts: $state.snapshot(opts) });
+  }
   function run() {
     if (!item) return;
     const o = $state.snapshot(opts);
@@ -255,6 +259,7 @@
       {/if}
     </div>
 
+    <PresetSave suggest="{fid.toUpperCase()} compress {level}" onsave={savePreset} />
     <button onclick={run} class="btn-primary w-full justify-center"><FoldVertical size={14} />Compress</button>
     <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}.</p>
   </div>

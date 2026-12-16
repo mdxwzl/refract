@@ -99,7 +99,24 @@ export interface WatchRule {
   to: string;
   enabled: boolean;
 }
+export interface Preset {
+  id: string;
+  name: string;
+  kind: "convert" | "compress";
+  /** convert: source format id, empty = any */
+  from?: string;
+  /** convert: target format id */
+  to?: string;
+  /** convert options from the Options view */
+  options?: Record<string, string>;
+  /** compress: format the preset belongs to */
+  formatId?: string;
+  level?: number;
+  /** compress: advanced overrides */
+  opts?: Record<string, string>;
+}
 export interface Settings {
+  presets?: Preset[];
   watchRules?: WatchRule[];
   theme: "system" | "light" | "dark";
   /** advanced section of the Compress view is open */

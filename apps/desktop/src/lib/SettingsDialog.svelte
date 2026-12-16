@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, Sun, TriangleAlert } from "@lucide/svelte";
+  import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
@@ -57,6 +57,17 @@
     } catch (e) {
       app.toast("error", String(e));
     }
+  }
+  let renaming = $state<string | null>(null);
+  let renameVal = $state("");
+  function startRename(id: string, name: string) {
+    renaming = id;
+    renameVal = name;
+    queueMicrotask(() => document.getElementById("preset-rename")?.focus());
+  }
+  function endRename(commit: boolean) {
+    if (renaming && commit) app.renamePreset(renaming, renameVal);
+    renaming = null;
   }
   const MAX_JOBS = 16;
   const SAFE_JOBS = 6;
@@ -124,6 +135,37 @@
           <ShortcutInput />
         </div>
       </div>
+    </section>
+
+    <section>
+      <h3 class="sect">Presets</h3>
+      {#if app.presets.length}
+        <div class="card divide-y divide-line">
+          {#each app.presets as p (p.id)}
+            <div class="row !py-2">
+              <div class="min-w-0 flex-1">
+                {#if renaming === p.id}
+                  <input
+                    id="preset-rename"
+                    bind:value={renameVal}
+                    maxlength="40"
+                    aria-label="Preset name"
+                    onblur={() => endRename(true)}
+                    onkeydown={(e) => { if (e.key === "Enter") endRename(true); else if (e.key === "Escape") { e.stopPropagation(); endRename(false); } }}
+                    class="field !h-6 w-full"
+                  />
+                {:else}
+                  <button onclick={() => startRename(p.id, p.name)} class="block max-w-full truncate text-left font-medium hover:underline" title="Rename">{p.name}</button>
+                {/if}
+                <div class="truncate text-[11px] text-muted" title={app.describePreset(p)}>{app.describePreset(p)}</div>
+              </div>
+              <button onclick={() => app.deletePreset(p.id)} class="ico-btn" title="Delete" aria-label="Delete preset {p.name}"><Trash2 size={13} /></button>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <div class="card px-3 py-3 text-[12px] text-muted">No presets yet. Save one from the Options or Compress view.</div>
+      {/if}
     </section>
 
     <section>

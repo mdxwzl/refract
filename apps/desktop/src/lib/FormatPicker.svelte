@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Download, LoaderCircle, Search } from "@lucide/svelte";
+  import { Bookmark, Download, LoaderCircle, Search } from "@lucide/svelte";
   import { api } from "./api";
   import FormatBadge from "./FormatBadge.svelte";
   import { app } from "./store.svelte";
-  import type { TargetInfo } from "./types";
+  import type { Preset, TargetInfo } from "./types";
   import { categoryLabel, fuzzy } from "./util";
 
   const picker = $derived(app.picker);
@@ -32,6 +32,34 @@
     });
     return () => (cancelled = true);
   });
+
+  /** convert presets that fit the item (row) or at least one item (all) */
+  const fitting = $derived.by(() => {
+    void targets;
+    const p = picker;
+    if (!p) return [];
+    const ids =
+      p.kind === "row"
+        ? [app.items.find((i) => i.id === p.itemId)?.format?.id]
+        : app.items.filter((i) => i.format && !i.busy).map((i) => i.format!.id);
+    return app.presets.filter((pr) => pr.kind === "convert" && ids.some((id) => app.presetFits(pr, id)));
+  });
+  $effect(() => {
+    const p = picker;
+    if (!p || !app.presets.length) return;
+    const ids = p.kind === "row" ? [app.items.find((i) => i.id === p.itemId)?.format?.id] : app.items.map((i) => i.format?.id);
+    for (const id of new Set(ids)) if (id) app.warmTargets(id);
+  });
+  function usePreset(pr: Preset) {
+    const p = picker;
+    close();
+    if (p?.kind === "row") {
+      const it = app.items.find((i) => i.id === p.itemId);
+      if (it) app.applyPreset(pr, it);
+    } else if (p) {
+      app.applyPresetToAll(pr);
+    }
+  }
 
   interface Section { title: string; entries: TargetInfo[] }
   const POPULAR = ["pdf", "png", "jpg", "webp", "mp4", "mp3", "docx", "xlsx", "csv", "json", "txt", "gif", "wav", "html", "md", "zip", "epub", "svg", "avif", "webm", "flac", "pptx", "yaml"];
@@ -124,6 +152,14 @@
         aria-label="Search formats"
       />
     </div>
+    {#if fitting.length && !query}
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+        <span class="sect !m-0 !p-0"><Bookmark size={11} class="mr-1 inline" />Presets</span>
+        {#each fitting as pr (pr.id)}
+          <button onclick={() => usePreset(pr)} class="chip" title={app.describePreset(pr)}>{pr.name}</button>
+        {/each}
+      </div>
+    {/if}
     <div bind:this={listEl} class="-mx-1 mt-1 h-[340px] overflow-y-auto px-1" role="listbox" aria-label="Target formats">
       {#if loading}
         <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={14} class="animate-spin" />Loading…</div>

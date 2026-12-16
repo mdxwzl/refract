@@ -2,6 +2,7 @@
   import { ChevronRight } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import PresetSave from "./PresetSave.svelte";
   import type { OptionSpec } from "./types";
   let engines = $state<{ id: string; name: string }[]>([]);
 
@@ -45,6 +46,10 @@
     if (!item) return;
     for (const s of siblings) s.options = { ...item.options };
     app.toast("success", `Options applied to ${siblings.length} file${siblings.length > 1 ? "s" : ""}`);
+  }
+  function savePreset(name: string) {
+    if (!item?.format || !item.to) return;
+    app.addPreset({ name, kind: "convert", from: item.format.id, to: item.to, options: $state.snapshot(item.options) });
   }
   const isPreset = (q: number | null) =>
     q === null
@@ -163,5 +168,6 @@
         Apply to {siblings.length} other {item.format?.id.toUpperCase()} → {item.to?.toUpperCase()} file{siblings.length > 1 ? "s" : ""}
       </button>
     {/if}
+    <div class="mt-2"><PresetSave suggest="{item.format?.id.toUpperCase()} → {item.to?.toUpperCase()}" onsave={savePreset} /></div>
   </div>
 {/if}

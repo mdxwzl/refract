@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Settings, Status, TargetInfo } from "./types";
+import type { DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
 export const compressible = (id: string) =>
@@ -102,6 +102,7 @@ class AppStore {
   maxH = $state(640);
 
   private targetCache = new Map<string, Promise<TargetInfo[]>>();
+  private targetsDone = new Map<string, TargetInfo[]>();
   private toastId = 1;
   private batchOk = 0;
   private batchFail = 0;
@@ -259,8 +260,68 @@ class AppStore {
     if (!p) {
       p = api.targets(formatId);
       this.targetCache.set(formatId, p);
+      p.then((t) => this.targetsDone.set(formatId, t)).catch(() => {});
     }
     return p;
+  }
+
+  // ---- presets
+  get presets(): Preset[] {
+    return this.settings.presets ?? [];
+  }
+  addPreset(p: Omit<Preset, "id">) {
+    const name = p.name.trim();
+    if (!name) return;
+    this.settings.presets = [...this.presets, { ...p, name, id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` }];
+    this.persist();
+    this.toast("success", `Preset "${name}" saved`);
+  }
+  renamePreset(id: string, name: string) {
+    const n = name.trim();
+    if (!n) return;
+    this.settings.presets = this.presets.map((p) => (p.id === id ? { ...p, name: n } : p));
+    this.persist();
+  }
+  deletePreset(id: string) {
+    this.settings.presets = this.presets.filter((p) => p.id !== id);
+    this.persist();
+  }
+  describePreset(p: Preset): string {
+    if (p.kind === "compress") return `${(p.formatId ?? "").toUpperCase()} · compress ${p.level ?? 50}`;
+    const o = Object.entries(p.options ?? {}).map(([k, v]) => `${k.replace(/-/g, " ")} ${v}`);
+    return [`${p.from ? p.from.toUpperCase() + " → " : "→ "}${(p.to ?? "").toUpperCase()}`, ...o].join(" · ");
+  }
+  /** Warms the target cache so presetFits can answer synchronously. */
+  warmTargets(formatId: string) {
+    void this.targetsFor(formatId);
+  }
+  /** Does the preset fit a file of this format? (convert presets need the targets loaded, see warmTargets) */
+  presetFits(p: Preset, formatId: string | undefined): boolean {
+    if (!formatId) return false;
+    if (p.kind === "compress") return p.formatId === formatId && compressible(formatId);
+    if (!p.to || (p.from && p.from !== formatId)) return false;
+    return !!this.targetsDone.get(formatId)?.some((t) => t.format.id === p.to && t.ready);
+  }
+  applyPreset(p: Preset, item: QueueItem) {
+    if (item.busy || !this.presetFits(p, item.format?.id)) return false;
+    if (p.kind === "compress") {
+      this.startCompress([item], p.level ?? 50, { ...(p.opts ?? {}) });
+    } else {
+      this.setTarget(item, p.to!);
+      item.options = { ...(p.options ?? {}) };
+      item.compressing = false;
+    }
+    return true;
+  }
+  /** Apply to every idle item it fits; convert presets only set the target. */
+  async applyPresetToAll(p: Preset) {
+    let n = 0;
+    for (const it of this.items) {
+      if (!it.format || it.busy) continue;
+      await this.targetsFor(it.format.id);
+      if (this.applyPreset(p, it)) n++;
+    }
+    this.toast(n ? "success" : "info", n ? `"${p.name}" applied to ${n} file${n > 1 ? "s" : ""}` : `No queued file fits "${p.name}"`);
   }
 
   setTarget(item: QueueItem, to: string) {
