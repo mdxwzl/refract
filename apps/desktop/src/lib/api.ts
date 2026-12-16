@@ -34,6 +34,8 @@ export const api = {
   /** Hide to the tray. */
   hideWindow: () => invoke<void>("hide_window"),
   /** Set (or clear with null) the global shortcut that opens the window. */
+  sharexAvailable: () => invoke<boolean>("sharex_available"),
+  sharexUpload: (paths: string[]) => invoke<void>("sharex_upload", { paths }),
   setAppIcon: (palette: string) => invoke<void>("set_app_icon", { palette }),
   setShortcut: (accelerator: string | null) => invoke<void>("set_shortcut", { accelerator }),
 };

@@ -420,6 +420,19 @@ class AppStore {
       this.toast("error", String(e));
     }
   }
+  sharex = $state(false);
+  async uploadSharex(paths: string[]) {
+    if (!paths.length) return;
+    try {
+      await api.sharexUpload(paths);
+      this.toast("success", "Sent to ShareX");
+    } catch (e) {
+      this.toast("error", String(e));
+    }
+  }
+  uploadAllResults() {
+    return this.uploadSharex(this.items.filter((i) => i.status === "done").flatMap((i) => i.outputs));
+  }
   copyAllResults() {
     return this.copyFiles(this.items.filter((i) => i.status === "done").flatMap((i) => i.outputs));
   }
@@ -451,6 +464,7 @@ class AppStore {
 
   // ---- bootstrap
   async init() {
+    api.sharexAvailable().then((v) => (this.sharex = v)).catch(() => {});
     await listen<{ id: string; progress: number }>("job-progress", (e) => {
       const it = this.byId.get(e.payload.id);
       if (it) {

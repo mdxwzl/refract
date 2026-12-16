@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, Minimize2, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert } from "@lucide/svelte";
+  import { ChevronDown, Copy, Minimize2, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type QueueItem } from "./store.svelte";
@@ -45,6 +45,7 @@
         <button onclick={() => api.openPath(item.outputs[0])} class="flex shrink-0 items-center gap-0.5 whitespace-nowrap hover:text-fg" title="Open" aria-label="Open output"><ExternalLink size={11} />Open</button>
         <button onclick={() => api.revealPath(item.outputs[0])} class="hover:text-fg" title="Show in folder" aria-label="Show in folder"><FolderOpen size={12} /></button>
         <button onclick={() => app.copyFiles(item.outputs)} class="hover:text-fg" title="Copy file" aria-label="Copy file"><Copy size={12} /></button>
+        {#if app.sharex}<button onclick={() => app.uploadSharex(item.outputs)} class="hover:text-fg" title="Upload with ShareX" aria-label="Upload with ShareX"><Upload size={12} /></button>{/if}
       {:else if item.status === "error"}
         <CircleAlert size={12} class="shrink-0 text-danger" />
         <span class="min-w-0 truncate text-danger" title={item.message}>{item.message}</span>

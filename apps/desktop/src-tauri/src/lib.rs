@@ -4,6 +4,7 @@ mod commands;
 mod downloads;
 mod explorer;
 mod jobs;
+mod sharex;
 mod tray;
 mod watch;
 mod window;
@@ -76,6 +77,8 @@ pub fn run() {
             tray::hide_window,
             tray::set_shortcut,
             tray::set_app_icon,
+            sharex::sharex_available,
+            sharex::sharex_upload,
         ])
         .run(tauri::generate_context!())
         .expect("error while running refract");

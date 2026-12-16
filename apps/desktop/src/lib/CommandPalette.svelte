@@ -44,6 +44,7 @@
       run: () => app.setAllTarget(t.format.id),
     }));
     const extra: Cmd[] = app.finishedCount ? [{ id: "copy-all", label: "Copy all results", hint: "Files to clipboard", run: () => app.copyAllResults() }] : [];
+    if (app.finishedCount && app.sharex) extra.push({ id: "sharex-all", label: "Upload results with ShareX", run: () => app.uploadAllResults() });
     if (app.items.some((i) => i.format && compressible(i.format.id) && !i.busy)) {
       extra.push({ id: "compress-all", label: "Compress all", hint: "Smaller files, same format", run: () => app.compressAll() });
     }

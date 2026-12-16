@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw } from "@lucide/svelte";
+  import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw, Upload } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
   import { basename, formatBytes, fuzzy, relativeTime } from "./util";
@@ -49,6 +49,7 @@
         </div>
         <button onclick={() => api.revealPath(out).catch((e) => app.toast("error", String(e)))} disabled={missing(out)} class="ico-btn" title="Show in folder" aria-label="Show in folder"><FolderOpen size={13} /></button>
         <button onclick={() => app.copyFiles(h.outputs)} disabled={missing(out)} class="ico-btn" title="Copy file" aria-label="Copy file"><Copy size={13} /></button>
+        {#if app.sharex}<button onclick={() => app.uploadSharex(h.outputs)} disabled={missing(out)} class="ico-btn" title="Upload with ShareX" aria-label="Upload with ShareX"><Upload size={13} /></button>{/if}
       </div>
     {:else}
       <div class="py-8 text-center text-muted">{app.history.length ? "No matches" : "Nothing here yet"}</div>
