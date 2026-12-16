@@ -58,6 +58,7 @@ pub fn run() {
             commands::open_path,
             commands::reveal_path,
             commands::copy_files,
+            commands::paths_exist,
             commands::thumbnail,
             commands::initial_files,
             downloads::url_info,

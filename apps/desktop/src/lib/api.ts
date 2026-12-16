@@ -16,6 +16,7 @@ export const api = {
   openPath: (path: string) => invoke<void>("open_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   copyFiles: (paths: string[]) => invoke<void>("copy_files", { paths }),
+  pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
   thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
   /** Resize + anchor the window; resolves to the max logical height. */
   fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),

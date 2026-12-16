@@ -130,3 +130,17 @@ export interface DownloadItem {
   path?: string;
   message?: string;
 }
+
+export interface HistoryEntry {
+  id: string;
+  kind: "convert" | "download";
+  /** input file name, or the download title */
+  name: string;
+  /** every file written; the first one is the main output */
+  outputs: string[];
+  /** target format id */
+  to: string;
+  bytes?: number;
+  /** epoch ms */
+  at: number;
+}

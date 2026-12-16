@@ -460,6 +460,11 @@ pub fn reveal_path(handle: AppHandle, path: String) -> CmdResult<()> {
     handle.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub fn paths_exist(paths: Vec<String>) -> Vec<bool> {
+    paths.iter().map(|p| Path::new(p).exists()).collect()
+}
+
 /// Put files on the clipboard so they can be pasted into Explorer, Discord, mail...
 #[tauri::command]
 pub fn copy_files(paths: Vec<String>) -> CmdResult<()> {

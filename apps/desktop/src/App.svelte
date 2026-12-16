@@ -7,6 +7,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import DownloadView from "./lib/DownloadView.svelte";
   import DropZone from "./lib/DropZone.svelte";
+  import HistoryView from "./lib/HistoryView.svelte";
   import FormatPicker from "./lib/FormatPicker.svelte";
   import OptionsDrawer from "./lib/OptionsDrawer.svelte";
   import QueueRow from "./lib/QueueRow.svelte";
@@ -39,7 +40,7 @@
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
-  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download";
+  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history";
   const view = $derived<View>(
     !app.settings.onboarded
       ? "welcome"
@@ -51,12 +52,14 @@
             ? "options"
             : app.downloadOpen
               ? "download"
+              : app.historyOpen
+              ? "history"
               : app.settingsOpen
               ? "settings"
               : "main",
   );
   // Slide direction: deeper views come in from the right, going back comes in from the left.
-  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, picker: 1, options: 2 };
+  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, history: 2, picker: 1, options: 2 };
   let prevView: View = "main";
   let dir = $state<"fwd" | "back">("fwd");
   $effect.pre(() => {
@@ -73,6 +76,8 @@
         ? { t: "Options", s: optionsItem ? `${optionsItem.name} → ${optionsItem.to?.toUpperCase()}` : "" }
         : view === "download"
           ? { t: "Download", s: "YouTube and other sites" }
+          : view === "history"
+          ? { t: "History", s: "" }
           : view === "settings"
           ? { t: "Settings", s: "" }
           : view === "palette"
@@ -85,6 +90,11 @@
     else if (app.picker) app.picker = null;
     else if (app.optionsFor) app.optionsFor = null;
     else if (app.downloadOpen) app.downloadOpen = false;
+    else if (app.historyOpen) {
+      app.historyOpen = false;
+      app.settingsOpen = app.historyFromSettings;
+      app.historyFromSettings = false;
+    }
     else if (app.settingsOpen) app.settingsOpen = false;
   }
 
@@ -194,6 +204,8 @@
         <OptionsDrawer />
       {:else if view === "download"}
         <DownloadView />
+      {:else if view === "history"}
+        <HistoryView />
       {:else if view === "settings"}
         <SettingsDialog />
       {:else if view === "palette"}

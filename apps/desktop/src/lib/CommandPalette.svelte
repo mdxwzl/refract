@@ -31,6 +31,7 @@
     { id: "clear-all", label: "Clear queue", run: () => app.clearAll() },
     { id: "cancel", label: "Cancel all conversions", run: () => app.cancelAll() },
     { id: "out", label: "Choose output folder…", run: () => app.chooseOutputDir() },
+    { id: "history", label: "History", run: () => { app.historyFromSettings = false; app.historyOpen = true; } },
     { id: "settings", label: "Open settings", hint: "Ctrl+,", run: () => (app.settingsOpen = true) },
     { id: "theme", label: "Toggle dark mode", run: () => { app.settings.theme = document.documentElement.classList.contains("dark") ? "light" : "dark"; app.persist(); } },
   ];

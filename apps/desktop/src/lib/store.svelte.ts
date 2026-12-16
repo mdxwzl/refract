@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadItem, FormatRef, Settings, Status, TargetInfo } from "./types";
+import type { DownloadItem, FormatRef, HistoryEntry, Settings, Status, TargetInfo } from "./types";
 
 export type ItemStatus = "idle" | "queued" | "running" | "done" | "error";
 
@@ -63,6 +63,10 @@ class AppStore {
   items = $state<QueueItem[]>([]);
   settings = $state<Settings>(load("ts.settings", DEFAULTS));
   recent = $state<string[]>(load("ts.recent", { v: [] as string[] }).v);
+  history = $state<HistoryEntry[]>(load("ts.history", { v: [] as HistoryEntry[] }).v);
+  historyOpen = $state(false);
+  /** history was opened from settings, so Back returns there */
+  historyFromSettings = false;
   toasts = $state<Toast[]>([]);
   dragging = $state(false);
   adding = $state(false);
@@ -100,6 +104,23 @@ class AppStore {
   persist() {
     localStorage.setItem("ts.settings", JSON.stringify(this.settings));
     localStorage.setItem("ts.recent", JSON.stringify({ v: this.recent }));
+  }
+
+  addHistory(e: Omit<HistoryEntry, "id" | "at">) {
+    if (!e.outputs.length) return;
+    this.history = [{ ...e, id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, at: Date.now() }, ...this.history].slice(0, 300);
+    this.saveHistory();
+  }
+  clearHistory() {
+    this.history = [];
+    this.saveHistory();
+  }
+  private saveHistory() {
+    try {
+      localStorage.setItem("ts.history", JSON.stringify({ v: this.history }));
+    } catch {
+      /* quota: history is best effort */
+    }
   }
 
   toast(kind: Toast["kind"], text: string) {
@@ -294,6 +315,7 @@ class AppStore {
     it.status = "done";
     it.progress = 1;
     it.path = path;
+    this.addHistory({ kind: "download", name: it.title, outputs: [path], to: path.split(".").pop()?.toLowerCase() ?? "" });
     const added = await this.addPaths([path]);
     const q = added.find((a) => a.path === path) ?? added[0];
     if (it.convertTo && q && q.format) {
@@ -360,6 +382,7 @@ class AppStore {
       it.progress = 1;
       it.outputs = e.payload.outputs;
       it.elapsedMs = e.payload.elapsedMs;
+      this.addHistory({ kind: "convert", name: it.name, outputs: it.outputs, to: it.to ?? "", bytes: undefined });
       this.batchOk++;
       this.afterJob();
     });

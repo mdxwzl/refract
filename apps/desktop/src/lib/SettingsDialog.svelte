@@ -121,6 +121,13 @@
         </div>
         <div class="row">
           <div class="min-w-0">
+            <div>History</div>
+            <div class="text-[11px] text-muted">{app.history.length} finished {app.history.length === 1 ? "file" : "files"}</div>
+          </div>
+          <button onclick={() => { app.historyFromSettings = true; app.settingsOpen = false; app.historyOpen = true; }} class="chip shrink-0">Open</button>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
             <div>Overwrite existing</div>
             <div class="text-[11px] text-muted">{app.settings.overwrite ? "Replace files with the same name" : "Keep both, add (1), (2)…"}</div>
           </div>

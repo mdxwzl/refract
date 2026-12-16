@@ -1,0 +1,57 @@
+<script lang="ts">
+  import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw } from "@lucide/svelte";
+  import { api } from "./api";
+  import { app } from "./store.svelte";
+  import { basename, formatBytes, fuzzy, relativeTime } from "./util";
+
+  let query = $state("");
+  let exists = $state<Record<string, boolean>>({});
+
+  // Check which first outputs are still on disk.
+  $effect(() => {
+    const paths = app.history.map((h) => h.outputs[0]);
+    api
+      .pathsExist(paths)
+      .then((r) => {
+        const m: Record<string, boolean> = {};
+        paths.forEach((p, i) => (m[p] = r[i]));
+        exists = m;
+      })
+      .catch(() => {});
+  });
+
+  const shown = $derived.by(() => {
+    const q = query.trim();
+    if (!q) return app.history;
+    return app.history.filter((h) => fuzzy(q, h.name, h.to, basename(h.outputs[0])) >= 0);
+  });
+  const missing = (p: string) => exists[p] === false;
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
+  <div class="flex items-center gap-1.5">
+    <div class="search min-w-0 flex-1">
+      <Search size={14} class="shrink-0 text-muted" />
+      <input bind:value={query} placeholder="Search history…" aria-label="Search history" class="w-full bg-transparent outline-none placeholder:text-muted" />
+    </div>
+    <button onclick={() => app.clearHistory()} disabled={!app.history.length} class="chip shrink-0 !gap-1"><Trash2 size={12} />Clear history</button>
+  </div>
+  <div class="-mx-1 mt-1.5 h-[300px] overflow-y-auto px-1">
+    {#each shown as h (h.id)}
+      {@const out = h.outputs[0]}
+      <div class="opt !h-auto min-h-[40px] gap-2 !py-1.5 {missing(out) ? 'opacity-45' : ''}">
+        <span class="shrink-0 text-muted">{#if h.kind === "download"}<Download size={13} />{:else}<RefreshCw size={13} />{/if}</span>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-[12.5px]" title={out}>{basename(out)}</div>
+          <div class="truncate text-[11px] text-muted">
+            {h.name}{h.to ? ` → ${h.to.toUpperCase()}` : ""}{h.bytes ? ` · ${formatBytes(h.bytes)}` : ""} · {relativeTime(h.at)}{missing(out) ? " · missing" : ""}
+          </div>
+        </div>
+        <button onclick={() => api.revealPath(out).catch((e) => app.toast("error", String(e)))} disabled={missing(out)} class="ico-btn" title="Show in folder" aria-label="Show in folder"><FolderOpen size={13} /></button>
+        <button onclick={() => app.copyFiles(h.outputs)} disabled={missing(out)} class="ico-btn" title="Copy file" aria-label="Copy file"><Copy size={13} /></button>
+      </div>
+    {:else}
+      <div class="py-8 text-center text-muted">{app.history.length ? "No matches" : "Nothing here yet"}</div>
+    {/each}
+  </div>
+</div>
