@@ -41,8 +41,8 @@
         <span class="tabular-nums">{pct}%</span>
       {:else if item.status === "done"}
         <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />Done</span>
-        {#if saved !== null && item.outBytes != null}<span class="tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} ({saved > 0 ? `-${saved}` : `+${-saved}`}%)</span>{/if}
-        <button onclick={() => api.openPath(item.outputs[0])} class="flex items-center gap-0.5 hover:text-fg" title="Open" aria-label="Open output"><ExternalLink size={11} />Open</button>
+        {#if saved !== null && item.outBytes != null}<span class="shrink-0 whitespace-nowrap tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} <b class="font-semibold {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</b></span>{/if}
+        <button onclick={() => api.openPath(item.outputs[0])} class="flex shrink-0 items-center gap-0.5 whitespace-nowrap hover:text-fg" title="Open" aria-label="Open output"><ExternalLink size={11} />Open</button>
         <button onclick={() => api.revealPath(item.outputs[0])} class="hover:text-fg" title="Show in folder" aria-label="Show in folder"><FolderOpen size={12} /></button>
         <button onclick={() => app.copyFiles(item.outputs)} class="hover:text-fg" title="Copy file" aria-label="Copy file"><Copy size={12} /></button>
       {:else if item.status === "error"}
@@ -58,7 +58,7 @@
     </div>
   </div>
 
-  {#if item.format}
+  {#if item.format && item.status !== "done"}
     <button
       bind:this={toBtn}
       onclick={pick}
