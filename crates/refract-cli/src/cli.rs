@@ -39,6 +39,8 @@ pub struct Cli {
 pub enum Command {
     /// Convert files (default when no subcommand is given).
     Convert(ConvertArgs),
+    /// Compress files in their own format (images, GIF, video, audio) with one strength level.
+    Compress(CompressArgs),
     /// Download a video or audio from a URL (YouTube and many other sites) with yt-dlp.
     Download(DownloadArgs),
     /// List formats, or the targets a format can be converted to.
@@ -62,8 +64,19 @@ pub enum Command {
     },
 }
 
-pub const SUBCOMMANDS: &[&str] =
-    &["convert", "download", "formats", "route", "info", "doctor", "tools", "preset", "completions", "help"];
+pub const SUBCOMMANDS: &[&str] = &[
+    "convert",
+    "compress",
+    "download",
+    "formats",
+    "route",
+    "info",
+    "doctor",
+    "tools",
+    "preset",
+    "completions",
+    "help",
+];
 
 #[derive(Args, Debug, Clone, Default)]
 #[command(after_help = "\
@@ -156,6 +169,30 @@ pub struct DownloadArgs {
     /// Only print errors.
     #[arg(long)]
     pub quiet: bool,
+}
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract compress photo.jpg                       level 50, writes photo-compressed.jpg
+  refract compress clip.gif --level 80             stronger
+  refract compress movie.mp4 -o codec=h265 -o max-height=720
+  refract compress song.wav -o bitrate=128 --out ~/Music
+
+Advanced options are the same keys the app shows (see them in the Compress view).")]
+pub struct CompressArgs {
+    /// Files to compress.
+    #[arg(required = true, value_name = "FILE")]
+    pub files: Vec<std::path::PathBuf>,
+    /// Compression strength, 0 (light) to 100 (strong).
+    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u8).range(0..=100))]
+    pub level: u8,
+    /// Advanced option, repeatable (e.g. -o quality=70 -o codec=h265).
+    #[arg(short = 'o', long = "option", value_name = "KEY=VALUE")]
+    pub options: Vec<String>,
+    /// Output directory (default: next to each input).
+    #[arg(short = 'O', long = "out", value_name = "DIR")]
+    pub out: Option<std::path::PathBuf>,
 }
 
 #[derive(Args, Debug, Clone, Default)]

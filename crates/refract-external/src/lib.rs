@@ -13,7 +13,7 @@ pub mod install;
 
 mod calibre;
 mod ffmpeg;
-pub use ffmpeg::{probe_duration, run_ffmpeg};
+pub use ffmpeg::{has_encoder, probe_duration, run_ffmpeg};
 mod ghostscript;
 mod imagemagick;
 mod inkscape;

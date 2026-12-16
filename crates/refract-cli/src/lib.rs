@@ -2,8 +2,9 @@
 
 pub mod cli;
 pub mod commands;
+pub mod compress;
 pub mod convert;
-pub mod download;
+mod download;
 pub mod install;
 pub mod presets;
 pub mod ui;
@@ -46,6 +47,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
     use cli::Command::*;
     match &cli.command {
         Convert(a) => Ok(convert::run_convert(engine, a, cancel)?.exit_code()),
+        Compress(a) => compress::run(engine, a, cancel),
         Download(a) => download::run(engine, a, cancel),
         Formats(a) => commands::formats(engine, a).map(|_| 0),
         Route(a) => commands::route(engine, a),

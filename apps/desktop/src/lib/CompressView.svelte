@@ -2,7 +2,7 @@
   import { ChevronRight, Download, LoaderCircle, Minimize2 } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
-  import type { GifOverrides, GifSettings } from "./types";
+  import type { CompressPlan, OptionSpec } from "./types";
   import { formatBytes } from "./util";
 
   const item = $derived(app.items.find((i) => i.id === app.compressFor));
@@ -10,51 +10,58 @@
   const isGif = $derived(fid === "gif");
 
   let level = $state(app.settings.compressLevel ?? 50);
-  let gif = $state<GifOverrides>({});
-  let showAdv = $state(false);
-  let detail = $state("");
-  let eff = $state<GifSettings | null>(null);
+  /** explicit overrides of the advanced controls; everything else follows the slider */
+  let opts = $state<Record<string, string>>({});
+  let loadedFor = "";
+  let plan = $state<CompressPlan | null>(null);
   let est = $state<number | null>(null);
   let estimating = $state(false);
   let estError = $state("");
 
-  const loss = $derived(level < 20 ? "Barely visible" : level < 50 ? "Slight" : level < 80 ? "Noticeable" : "Strong");
-  const gifsicleMissing = $derived(isGif && !!app.status && !app.status.tools.find((t) => t.key === "gifsicle")?.path);
-  const gifsicleTool = $derived(app.status?.tools.find((t) => t.key === "gifsicle"));
-  const saved = $derived(est !== null && item && item.size > 0 ? Math.round((1 - est / item.size) * 100) : null);
+  $effect(() => {
+    if (fid && fid !== loadedFor) {
+      loadedFor = fid;
+      opts = { ...(app.settings.compressOpts?.[fid] ?? app.settings.compressSaved?.[fid] ?? {}) };
+      plan = null;
+      est = null;
+    }
+  });
 
-  // Reset the advanced overrides when the slider moves: the slider sets everything.
-  function onSlide() {
-    gif = {};
-  }
+  const open = $derived(app.settings.compressAdvOpen ?? false);
+  const loss = $derived(level < 20 ? "Barely visible" : level < 50 ? "Slight" : level < 80 ? "Noticeable" : "Strong");
+  const gifsicle = $derived(app.status?.tools.find((t) => t.key === "gifsicle"));
+  const gifsicleMissing = $derived(isGif && !!app.status && !gifsicle?.path);
+  const saved = $derived(est !== null && item && item.size > 0 ? Math.round((1 - est / item.size) * 100) : null);
+  const overriddenCount = $derived(Object.keys(opts).length);
 
   $effect(() => {
     if (!app.status) app.refreshStatus();
   });
 
-  // Instant description of what the level does.
+  // Controls and the description follow the level and the overrides (instant, no encoding).
   $effect(() => {
-    if (!fid) return;
+    if (!fid || loadedFor !== fid) return;
     const l = level;
-    const g = $state.snapshot(gif);
-    api.compressPlan(fid, l, g).then((p) => {
-      detail = p.detail;
-      eff = p.gif;
+    const o = $state.snapshot(opts);
+    let stale = false;
+    api.compressPlan(fid, l, o).then((p) => {
+      if (!stale) plan = p;
     });
+    return () => (stale = true);
   });
 
-  // Debounced real estimate.
+  // Debounced real estimate; the previous value stays visible while the next one is computed.
   $effect(() => {
-    if (!item || !fid) return;
+    if (!item || !fid || loadedFor !== fid) return;
     const path = item.path;
     const l = level;
-    const g = $state.snapshot(gif);
+    const o = $state.snapshot(opts);
     estimating = true;
     estError = "";
     let stale = false;
     const t = setTimeout(() => {
       api
-        .compressEstimate(path, fid, l, g)
+        .compressEstimate(path, fid, l, o)
         .then((r) => {
           if (stale) return;
           est = r.bytes;
@@ -62,7 +69,6 @@
         })
         .catch((e) => {
           if (stale) return;
-          est = null;
           estError = String(e);
           estimating = false;
         });
@@ -73,15 +79,70 @@
     };
   });
 
+  function val(s: OptionSpec): string {
+    return opts[s.key] ?? plan?.values[s.key] ?? "";
+  }
+  function setOpt(key: string, v: string | number | boolean) {
+    opts = { ...opts, [key]: String(v) };
+  }
+  function reset(key: string) {
+    const { [key]: _, ...rest } = opts;
+    opts = rest;
+  }
+  function visible(s: OptionSpec): boolean {
+    const v = (k: string) => opts[k] ?? plan?.values[k];
+    switch (s.key) {
+      case "oxipng-level": return v("mode") !== "lossy";
+      case "colors": return fid !== "png" || v("mode") === "lossy";
+      case "dither": return fid !== "png" || v("mode") === "lossy";
+      case "crf": return v("mode") !== "size";
+      case "target-size": return v("mode") === "size";
+      default: return true;
+    }
+  }
+  const shown = $derived((plan?.specs ?? []).filter(visible));
+  function toggleOpen() {
+    app.settings.compressAdvOpen = !open;
+    app.persist();
+  }
+  function saveDefault() {
+    app.settings.compressSaved = { ...(app.settings.compressSaved ?? {}), [fid]: { ...opts } };
+    app.persist();
+    app.toast("success", "Saved as default");
+  }
+
   function run() {
     if (!item) return;
-    app.startCompress([item], level, isGif ? $state.snapshot(gif) : undefined);
+    const o = $state.snapshot(opts);
+    app.settings.compressOpts = { ...(app.settings.compressOpts ?? {}), [fid]: o };
+    app.startCompress([item], level, o);
     app.compressFor = null;
   }
-  const colorOpts = [256, 128, 64, 32];
-  const dropOpts: [number, string][] = [[1, "None"], [2, "Every 2nd"], [3, "Every 3rd"]];
-  const scaleOpts = [100, 75, 50];
+  const alternatives: Record<string, [string, string][]> = {
+    gif: [["mp4", "MP4"], ["webm", "WebM"]],
+    wav: [["mp3", "MP3"], ["opus", "Opus"]],
+    flac: [["mp3", "MP3"], ["opus", "Opus"]],
+  };
+  function convertInstead(to: string) {
+    if (!item) return;
+    app.setTarget(item, to);
+    app.compressFor = null;
+    app.toast("info", `Target set to ${to.toUpperCase()}. Press Convert to run it.`);
+  }
+  const pctOf = (s: OptionSpec) => {
+    const k = s.kind as { min: number; max: number };
+    return ((Number(val(s)) - k.min) / (k.max - k.min)) * 100;
+  };
 </script>
+
+{#snippet dot(s: OptionSpec)}
+  {#if s.key in opts}
+    <span class="ml-1.5 inline-flex items-center gap-1 text-[10.5px] text-accent">
+      <i class="inline-block size-1.5 rounded-full bg-accent"></i>
+      <button onclick={() => reset(s.key)} class="underline-offset-2 hover:underline" aria-label="Reset {s.label}">Reset</button>
+    </span>
+  {/if}
+{/snippet}
 
 {#if item}
   <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
@@ -90,20 +151,10 @@
         <span class="text-[12px] font-medium">Compression</span>
         <span class="badge-val">{level}</span>
       </div>
-      <input
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        bind:value={level}
-        oninput={onSlide}
-        class="slider mt-2.5"
-        style="--pct:{level}%; --safe:100%"
-        aria-label="Compression"
-      />
+      <input type="range" min="0" max="100" step="1" bind:value={level} class="slider mt-2.5" style="--pct:{level}%; --safe:100%" aria-label="Compression" />
       <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>Light</span><span>Strong</span></div>
       <div class="mt-2 text-[12px]"><span class="font-medium">{loss}</span> quality loss</div>
-      <div class="mt-0.5 text-[11px] text-muted">{detail}</div>
+      <div class="mt-0.5 min-h-[16px] text-[11px] text-muted">{plan?.detail ?? ""}</div>
     </div>
 
     <div class="card flex items-center gap-3 px-3 py-3">
@@ -114,63 +165,97 @@
       <ChevronRight size={14} class="shrink-0 text-muted" />
       <div class="min-w-0 flex-1">
         <div class="text-[11px] text-muted">Estimated</div>
-        <div class="flex items-center gap-1.5 text-[14px] font-medium tabular-nums">
-          {#if est !== null}{formatBytes(est)}{:else if estimating}<LoaderCircle size={13} class="animate-spin text-muted" />{:else}-{/if}
-          {#if estimating && est !== null}<LoaderCircle size={11} class="animate-spin text-muted" />{/if}
+        <div class="flex h-[21px] items-center gap-1.5 text-[14px] font-medium tabular-nums">
+          {#if est !== null}{formatBytes(est)}{:else if !estimating}-{/if}
+          {#if estimating}<LoaderCircle size={12} class="animate-spin text-muted" />{/if}
         </div>
       </div>
-      {#if saved !== null}
-        <span class="badge-val {saved <= 0 ? 'is-risky' : ''}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>
-      {/if}
+      <span class="badge-val min-w-[44px] text-center {saved !== null && saved <= 0 ? 'is-risky' : ''}">{saved !== null ? (saved > 0 ? `-${saved}` : `+${-saved}`) + "%" : " "}</span>
     </div>
     {#if estError}<p class="px-1 text-[11px] text-danger">{estError}</p>{/if}
 
-    {#if isGif}
-      {#if gifsicleMissing}
-        <div class="warn flex items-center gap-2">
-          <span class="min-w-0 flex-1 text-[11.5px]">Install gifsicle for better GIF compression.</span>
-          {#if gifsicleTool?.canInstall}
-            <button onclick={() => app.install("gifsicle")} disabled={app.installing.includes("gifsicle")} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
-              {#if app.installing.includes("gifsicle")}<LoaderCircle size={11} class="animate-spin" />Installing…{:else}<Download size={11} />Install{/if}
-            </button>
-          {/if}
-        </div>
-      {/if}
-      <div class="card px-3">
-        <button onclick={() => (showAdv = !showAdv)} class="flex w-full items-center gap-1 py-2.5 text-[12px] font-medium text-muted hover:text-fg" aria-expanded={showAdv}>
-          <ChevronRight size={13} class="transition-transform {showAdv ? 'rotate-90' : ''}" /> Advanced
-        </button>
-        {#if showAdv && eff}
-          <div class="divide-y divide-line border-t border-line">
-            <div class="py-2.5">
-              <div class="mb-1.5 flex items-center justify-between"><label for="gif-lossy" class="text-[12px] font-medium">Lossy</label><span class="badge-val">{eff.lossy}</span></div>
-              <input id="gif-lossy" type="range" min="0" max="200" step="5" value={eff.lossy} oninput={(e) => (gif = { ...gif, lossy: +e.currentTarget.value })} class="slider" style="--pct:{(eff.lossy / 200) * 100}%; --safe:100%" />
-              <p class="mt-1 text-[11px] text-muted">Lossy LZW compression. Needs gifsicle.</p>
-            </div>
-            <div class="flex items-center justify-between py-2.5">
-              <label for="gif-colors" class="text-[12px] font-medium">Colors</label>
-              <select id="gif-colors" class="field !w-28" value={eff.colors} onchange={(e) => (gif = { ...gif, colors: +e.currentTarget.value })}>
-                {#each colorOpts as c (c)}<option value={c}>{c}</option>{/each}
-              </select>
-            </div>
-            <div class="flex items-center justify-between py-2.5">
-              <label for="gif-drop" class="text-[12px] font-medium">Drop frames</label>
-              <select id="gif-drop" class="field !w-28" value={eff.keepEvery} onchange={(e) => (gif = { ...gif, keepEvery: +e.currentTarget.value })}>
-                {#each dropOpts as [v, l] (v)}<option value={v}>{l}</option>{/each}
-              </select>
-            </div>
-            <div class="flex items-center justify-between py-2.5">
-              <label for="gif-scale" class="text-[12px] font-medium">Scale</label>
-              <select id="gif-scale" class="field !w-28" value={eff.scale} onchange={(e) => (gif = { ...gif, scale: +e.currentTarget.value })}>
-                {#each scaleOpts as s (s)}<option value={s}>{s}%</option>{/each}
-              </select>
-            </div>
-          </div>
+    {#if gifsicleMissing}
+      <div class="warn flex items-center gap-2">
+        <span class="min-w-0 flex-1 text-[11.5px]">Install gifsicle for better GIF compression.</span>
+        {#if gifsicle?.canInstall}
+          <button onclick={() => app.install("gifsicle")} disabled={app.installing.includes("gifsicle")} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
+            {#if app.installing.includes("gifsicle")}<LoaderCircle size={11} class="animate-spin" />Installing…{:else}<Download size={11} />Install{/if}
+          </button>
         {/if}
       </div>
     {/if}
 
+    {#if alternatives[fid]}
+      <div class="flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-muted">
+        <span>{isGif ? "Usually about 90% smaller as" : "Much smaller as"}</span>
+        {#each alternatives[fid] as [to, label] (to)}
+          <button onclick={() => convertInstead(to)} class="chip">{label}</button>
+        {/each}
+      </div>
+    {/if}
+
+    <div class="card px-3">
+      <div class="flex items-center justify-between">
+        <button onclick={toggleOpen} class="flex items-center gap-1 py-2.5 text-[12px] font-medium text-muted hover:text-fg" aria-expanded={open}>
+          <ChevronRight size={13} class="transition-transform {open ? 'rotate-90' : ''}" /> Advanced
+          {#if overriddenCount}<span class="badge-val ml-1">{overriddenCount}</span>{/if}
+        </button>
+        {#if open}
+          <div class="flex gap-2.5 text-[11px] text-muted">
+            <button onclick={saveDefault} class="hover:text-fg hover:underline">Save as default</button>
+            <button onclick={() => (opts = {})} disabled={!overriddenCount} class="hover:text-fg hover:underline disabled:opacity-40">Reset all</button>
+          </div>
+        {/if}
+      </div>
+      {#if open}
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2.5 border-t border-line py-3">
+          {#if !plan}
+            <div class="col-span-2 flex h-16 items-center justify-center text-muted"><LoaderCircle size={14} class="animate-spin" /></div>
+          {/if}
+          {#each shown as s (s.key)}
+            {#if s.kind.type === "int" || s.kind.type === "float"}
+              <div class="col-span-2">
+                <div class="mb-1 flex items-center justify-between">
+                  <label for={"c-" + s.key} class="text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                  <span class="badge-val tabular-nums">{val(s)}</span>
+                </div>
+                <input
+                  id={"c-" + s.key}
+                  type="range"
+                  min={s.kind.min}
+                  max={s.kind.max}
+                  step={s.kind.type === "float" ? 0.1 : 1}
+                  value={val(s)}
+                  oninput={(e) => setOpt(s.key, e.currentTarget.value)}
+                  class="slider"
+                  style="--pct:{pctOf(s)}%; --safe:100%"
+                />
+                {#if s.help}<p class="mt-0.5 text-[10.5px] text-muted">{s.help}</p>{/if}
+              </div>
+            {:else if s.kind.type === "bool"}
+              <div class="flex items-center justify-between gap-2 self-end pb-1">
+                <span class="text-[12px] font-medium">{s.label}{@render dot(s)}</span>
+                <button role="switch" aria-checked={val(s) === "true"} aria-label={s.label} onclick={() => setOpt(s.key, val(s) !== "true")} class="switch shrink-0"><span></span></button>
+              </div>
+            {:else if s.kind.type === "choice"}
+              <div class="min-w-0">
+                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                <select id={"c-" + s.key} class="field" value={val(s)} onchange={(e) => setOpt(s.key, e.currentTarget.value)}>
+                  {#each s.kind.values as [v, label] (v)}<option value={v}>{label}</option>{/each}
+                </select>
+              </div>
+            {:else}
+              <div class="min-w-0">
+                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                <input id={"c-" + s.key} class="field" placeholder={s.kind.placeholder} value={opts[s.key] ?? ""} oninput={(e) => (e.currentTarget.value ? setOpt(s.key, e.currentTarget.value) : reset(s.key))} />
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </div>
+
     <button onclick={run} class="btn-primary w-full justify-center"><Minimize2 size={14} />Compress</button>
-    <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, "-compressed$1")}.</p>
+    <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}.</p>
   </div>
 {/if}

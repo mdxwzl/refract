@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CategoryGroup, CompressEstimate, CompressPlan, GifOverrides, DownloadExtra, DownloadKind, UrlInfo, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -19,9 +19,9 @@ export const api = {
   pathsExist: (paths: string[]) => invoke<boolean[]>("paths_exist", { paths }),
   explorerMenuEnabled: () => invoke<boolean>("explorer_menu_enabled"),
   setExplorerMenu: (enabled: boolean) => invoke<void>("set_explorer_menu", { enabled }),
-  compressPlan: (format: string, level: number, gif?: GifOverrides) => invoke<CompressPlan>("compress_plan", { format, level, gif }),
-  compressEstimate: (path: string, format: string, level: number, gif?: GifOverrides) =>
-    invoke<CompressEstimate>("compress_estimate", { path, format, level, gif }),
+  compressPlan: (format: string, level: number, opts?: Record<string, string>) => invoke<CompressPlan>("compress_plan", { format, level, opts }),
+  compressEstimate: (path: string, format: string, level: number, opts?: Record<string, string>) =>
+    invoke<CompressEstimate>("compress_estimate", { path, format, level, opts }),
   setWatchRules: (rules: WatchRule[]) => invoke<void>("set_watch_rules", { rules }),
   thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
   /** Resize + anchor the window; resolves to the max logical height. */

@@ -79,23 +79,14 @@ export interface JobSpec {
   to: string;
   options: Record<string, string>;
   outputDir?: string;
-  compress?: { level: number; gif?: GifOverrides };
-}
-export interface GifOverrides {
-  lossy?: number;
-  colors?: number;
-  keepEvery?: number;
-  scale?: number;
-}
-export interface GifSettings {
-  lossy: number;
-  colors: number;
-  keepEvery: number;
-  scale: number;
+  compress?: { level: number; opts?: Record<string, string> };
 }
 export interface CompressPlan {
   detail: string;
-  gif: GifSettings | null;
+  specs: OptionSpec[];
+  /** effective value of every option */
+  values: Record<string, string>;
+  outputFormat: string;
 }
 export interface CompressEstimate {
   bytes: number;
@@ -111,6 +102,12 @@ export interface WatchRule {
 export interface Settings {
   watchRules?: WatchRule[];
   theme: "system" | "light" | "dark";
+  /** advanced section of the Compress view is open */
+  compressAdvOpen?: boolean;
+  /** last used advanced values per format id */
+  compressOpts?: Record<string, Record<string, string>>;
+  /** values saved with "Save as default", per format id */
+  compressSaved?: Record<string, Record<string, string>>;
   /** last used compression level (0-100) */
   compressLevel?: number;
   /** accent palette, default aurora */

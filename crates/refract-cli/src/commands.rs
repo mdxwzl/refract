@@ -345,7 +345,7 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                 return Ok(0);
             }
             if !yes {
-                print!("Install {} ({}) via winget? [y/N] ", bold(t.name), dim(t.unlocks));
+                print!("Install {} ({})? [y/N] ", bold(t.name), dim(t.unlocks));
                 std::io::stdout().flush()?;
                 let mut line = String::new();
                 std::io::stdin().read_line(&mut line)?;

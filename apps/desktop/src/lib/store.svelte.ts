@@ -2,10 +2,11 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadExtra, DownloadItem, FormatRef, GifOverrides, HistoryEntry, Settings, Status, TargetInfo } from "./types";
+import type { DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
-export const compressible = (id: string) => ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm"].includes(id);
+export const compressible = (id: string) =>
+  ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"].includes(id);
 
 export type ItemStatus = "idle" | "queued" | "running" | "done" | "error";
 
@@ -290,7 +291,7 @@ class AppStore {
       });
   }
   /** Compress files in place of their format: `<name>-compressed.<ext>`. */
-  startCompress(list: QueueItem[], level: number, gif?: GifOverrides) {
+  startCompress(list: QueueItem[], level: number, opts?: Record<string, string>) {
     const run = list.filter((i) => i.format && compressible(i.format.id) && !i.busy);
     if (!run.length) return;
     this.batchOk = this.batchFail = 0;
@@ -312,7 +313,7 @@ class AppStore {
           to: it.format!.id,
           options: {},
           outputDir: this.outDir(),
-          compress: { level, gif: it.format!.id === "gif" ? gif : undefined },
+          compress: { level, opts: opts ?? this.settings.compressOpts?.[it.format!.id] },
         })),
         { overwrite: this.settings.overwrite, concurrency: this.settings.concurrency || undefined },
       )

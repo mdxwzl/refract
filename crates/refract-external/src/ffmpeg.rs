@@ -191,7 +191,7 @@ fn encoders() -> Option<&'static HashSet<String>> {
 }
 
 /// Unknown (no ffmpeg) counts as available so the GUI can still show the edge.
-fn has_encoder(name: &str) -> bool {
+pub fn has_encoder(name: &str) -> bool {
     encoders().map(|e| e.contains(name)).unwrap_or(true)
 }
 
