@@ -3,6 +3,7 @@
 mod commands;
 mod downloads;
 mod explorer;
+mod extras;
 mod jobs;
 mod sharex;
 mod tray;
@@ -33,6 +34,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .manage(downloads::Downloads::default())
@@ -79,6 +81,13 @@ pub fn run() {
             tray::set_app_icon,
             sharex::sharex_available,
             sharex::sharex_upload,
+            extras::supported_sites,
+            extras::check_site_url,
+            extras::match_site_host,
+            extras::save_clipboard_image,
+            extras::clipboard_files,
+            extras::update_ytdlp,
+            extras::check_app_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running refract");

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, Sun, TriangleAlert } from "@lucide/svelte";
+  import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
@@ -280,6 +280,34 @@
     </section>
 
     <section>
+      <h3 class="sect">Updates</h3>
+      <div class="card divide-y divide-line">
+        <div class="row">
+          <div class="min-w-0">
+            <div>Check for updates</div>
+            <div class="text-[11px] text-muted">Looks at GitHub once a day for a new Refract</div>
+          </div>
+          <button role="switch" aria-checked={app.settings.checkUpdates !== false} aria-label="Check for updates"
+            onclick={() => { app.settings.checkUpdates = app.settings.checkUpdates === false; save(); }} class="switch shrink-0"><span></span></button>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Refract {app.status?.version ?? ""}</div>
+            <div class="truncate text-[11px] text-muted">
+              {#if app.appUpdate}{app.appUpdate.version} is available{:else}Up to date as of the last check{/if}
+            </div>
+          </div>
+          <div class="flex shrink-0 gap-1">
+            {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip">View release</button>{/if}
+            <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="chip !gap-1">
+              {#if app.checkingUpdate}<LoaderCircle size={11} class="animate-spin" />Checking…{:else}Check now{/if}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
       <h3 class="sect">Engines</h3>
       {#if !app.status}
         <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />Checking tools…</div>
@@ -293,6 +321,11 @@
                 <div class="truncate text-[11px] text-muted" title={t.path ?? ""}>{t.path ? (t.version ?? "Installed") : t.unlocks}</div>
               </div>
               {#if t.path}
+                {#if t.key === "yt-dlp"}
+                  <button onclick={() => app.updateYtdlp()} disabled={app.updatingYtdlp} class="chip shrink-0 !h-6 !gap-1 !px-2 !text-[11px]" title="Update yt-dlp (fixes most download errors)">
+                    {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />Updating…{:else}<RefreshCw size={11} />Update{/if}
+                  </button>
+                {/if}
                 <Check size={13} class="shrink-0 text-ok" />
               {:else if t.canInstall}
                 <button onclick={() => app.install(t.key)} disabled={app.installing.includes(t.key)} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">

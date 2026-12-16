@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -37,5 +37,15 @@ export const api = {
   sharexAvailable: () => invoke<boolean>("sharex_available"),
   sharexUpload: (paths: string[]) => invoke<void>("sharex_upload", { paths }),
   setAppIcon: (palette: string) => invoke<void>("set_app_icon", { palette }),
+  supportedSites: () => invoke<Site[]>("supported_sites"),
+  checkSiteUrl: (url: string) => invoke<UrlCheck>("check_site_url", { url }),
+  /** Offline host match only. */
+  matchSiteHost: (url: string) => invoke<Site | null>("match_site_host", { url }),
+  /** Save PNG bytes from the clipboard; resolves to the file path. */
+  saveClipboardImage: (png: Uint8Array, name: string) =>
+    invoke<string>("save_clipboard_image", png, { headers: { "x-name": name } }),
+  clipboardFiles: () => invoke<string[]>("clipboard_files"),
+  updateYtdlp: () => invoke<string>("update_ytdlp"),
+  checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
   setShortcut: (accelerator: string | null) => invoke<void>("set_shortcut", { accelerator }),
 };

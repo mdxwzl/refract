@@ -374,6 +374,28 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
             }
             Ok(0)
         }
+        ToolsCmd::Update { key } => {
+            let keys: Vec<&str> = match key.as_str() {
+                "all" | "yt-dlp" => vec!["yt-dlp"],
+                other => {
+                    return Err(usage(format!(
+                        "can only update yt-dlp (got '{other}'); use `refract tools install` for others"
+                    )));
+                }
+            };
+            let mut code = 0;
+            for _ in keys {
+                println!("Updating yt-dlp…");
+                match refract_external::update::update_ytdlp(&refract_core::CancelToken::new()) {
+                    Ok(msg) => println!("{} {msg}", green("✓")),
+                    Err(e) => {
+                        eprintln!("{} {e}", ui::err_label());
+                        code = 1;
+                    }
+                }
+            }
+            Ok(code)
+        }
         ToolsCmd::Install { key, yes, model } => {
             let Some(t) = tools::info(key) else {
                 let keys: Vec<_> = tools::TOOLS.iter().map(|t| t.key).collect();

@@ -1,0 +1,141 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { Check, LoaderCircle, Search, X } from "@lucide/svelte";
+  import { api } from "./api";
+  import { app } from "./store.svelte";
+  import type { Site, UrlCheck } from "./types";
+
+  const ROW = 32;
+  const VIEW = 300;
+
+  let sites = $state.raw<Site[]>([]);
+  let loading = $state(true);
+  let error = $state("");
+  let query = $state("");
+  let scroller = $state<HTMLDivElement>();
+  let scrollTop = $state(0);
+  let inputEl = $state<HTMLInputElement>();
+
+  onMount(() => {
+    inputEl?.focus();
+    api
+      .supportedSites()
+      .then((s) => (sites = s))
+      .catch((e) => (error = String(e)))
+      .finally(() => (loading = false));
+  });
+
+  const q = $derived(query.trim());
+  const isUrl = $derived(/^https?:\/\/\S+/i.test(q));
+  const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // pre-lowered haystacks so a keystroke is one pass over ~1300 strings
+  const hay = $derived(sites.map((s) => `${s.name.toLowerCase()}|${s.id.toLowerCase()}|${squash(s.name)}`));
+  const shown = $derived.by(() => {
+    if (!q || isUrl) return sites;
+    const lo = q.toLowerCase();
+    const sq = squash(q);
+    return sites.filter((_, i) => hay[i].includes(lo) || (sq && hay[i].endsWith("|" + sq)) || (sq && hay[i].includes(sq)));
+  });
+  const first = $derived(Math.max(0, Math.floor(scrollTop / ROW) - 4));
+  const last = $derived(Math.min(shown.length, Math.ceil((scrollTop + VIEW) / ROW) + 4));
+  const slice = $derived(shown.slice(first, last));
+
+  // new search: back to the top
+  $effect(() => {
+    void q;
+    if (scroller) scroller.scrollTop = 0;
+    scrollTop = 0;
+  });
+
+  let check = $state<UrlCheck | null>(null);
+  let checking = $state(false);
+  let checkError = $state("");
+  $effect(() => {
+    const u = q;
+    check = null;
+    checkError = "";
+    if (!isUrl) {
+      checking = false;
+      return;
+    }
+    checking = true;
+    let stale = false;
+    const t = setTimeout(() => {
+      api
+        .checkSiteUrl(u)
+        .then((r) => {
+          if (!stale) check = r;
+        })
+        .catch((e) => {
+          if (!stale) checkError = String(e);
+        })
+        .finally(() => {
+          if (!stale) checking = false;
+        });
+    }, 350);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  });
+  const siteName = (id: string | null) => (id ? (sites.find((s) => s.id === id)?.name ?? id) : null);
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
+  <div class="search">
+    <Search size={14} class="shrink-0 text-muted" />
+    <input
+      bind:this={inputEl}
+      bind:value={query}
+      placeholder="Search sites, or paste a link to check it…"
+      aria-label="Search supported sites"
+      spellcheck="false"
+      class="w-full bg-transparent outline-none placeholder:text-muted"
+    />
+    {#if query}<button class="ico-btn !size-5" onclick={() => { query = ""; inputEl?.focus(); }} title="Clear" aria-label="Clear"><X size={12} /></button>{/if}
+  </div>
+
+  {#if isUrl}
+    <div class="mt-2 flex min-h-5 items-center gap-1.5 px-1 text-[12px]">
+      {#if checking}
+        <LoaderCircle size={12} class="animate-spin text-muted" /><span class="text-muted">Checking…</span>
+      {:else if checkError}
+        <span class="text-danger/80">{checkError}</span>
+      {:else if check}
+        {#if check.supported}
+          <Check size={13} class="text-ok" /><span class="text-ok">Supported{siteName(check.site) ? ` (${siteName(check.site)})` : ""}</span>
+        {:else}
+          <X size={13} class="text-danger" /><span class="text-danger">Not supported</span>
+        {/if}
+      {/if}
+    </div>
+  {:else}
+    <div class="mt-2 px-1 text-[11.5px] text-muted">{#if loading}Loading…{:else}{shown.length.toLocaleString()} of {sites.length.toLocaleString()} sites{/if}</div>
+  {/if}
+
+  <div
+    bind:this={scroller}
+    onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+    class="card mt-1.5 overflow-y-auto"
+    style="height:{VIEW}px"
+  >
+    {#if loading}
+      <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={13} class="animate-spin" />Loading the list…</div>
+    {:else if error}
+      <div class="px-3 py-6 text-center text-[12px] text-danger/80">{error}</div>
+    {:else if !shown.length}
+      <div class="py-10 text-center text-muted">No matches</div>
+    {:else}
+      <div style="height:{shown.length * ROW}px;position:relative">
+        <div style="position:absolute;top:{first * ROW}px;left:0;right:0">
+          {#each slice as s (s.id)}
+            <div class="flex items-center gap-2 px-3" style="height:{ROW}px">
+              <span class="min-w-0 truncate text-[12.5px]" title={s.name}>{s.name}</span>
+              {#if s.id.toLowerCase() !== s.name.toLowerCase()}<span class="shrink-0 truncate text-[11px] text-muted">{s.id}</span>{/if}
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </div>
+</div>

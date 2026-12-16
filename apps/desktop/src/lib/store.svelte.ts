@@ -2,11 +2,17 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
+import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
 export const compressible = (id: string) =>
   ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"].includes(id);
+
+/** yt-dlp errors that a newer yt-dlp usually fixes */
+export const isExtractorError = (msg: string | undefined) =>
+  !!msg && /unable to extract|sign in to confirm|http error 403|nsig extraction failed|unsupported url|requested format is not available/i.test(msg);
+
+const DAY = 24 * 3600 * 1000;
 
 export type ItemStatus = "idle" | "queued" | "running" | "done" | "error";
 
@@ -97,6 +103,12 @@ class AppStore {
   paletteOpen = $state(false);
   optionsFor = $state<string | null>(null);
   downloadOpen = $state(false);
+  sitesOpen = $state(false);
+  /** newer Refract release found on GitHub */
+  appUpdate = $state<AppUpdate | null>(null);
+  updateBannerHidden = $state(false);
+  updatingYtdlp = $state(false);
+  checkingUpdate = $state(false);
   /** queue item the compress view is open for */
   compressFor = $state<string | null>(null);
   /** link pasted on the main view, picked up by the download view */
@@ -471,7 +483,7 @@ class AppStore {
   // ---- downloads
   startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null; whisper?: boolean; extra?: DownloadExtra }) {
     const { extra, ...rest } = d;
-    const item: DownloadItem = { id: crypto.randomUUID(), ...rest, progress: 0, status: "running", playlist: !!extra?.playlist };
+    const item: DownloadItem = { id: crypto.randomUUID(), ...rest, extra, progress: 0, status: "running", playlist: !!extra?.playlist };
     this.downloads.unshift(item);
     const outputDir = this.settings.outputMode === "folder" && this.settings.outputDir ? this.settings.outputDir : null;
     api.downloadUrl(item.id, d.url, d.kind, d.quality === "best" ? "best" : d.quality, outputDir, extra).catch((e) => {
@@ -507,6 +519,80 @@ class AppStore {
       this.toast("success", `Downloaded ${it.title}, converting to ${it.convertTo.toUpperCase()}`);
     } else {
       if (!it.playlist) this.toast("success", `Downloaded ${it.title}`);
+    }
+  }
+
+  /** yt-dlp goes stale quickly; update it, then optionally rerun a failed download. */
+  async updateYtdlp(retry?: DownloadItem) {
+    if (this.updatingYtdlp) return;
+    this.updatingYtdlp = true;
+    try {
+      this.toast("info", "Updating yt-dlp…");
+      const msg = await api.updateYtdlp();
+      this.toast("success", msg);
+      this.toolsVersion++;
+      this.refreshStatus();
+      if (retry) {
+        const { url, title, kind, quality, convertTo, whisper, extra } = retry;
+        this.removeDownload(retry);
+        this.startDownload({ url, title, kind, quality, convertTo, whisper, extra });
+      }
+    } catch (e) {
+      this.toast("error", String(e));
+    } finally {
+      this.updatingYtdlp = false;
+    }
+  }
+
+  // ---- app updates
+  /** Look for a newer Refract release. Automatic checks are silent unless something newer exists. */
+  async checkAppUpdate(manual = false) {
+    if (this.checkingUpdate) return;
+    this.checkingUpdate = true;
+    try {
+      const u = await api.checkAppUpdate();
+      this.settings.lastUpdateCheck = Date.now();
+      this.persist();
+      this.appUpdate = u;
+      if (u) this.updateBannerHidden = false;
+      if (manual) this.toast(u ? "info" : "success", u ? `Refract ${u.version} is available` : "Refract is up to date");
+    } catch (e) {
+      if (manual) this.toast("error", `Could not check for updates: ${e}`);
+    } finally {
+      this.checkingUpdate = false;
+    }
+  }
+  private maybeCheckAppUpdate() {
+    if (this.settings.checkUpdates === false) return;
+    if (Date.now() - (this.settings.lastUpdateCheck ?? 0) < DAY) return;
+    void this.checkAppUpdate(false);
+  }
+
+  // ---- clipboard
+  /** Add what is on the clipboard: copied files, or an image (a screenshot) saved as PNG. */
+  async pasteFiles(files: File[]) {
+    try {
+      const paths = await api.clipboardFiles();
+      if (paths.length) {
+        await this.addPaths(paths);
+        return;
+      }
+      const img = files.find((f) => f.type.startsWith("image/"));
+      if (!img) return;
+      let blob: Blob = img;
+      if (img.type !== "image/png") {
+        const bmp = await createImageBitmap(img);
+        const c = new OffscreenCanvas(bmp.width, bmp.height);
+        c.getContext("2d")!.drawImage(bmp, 0, 0);
+        blob = await c.convertToBlob({ type: "image/png" });
+      }
+      const d = new Date();
+      const p = (n: number) => String(n).padStart(2, "0");
+      const name = `clipboard-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
+      const path = await api.saveClipboardImage(new Uint8Array(await blob.arrayBuffer()), name);
+      await this.addPaths([path]);
+    } catch (e) {
+      this.toast("error", `Could not paste: ${e}`);
     }
   }
 
@@ -652,6 +738,7 @@ class AppStore {
     await listen<string[]>("open-files", (e) => this.addPaths(e.payload));
     if (this.settings.shortcut) api.setShortcut(this.settings.shortcut).catch((e) => this.toast("error", String(e)));
     this.refreshStatus();
+    setTimeout(() => this.maybeCheckAppUpdate(), 4000);
     api.initialFiles().then((f) => this.addPaths(f)).catch(() => {});
   }
 }

@@ -6,6 +6,7 @@ pub mod compress;
 pub mod convert;
 mod download;
 pub mod install;
+mod paste;
 pub mod presets;
 mod sites;
 pub mod ui;
@@ -53,6 +54,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
         Download(a) => download::run(engine, a, cancel),
         Sites(a) => sites::run(a, cancel),
         Watch(a) => watch::run(engine, a, cancel),
+        Paste(a) => paste::run(engine, a, cancel),
         Formats(a) => commands::formats(engine, a).map(|_| 0),
         Route(a) => commands::route(engine, a),
         Options(a) => commands::options(engine, a),

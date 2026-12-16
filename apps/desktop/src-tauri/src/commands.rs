@@ -485,6 +485,7 @@ pub struct Status {
     cpus: usize,
     /// Whisper models present on disk (`tiny`, `base`, ...).
     whisper_models: Vec<&'static str>,
+    version: &'static str,
 }
 
 #[tauri::command]
@@ -514,6 +515,7 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
             winget,
             cpus: default_concurrency(),
             whisper_models: refract_external::whisper::installed_models(),
+            version: env!("CARGO_PKG_VERSION"),
         }
     })
     .await

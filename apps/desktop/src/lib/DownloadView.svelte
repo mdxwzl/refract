@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Download, FolderOpen, Link, LoaderCircle, X } from "@lucide/svelte";
+  import { Check, Download, FolderOpen, Globe, Link, LoaderCircle, RefreshCw, X } from "@lucide/svelte";
   import { api } from "./api";
-  import { app } from "./store.svelte";
-  import type { DownloadKind, UrlInfo } from "./types";
+  import { app, isExtractorError } from "./store.svelte";
+  import type { DownloadKind, Site, UrlInfo } from "./types";
 
   let url = $state(app.pendingUrl ?? "");
   app.pendingUrl = null;
@@ -21,6 +21,9 @@
   let subtitles = $state(false);
   let whisper = $state(false);
   let inputEl = $state<HTMLInputElement>();
+  let siteCount = $state(0);
+  /** offline host match of the pasted link; undefined = no answer yet */
+  let matched = $state<Site | null | undefined>(undefined);
 
   const VIDEO_Q: [string, string][] = [["best", "Best"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]];
   const AUDIO_Q: [string, string][] = [["best", "Best"], ["320", "320k"], ["192", "192k"], ["128", "128k"]];
@@ -42,6 +45,7 @@
   onMount(() => {
     app.refreshStatus();
     inputEl?.focus();
+    api.supportedSites().then((s) => (siteCount = s.length)).catch(() => {});
     api
       .listFormats()
       .then((g) => (known = new Set(g.flatMap((c) => c.formats.map((f) => f.id)))))
@@ -51,6 +55,21 @@
   // Reset the conversion target when it no longer applies to the chosen kind.
   $effect(() => {
     if (convertTo && !targets.includes(convertTo)) convertTo = "";
+  });
+
+  // Instant "is this site supported?" hint from the host (no network).
+  $effect(() => {
+    const u = url.trim();
+    matched = undefined;
+    if (!validUrl) return;
+    let stale = false;
+    api
+      .matchSiteHost(u)
+      .then((m) => {
+        if (!stale) matched = m;
+      })
+      .catch(() => {});
+    return () => (stale = true);
   });
 
   // Debounced preview lookup.
@@ -147,6 +166,18 @@
   {#if !url.trim()}
     <div class="px-1 text-[11px] leading-snug text-muted">
       Works with YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud and 1000+ other sites. Save as video or audio.
+      {#if siteCount}
+        <button class="inline-flex items-center gap-1 text-accent hover:underline" onclick={() => (app.sitesOpen = true)}><Globe size={10} />{siteCount.toLocaleString()} supported sites</button>
+      {/if}
+    </div>
+  {:else if validUrl && matched !== undefined}
+    <div class="flex items-center gap-1 px-1 text-[11.5px] {matched ? 'text-ok' : 'text-muted'}">
+      {#if matched}
+        <Check size={12} />{matched.name}
+      {:else}
+        Not a known site <span class="text-muted/80">· it may still work</span>
+        <button class="text-accent hover:underline" onclick={() => (app.sitesOpen = true)}>Browse sites</button>
+      {/if}
     </div>
   {/if}
 
@@ -295,6 +326,14 @@
                 <button class="ico-btn" onclick={() => app.removeDownload(d)} title="Remove" aria-label="Remove from list"><X size={14} /></button>
               {/if}
             </div>
+            {#if d.status === "error" && d.message}
+              <div class="mt-1 line-clamp-2 text-[11px] leading-snug text-danger/80" title={d.message}>{d.message}</div>
+              {#if isExtractorError(d.message)}
+                <button class="chip mt-1.5 !gap-1" disabled={app.updatingYtdlp} onclick={() => app.updateYtdlp(d)}>
+                  {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />Updating…{:else}<RefreshCw size={11} />Update yt-dlp and retry{/if}
+                </button>
+              {/if}
+            {/if}
             {#if d.status === "running"}
               <div class="meter mt-1.5"><div style="width:{Math.max(2, d.progress * 100)}%"></div></div>
             {/if}

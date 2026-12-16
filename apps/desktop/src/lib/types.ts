@@ -72,6 +72,7 @@ export interface Status {
   winget: boolean;
   cpus: number;
   whisperModels: string[];
+  version: string;
 }
 export interface JobSpec {
   id: string;
@@ -143,6 +144,10 @@ export interface Settings {
   onboarded?: boolean;
   /** show ShareX upload buttons when ShareX is installed (default on) */
   sharex?: boolean;
+  /** look for a newer Refract on GitHub at most once a day (default on) */
+  checkUpdates?: boolean;
+  /** epoch ms of the last update check */
+  lastUpdateCheck?: number;
 }
 export type Corner =
   | "top-left"
@@ -189,6 +194,21 @@ export interface DownloadItem {
   /** playlist progress: item k of N */
   itemIndex?: number;
   itemTotal?: number;
+  extra?: DownloadExtra;
+}
+export interface Site {
+  id: string;
+  name: string;
+}
+export interface UrlCheck {
+  supported: boolean;
+  site: string | null;
+  via: string;
+  detail: string | null;
+}
+export interface AppUpdate {
+  version: string;
+  url: string;
 }
 
 export interface HistoryEntry {

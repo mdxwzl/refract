@@ -15,6 +15,7 @@
     "core:window:allow-set-position",
     "core:window:allow-set-focus",
     "dialog:default",
-    "opener:default"
+    "opener:default",
+    "drag:default"
   ]
 }

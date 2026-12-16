@@ -55,6 +55,8 @@ pub enum Command {
     Sites(SitesArgs),
     /// Convert new files in a folder automatically (runs until Ctrl+C).
     Watch(WatchArgs),
+    /// Save the image on the clipboard (a screenshot, say) as PNG, or convert it to another format.
+    Paste(PasteArgs),
     /// List formats, or the targets a format can be converted to.
     Formats(FormatsArgs),
     /// Show the planned route between two formats and its options.
@@ -69,7 +71,7 @@ pub enum Command {
     /// List or install external tools (ffmpeg, yt-dlp, Whisper, ...).
     #[command(
         subcommand,
-        after_help = "Examples:\n  refract tools list                          what is installed (and which Whisper models)\n  refract tools install ffmpeg\n  refract tools install yt-dlp --yes\n  refract tools install whisper --model small"
+        after_help = "Examples:\n  refract tools list                          what is installed (and which Whisper models)\n  refract tools install ffmpeg\n  refract tools update yt-dlp                 yt-dlp -U (or winget upgrade)\n  refract tools install yt-dlp --yes\n  refract tools install whisper --model small"
     )]
     Tools(ToolsCmd),
     /// Manage saved presets for convert and compress.
@@ -92,6 +94,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "download",
     "sites",
     "watch",
+    "paste",
     "formats",
     "route",
     "options",
@@ -363,10 +366,36 @@ pub struct InfoArgs {
     pub json: bool,
 }
 
+#[derive(Args, Debug, Clone)]
+#[command(after_help = "\
+Examples:
+  refract paste                       save the clipboard image as clipboard.png here
+  refract paste --to jpg              convert it to JPG
+  refract paste --to webp -O shots/   into another folder
+
+Windows, macOS and Linux clipboards are supported; only images are read.")]
+pub struct PasteArgs {
+    /// Target format (default: save as PNG).
+    #[arg(short, long, value_name = "FMT")]
+    pub to: Option<String>,
+    /// Output folder (default: the current folder).
+    #[arg(short = 'O', long = "out", value_name = "DIR")]
+    pub out: Option<String>,
+    /// Replace an existing clipboard file instead of picking a unique name.
+    #[arg(long)]
+    pub overwrite: bool,
+}
+
 #[derive(Subcommand, Debug)]
 pub enum ToolsCmd {
     /// List known external tools and whether they were found.
     List(JsonFlag),
+    /// Update yt-dlp (it goes stale quickly; fixes most "unable to extract" errors).
+    Update {
+        /// What to update: `yt-dlp` (default) or `all`.
+        #[arg(default_value = "yt-dlp")]
+        key: String,
+    },
     /// Install a tool (winget or a direct download).
     Install {
         /// Tool key, e.g. ffmpeg, pandoc (see `refract tools list`).

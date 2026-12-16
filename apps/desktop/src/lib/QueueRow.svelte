@@ -4,6 +4,7 @@
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
   import { api } from "./api";
+  import { dragOut } from "./dragout";
   import { categoryColor, formatBytes, formatMs } from "./util";
 
   let { item }: { item: QueueItem } = $props();
@@ -74,6 +75,7 @@
 <div
   bind:this={rowEl}
   oncontextmenu={onMenu}
+  use:dragOut={() => (item.status === "done" ? item.outputs : [])}
   class="item group relative flex min-h-[50px] items-center gap-2.5 py-2 pr-1.5 pl-2 {item.status === 'error' ? 'is-error' : ''} {item.status === 'done' ? 'is-done' : ''}"
 >
   <div
