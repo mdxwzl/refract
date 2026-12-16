@@ -232,7 +232,7 @@ fn write_stl(m: &Mesh, ascii: bool) -> Result<Vec<u8>> {
         return Ok(s.into_bytes());
     }
     let mut out = vec![0u8; 80];
-    out[..10].copy_from_slice(b"refract");
+    out[..7].copy_from_slice(b"refract");
     out.extend_from_slice(&(tris.len() as u32).to_le_bytes());
     for (n, v) in &tris {
         for f in n.iter().chain(v.iter().flatten()) {
