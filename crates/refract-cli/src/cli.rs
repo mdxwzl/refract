@@ -178,6 +178,7 @@ Examples:
   refract compress clip.gif --level 80             stronger
   refract compress movie.mp4 -o codec=h265 -o max-height=720
   refract compress song.wav -o bitrate=128 --out ~/Music
+  refract compress clip.gif -o mode=size -o target-size=8   fit under 8 MB (also jpg, png, webp, avif, video)
 
 Advanced options are the same keys the app shows (see them in the Compress view).")]
 pub struct CompressArgs {

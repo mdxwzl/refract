@@ -27,6 +27,10 @@ pub fn err_label() -> String {
     style("error:").red().bold().for_stderr().to_string()
 }
 
+pub fn warn_label() -> String {
+    style("warning:").yellow().bold().for_stderr().to_string()
+}
+
 /// Pad (ANSI-aware) to `w` columns.
 pub fn pad(s: &str, w: usize) -> String {
     pad_str(s, w, Alignment::Left, None).to_string()

@@ -1,7 +1,7 @@
 //! `refract compress <files>`: same-format compression with a level and advanced options.
 
 use anyhow::Result;
-use refract_compress::{Params, compress, default_output, plan};
+use refract_compress::{Params, compress_noted, default_output, plan};
 use refract_core::{CancelToken, Ctx, Engine, Error, format};
 
 use crate::UsageError;
@@ -39,13 +39,16 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
         let noop = |_f: f32| {};
         let ctx = Ctx::new(&noop, cancel, &scratch);
         let before = std::fs::metadata(input).map(|m| m.len()).unwrap_or(0);
-        let res = compress(input, &output, id, &params, &ctx);
+        let res = compress_noted(input, &output, id, &params, &ctx);
         let _ = std::fs::remove_dir_all(&scratch);
         match res {
-            Ok(()) => {
+            Ok(note) => {
                 let after = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
                 let pct = if before > 0 { (after as f64 / before as f64 - 1.0) * 100.0 } else { 0.0 };
                 eprintln!("{} -> {} bytes ({pct:+.0}%)", before, after);
+                if let Some(n) = note {
+                    eprintln!("{} {}: {n}", ui::warn_label(), input.display());
+                }
                 println!("{}", output.display());
             }
             Err(Error::Cancelled) => return Ok(130),

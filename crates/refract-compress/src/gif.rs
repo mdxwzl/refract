@@ -1,6 +1,7 @@
 use refract_core::{Ctx, Error, Options, Result, tools};
+use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 pub fn describe(o: &Options) -> String {
@@ -164,28 +165,190 @@ fn frame_count(gifsicle: &Path, input: &Path, ctx: &Ctx) -> Option<u64> {
     first.split_whitespace().rev().nth(1)?.parse().ok()
 }
 
-/// Estimated size: small GIFs are compressed for real, large ones on a sample of consecutive frames
-/// (whole GIFs can take tens of seconds per run).
-pub fn estimate(input: &Path, output: &Path, o: &Options, ctx: &Ctx) -> Result<u64> {
-    let size = crate::file_len(input)?;
-    let gifsicle = tools::find("gifsicle");
-    let frames = match &gifsicle {
-        Some(g) if size > SAMPLE_BYTES => frame_count(g, input, ctx),
-        _ => None,
-    };
-    let (Some(g), Some(frames)) = (gifsicle, frames.filter(|n| *n > 8)) else {
-        compress(input, output, o, ctx)?;
-        return crate::file_len(output);
-    };
+/// For a large GIF: a copy of its first frames (about `SAMPLE_BYTES`), written into the scratch directory.
+fn make_sample(input: &Path, size: u64, ctx: &Ctx) -> Result<Option<PathBuf>> {
+    let Some(g) = tools::find("gifsicle") else { return Ok(None) };
+    if size <= SAMPLE_BYTES {
+        return Ok(None);
+    }
+    let Some(frames) = frame_count(&g, input, ctx).filter(|n| *n > 8) else { return Ok(None) };
     let take = ((frames as f64 * SAMPLE_BYTES as f64 / size as f64).ceil() as u64).clamp(8, frames);
     let sample = ctx.scratch.join("sample.gif");
     let mut cmd = tools::command(&g);
     cmd.arg("--no-warnings").arg(input).arg(format!("#0-{}", take - 1)).arg("-o").arg(&sample).stdin(Stdio::null());
     tools::run("Gifsicle", cmd, ctx.cancel_token())?;
     ctx.check_cancel()?;
+    Ok(Some(sample))
+}
+
+/// Estimated size: small GIFs are compressed for real, large ones on a sample of consecutive frames
+/// (whole GIFs can take tens of seconds per run).
+pub fn estimate(input: &Path, output: &Path, o: &Options, ctx: &Ctx) -> Result<u64> {
+    let size = crate::file_len(input)?;
+    if let Some(target) = crate::target_bytes(o)?.filter(|t| size > *t) {
+        // Fit-to-size ends at the target when the strongest settings can get there, else at their size.
+        let strongest = step_options(o, ladder(false).last().expect("ladder is never empty"));
+        return Ok(estimate_plain(input, size, output, &strongest, ctx)?.max(target));
+    }
+    estimate_plain(input, size, output, o, ctx)
+}
+
+fn estimate_plain(input: &Path, size: u64, output: &Path, o: &Options, ctx: &Ctx) -> Result<u64> {
+    let Some(sample) = make_sample(input, size, ctx)? else {
+        compress(input, output, o, ctx)?;
+        return crate::file_len(output);
+    };
     compress(&sample, output, o, ctx)?;
     let ratio = crate::file_len(output)? as f64 / crate::file_len(&sample)?.max(1) as f64;
     Ok((size as f64 * ratio).round() as u64)
+}
+
+/// One rung of the fit-to-size ladder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub lossy: i64,
+    pub colors: i64,
+    pub scale: i64,
+    pub keep_every: i64,
+}
+
+/// Settings from light to strong: more lossy, then fewer colors, then smaller, then dropped frames.
+pub(crate) fn ladder(can_drop_frames: bool) -> Vec<Step> {
+    let st = |lossy, colors, scale, keep_every| Step { lossy, colors, scale, keep_every };
+    let mut v = vec![st(0, 256, 100, 1)];
+    v.extend([30, 60, 100, 150, 200].map(|l| st(l, 256, 100, 1)));
+    v.extend([128, 64, 32].map(|c| st(200, c, 100, 1)));
+    v.extend([90, 75, 60, 50, 40].map(|sc| st(200, 32, sc, 1)));
+    if can_drop_frames {
+        v.push(st(200, 32, 40, 2));
+    }
+    v
+}
+
+pub(crate) fn step_options(o: &Options, s: &Step) -> Options {
+    o.merged(
+        &Options::new()
+            .with("lossy", s.lossy.to_string())
+            .with("colors", s.colors.to_string())
+            .with("scale", s.scale.to_string())
+            .with("keep-every", s.keep_every.to_string()),
+    )
+}
+
+fn mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+}
+
+/// Predicted output size per ladder step: from a run on a sample of the frames for big GIFs, a real run otherwise.
+struct Predictor<'a> {
+    input: &'a Path,
+    size: u64,
+    sample: Option<(PathBuf, u64)>,
+    o: &'a Options,
+    steps: &'a [Step],
+    ctx: &'a Ctx<'a>,
+    cache: HashMap<usize, u64>,
+}
+
+impl Predictor<'_> {
+    fn sampled(&self) -> bool {
+        self.sample.is_some()
+    }
+    fn real_path(&self, i: usize) -> PathBuf {
+        self.ctx.scratch.join(format!("step{i}.gif"))
+    }
+    fn predict(&mut self, i: usize) -> Result<u64> {
+        if let Some(v) = self.cache.get(&i) {
+            return Ok(*v);
+        }
+        self.ctx.check_cancel()?;
+        let o = step_options(self.o, &self.steps[i]);
+        let noop = |_f: f32| {};
+        let inner = Ctx::new(&noop, self.ctx.cancel_token(), self.ctx.scratch);
+        let v = match &self.sample {
+            Some((s, slen)) => {
+                let out = self.ctx.scratch.join(format!("pred{i}.gif"));
+                compress(s, &out, &o, &inner)?;
+                let r = crate::file_len(&out)? as f64 / (*slen).max(1) as f64;
+                let _ = std::fs::remove_file(&out);
+                (self.size as f64 * r).round() as u64
+            }
+            None => {
+                let out = self.real_path(i);
+                compress(self.input, &out, &o, &inner)?;
+                crate::file_len(&out)?
+            }
+        };
+        self.cache.insert(i, v);
+        Ok(v)
+    }
+}
+
+/// Compress to at most `target` bytes: find the lightest ladder step predicted to fit (bisecting on a sample for
+/// big GIFs), run it for real and step further only if the real result is still too big. When even the strongest
+/// step is too big the smallest result is written and a note says so.
+pub fn compress_fit(input: &Path, output: &Path, o: &Options, target: u64, ctx: &Ctx) -> Result<Option<String>> {
+    let size = crate::file_len(input)?;
+    ctx.progress(0.02);
+    if size <= target {
+        compress(input, output, o, ctx)?;
+        if crate::file_len(output)? >= size {
+            std::fs::copy(input, output)?;
+        }
+        return Ok(None);
+    }
+    let steps = ladder(tools::find("ffmpeg").is_some());
+    let last = steps.len() - 1;
+    let sample = make_sample(input, size, ctx)?.map(|s| crate::file_len(&s).map(|l| (s, l))).transpose()?;
+    let mut pr = Predictor { input, size, sample, o, steps: &steps, ctx, cache: HashMap::new() };
+    let allowed = if pr.sampled() { target as f64 * 0.95 } else { target as f64 };
+    ctx.progress(0.1);
+    // first step predicted to fit (sizes only shrink along the ladder)
+    let (mut lo, mut hi) = (0, last);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if pr.predict(mid)? as f64 <= allowed {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    ctx.progress(0.35);
+    let mut idx = lo;
+    let best = ctx.scratch.join("best.gif");
+    let mut best_len = u64::MAX;
+    loop {
+        ctx.check_cancel()?;
+        let real = if pr.sampled() {
+            let out = pr.real_path(idx);
+            let noop = |_f: f32| {};
+            let inner = Ctx::new(&noop, ctx.cancel_token(), ctx.scratch);
+            compress(input, &out, &step_options(o, &steps[idx]), &inner)?;
+            out
+        } else {
+            pr.predict(idx)?;
+            pr.real_path(idx)
+        };
+        let len = crate::file_len(&real)?;
+        if len < best_len {
+            best_len = len;
+            std::fs::copy(&real, &best)?;
+        }
+        let _ = std::fs::remove_file(&real);
+        ctx.progress(0.35 + 0.6 * (idx + 1) as f32 / steps.len() as f32);
+        if len <= target || idx == last {
+            break;
+        }
+        // The prediction was off by this factor; apply it to the remaining steps.
+        let corr = len as f64 / pr.predict(idx)?.max(1) as f64;
+        let mut next = idx + 1;
+        while next < last && pr.predict(next)? as f64 * corr > allowed {
+            next += 1;
+        }
+        idx = next;
+    }
+    std::fs::copy(&best, output)?;
+    Ok((best_len > target).then(|| format!("Could not get under {}; smallest was {}", mb(target), mb(best_len))))
 }
 
 #[cfg(test)]
@@ -221,6 +384,27 @@ mod tests {
         // dither only matters when colors are reduced
         let o = eff(0).merged(&Options::new().with("dither", "floyd"));
         assert!(!strs(gifsicle_args(Path::new("a"), Path::new("b"), &o)).contains(&"--dither".into()));
+    }
+
+    #[test]
+    fn ladder_gets_stronger() {
+        let l = ladder(true);
+        assert_eq!(l[0], Step { lossy: 0, colors: 256, scale: 100, keep_every: 1 });
+        assert_eq!(l.last().unwrap().keep_every, 2);
+        assert_eq!(ladder(false).last().unwrap().keep_every, 1);
+        assert_eq!(l.len(), ladder(false).len() + 1);
+        for w in l.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            assert!(b.lossy >= a.lossy && b.colors <= a.colors && b.scale <= a.scale && b.keep_every >= a.keep_every);
+            assert_ne!(a, b);
+        }
+    }
+
+    #[test]
+    fn step_options_override_level_values() {
+        let o = step_options(&eff(0).merged(&Options::new().with("dither", "floyd")), &ladder(true)[7]);
+        assert_eq!((o.i64_or("lossy", -1), o.i64_or("colors", -1), o.i64_or("scale", -1)), (200, 64, 100));
+        assert_eq!(o.str("dither"), Some("floyd"));
     }
 
     #[test]

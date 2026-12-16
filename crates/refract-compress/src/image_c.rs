@@ -55,9 +55,150 @@ fn fit(img: DynamicImage, o: &Options) -> DynamicImage {
     )
 }
 
-pub fn compress(input: &Path, output: &Path, id: &str, o: &Options) -> Result<()> {
+pub fn compress(input: &Path, output: &Path, id: &str, o: &Options, scratch: &Path) -> Result<Option<String>> {
     let img = fit(imgio::load(input, id)?, o);
-    encode(&img, &output_format(id, o), o, output)
+    let out_id = output_format(id, o);
+    let Some(target) = crate::target_bytes(o)? else {
+        encode(&img, &out_id, o, output)?;
+        return Ok(None);
+    };
+    let src_len = file_len(input)?;
+    if src_len <= target {
+        // Already small enough: compress with the current settings, keeping the original if that is smaller.
+        encode(&img, &out_id, o, output)?;
+        let untouched = o.i64_or("max-width", 0) == 0 && o.i64_or("max-height", 0) == 0 && out_id == id;
+        if untouched && file_len(output)? >= src_len {
+            std::fs::copy(input, output)?;
+        }
+        return Ok(None);
+    }
+    fit_to_size(&img, &out_id, o, target, output, scratch)
+}
+
+/// Lowest and highest quality tried when fitting to a size.
+const Q_MIN: u8 = 5;
+const Q_MAX: u8 = 95;
+/// Quality used while downscaling.
+const Q_SCALED: u8 = 40;
+/// Downscale steps (percent) when even the lowest quality is too big.
+pub(crate) const SCALE_STEPS: [u32; 8] = [90, 80, 70, 60, 50, 40, 30, 25];
+
+/// Highest quality in `lo..=hi` for which `fits` is true, assuming size grows with quality (binary search,
+/// at most `max_steps` calls).
+pub(crate) fn bisect_quality(
+    lo: u8,
+    hi: u8,
+    max_steps: u32,
+    mut fits: impl FnMut(u8) -> Result<bool>,
+) -> Result<Option<u8>> {
+    let (mut lo, mut hi) = (lo as i32, hi as i32);
+    let mut best = None;
+    for _ in 0..max_steps {
+        if lo > hi {
+            break;
+        }
+        let mid = (lo + hi) / 2;
+        if fits(mid as u8)? {
+            best = Some(mid as u8);
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Ok(best)
+}
+
+/// Next downscale step (percent) after an encode at `pct` produced `len` bytes for `target`: size roughly follows
+/// the pixel count, so jump straight to the largest step predicted to fit (with a small margin).
+pub(crate) fn next_scale(pct: u32, len: u64, target: u64) -> Option<u32> {
+    let predicted = pct as f64 * (target as f64 / len.max(1) as f64).sqrt() * 0.97;
+    let below = || SCALE_STEPS.iter().copied().filter(move |s| *s < pct);
+    below().find(|s| *s as f64 <= predicted).or_else(|| below().next_back())
+}
+
+/// PNG ladder: (palette colors or `None` for lossless, scale percent), lightest first.
+pub(crate) fn png_steps() -> Vec<(Option<u32>, u32)> {
+    let mut v = vec![(None, 100)];
+    v.extend([256, 128, 64, 32, 16].map(|c| (Some(c), 100)));
+    v.extend(SCALE_STEPS.iter().map(|s| (Some(32), *s)));
+    v
+}
+
+fn scaled(img: &DynamicImage, pct: u32) -> DynamicImage {
+    if pct >= 100 {
+        return img.clone();
+    }
+    img.resize_exact(
+        ((img.width() as f64 * pct as f64 / 100.0).round() as u32).max(1),
+        ((img.height() as f64 * pct as f64 / 100.0).round() as u32).max(1),
+        FilterType::Lanczos3,
+    )
+}
+
+fn mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / 1_000_000.0)
+}
+
+/// Largest output that is at most `target` bytes: quality search first, then downscaling. When nothing fits the
+/// smallest attempt is written and a note says so.
+fn fit_to_size(
+    img: &DynamicImage,
+    out_id: &str,
+    o: &Options,
+    target: u64,
+    output: &Path,
+    scratch: &Path,
+) -> Result<Option<String>> {
+    let tmp = scratch.join("fit.tmp");
+    let ok = scratch.join("fit.ok");
+    let enc = |im: &DynamicImage, oo: &Options| -> Result<u64> {
+        encode(im, out_id, oo, &tmp)?;
+        file_len(&tmp)
+    };
+    let mut last_len;
+    if out_id == "png" {
+        last_len = u64::MAX;
+        for (colors, pct) in png_steps() {
+            let oo = match colors {
+                None => o.merged(&Options::new().with("mode", "lossless")),
+                Some(c) => o.merged(&Options::new().with("mode", "lossy").with("colors", c.to_string())),
+            };
+            last_len = enc(&scaled(img, pct), &oo)?;
+            if last_len <= target {
+                std::fs::copy(&tmp, output)?;
+                return Ok(None);
+            }
+        }
+    } else {
+        let base = o.merged(&Options::new().with("lossless", "false"));
+        let with_q = |q: u8| base.merged(&Options::new().with("quality", q.to_string()));
+        let found = bisect_quality(Q_MIN, Q_MAX, 7, |q| {
+            let len = enc(img, &with_q(q))?;
+            let fits = len <= target;
+            if fits {
+                std::fs::copy(&tmp, &ok)?;
+            }
+            Ok(fits)
+        })?;
+        if found.is_some() {
+            std::fs::copy(&ok, output)?;
+            return Ok(None);
+        }
+        let mut pct = 90;
+        loop {
+            last_len = enc(&scaled(img, pct), &with_q(Q_SCALED))?;
+            if last_len <= target {
+                std::fs::copy(&tmp, output)?;
+                return Ok(None);
+            }
+            match next_scale(pct, last_len, target) {
+                Some(p) => pct = p,
+                None => break,
+            }
+        }
+    }
+    std::fs::copy(&tmp, output)?;
+    Ok(Some(format!("Could not get under {}; smallest was {}", mb(target), mb(last_len))))
 }
 
 fn encode(img: &DynamicImage, out_id: &str, o: &Options, out: &Path) -> Result<()> {
@@ -152,6 +293,16 @@ fn quantize(img: &DynamicImage, colors: u32, dither: f32) -> Result<DynamicImage
 const SAMPLE_PIXELS: u64 = 3_000_000;
 
 pub fn estimate(input: &Path, out: &Path, id: &str, o: &Options) -> Result<u64> {
+    if let Some(target) = crate::target_bytes(o)? {
+        // Fit-to-size lands at or just under the target, unless the best quality is already smaller.
+        let best = o.merged(&Options::new().with("mode", "lossless").with("lossless", "false").with("quality", "95"));
+        let e = estimate_plain(input, out, id, &best)?;
+        return Ok(e.min(target).min(file_len(input)?.max(1)));
+    }
+    estimate_plain(input, out, id, o)
+}
+
+fn estimate_plain(input: &Path, out: &Path, id: &str, o: &Options) -> Result<u64> {
     let img = fit(imgio::load(input, id)?, o);
     let out_id = output_format(id, o);
     let px = img.width() as u64 * img.height() as u64;
@@ -182,6 +333,50 @@ mod tests {
             image::Rgb([(x as u8).wrapping_add(n), (y as u8).wrapping_add(n), (x as u8 ^ y as u8).wrapping_add(n)])
         }))
     }
+    #[test]
+    fn quality_bisect_and_scale_steps() {
+        // size grows with quality; fits when q <= 62
+        let mut calls = 0;
+        let q = bisect_quality(Q_MIN, Q_MAX, 7, |q| {
+            calls += 1;
+            Ok(q <= 62)
+        })
+        .unwrap();
+        assert_eq!(q, Some(62));
+        assert!(calls <= 7);
+        assert_eq!(bisect_quality(5, 95, 7, |_| Ok(false)).unwrap(), None);
+        assert_eq!(bisect_quality(5, 95, 7, |_| Ok(true)).unwrap(), Some(95));
+        // 4x too big -> about half the side length
+        assert_eq!(next_scale(90, 4_000_000, 1_000_000), Some(40));
+        assert_eq!(next_scale(90, 1_000_100, 1_000_000), Some(80));
+        assert_eq!(next_scale(25, 10, 1), None);
+        assert_eq!(next_scale(30, 1_000_000_000, 1), Some(25));
+        let steps = png_steps();
+        assert_eq!(steps[0], (None, 100));
+        assert!(steps.windows(2).all(|w| w[1].1 <= w[0].1));
+        assert_eq!(steps.last(), Some(&(Some(32), 25)));
+    }
+
+    #[test]
+    fn fits_a_target_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("in.jpg");
+        let img = noisy(400, 400);
+        encode(&img, "jpg", &effective("jpg", 0, &Options::new()), &src).unwrap();
+        let big = file_len(&src).unwrap();
+        let target = big / 3;
+        let o = effective(
+            "jpg",
+            0,
+            &Options::new().with("mode", "size").with("target-size", &(target as f64 / 1e6).to_string()),
+        );
+        let out = dir.path().join("out.jpg");
+        let note = compress(&src, &out, "jpg", &o, dir.path()).unwrap();
+        assert!(note.is_none());
+        let len = file_len(&out).unwrap();
+        assert!(len <= target && len > target / 3, "{len} vs {target}");
+    }
+
     fn size(id: &str, level: u8, user: &Options) -> u64 {
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("o.bin");

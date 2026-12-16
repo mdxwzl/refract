@@ -9,6 +9,7 @@
   const item = $derived(app.items.find((i) => i.id === app.compressFor));
   const fid = $derived(item?.format?.id ?? "");
   const isGif = $derived(fid === "gif");
+  const sizeable = $derived(["gif", "jpg", "png", "webp", "avif"].includes(fid));
 
   let level = $state(app.settings.compressLevel ?? 50);
   /** explicit overrides of the advanced controls; everything else follows the slider */
@@ -33,6 +34,28 @@
   const gifsicle = $derived(app.status?.tools.find((t) => t.key === "gifsicle"));
   const gifsicleMissing = $derived(isGif && !!app.status && !gifsicle?.path);
   const saved = $derived(est !== null && item && item.size > 0 ? Math.round((1 - est / item.size) * 100) : null);
+  const sizeMode = $derived(sizeable && (opts.mode ?? plan?.values.mode) === "size");
+  const targetMb = $derived(opts["target-size"] ?? "");
+  const TARGETS = [8, 10, 25, 50];
+  const targetChips = $derived(sizeable && item ? TARGETS.filter((mb) => mb * 1_000_000 < item.size) : []);
+  function toggleTarget(mb: number) {
+    if (sizeMode && Number(targetMb) === mb) {
+      const { mode: _m, "target-size": _t, ...rest } = opts;
+      opts = rest;
+    } else {
+      opts = { ...opts, mode: "size", "target-size": String(mb) };
+    }
+  }
+  const customActive = $derived(sizeMode && !TARGETS.includes(Number(targetMb)));
+  function toggleCustom() {
+    if (customActive) {
+      const { mode: _m, "target-size": _t, ...rest } = opts;
+      opts = rest;
+    } else {
+      opts = { ...opts, mode: "size", "target-size": "" };
+      if (!open) toggleOpen();
+    }
+  }
   const overriddenCount = $derived(Object.keys(opts).length);
 
   $effect(() => {
@@ -93,11 +116,12 @@
   function visible(s: OptionSpec): boolean {
     const v = (k: string) => opts[k] ?? plan?.values[k];
     switch (s.key) {
-      case "oxipng-level": return v("mode") !== "lossy";
-      case "colors": return fid !== "png" || v("mode") === "lossy";
-      case "dither": return fid !== "png" || v("mode") === "lossy";
+      case "oxipng-level": return v("mode") === "lossless";
+      case "colors": return fid === "png" ? v("mode") === "lossy" : v("mode") !== "size";
+      case "dither": return fid === "png" ? v("mode") === "lossy" : true;
       case "crf": return v("mode") !== "size";
       case "target-size": return v("mode") === "size";
+      case "quality": case "lossy": case "scale": case "keep-every": case "lossless": return !(sizeable && v("mode") === "size");
       default: return true;
     }
   }
@@ -155,9 +179,22 @@
         <span class="text-[12px] font-medium">Compression</span>
         <span class="badge-val">{level}</span>
       </div>
-      <input type="range" min="0" max="100" step="1" bind:value={level} class="slider mt-2.5" style="--pct:{level}%; --safe:100%" aria-label="Compression" />
+      <input type="range" min="0" max="100" step="1" bind:value={level} disabled={sizeMode} class="slider mt-2.5 {sizeMode ? 'opacity-40' : ''}" style="--pct:{level}%; --safe:100%" aria-label="Compression" />
       <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>Light</span><span>Strong</span></div>
-      <div class="mt-2 text-[12px]"><span class="font-medium">{loss}</span> quality loss</div>
+      {#if sizeMode}
+        <div class="mt-2 text-[12px]"><span class="font-medium">Target: under {targetMb || "?"} MB</span></div>
+      {:else}
+        <div class="mt-2 text-[12px]"><span class="font-medium">{loss}</span> quality loss</div>
+      {/if}
+      {#if targetChips.length}
+        <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+          <span>Fit under</span>
+          {#each targetChips as mb (mb)}
+            <button onclick={() => toggleTarget(mb)} aria-pressed={sizeMode && Number(targetMb) === mb} class="chip !h-6 !px-2 !text-[11px] {sizeMode && Number(targetMb) === mb ? 'is-set' : ''}">{mb} MB</button>
+          {/each}
+          <button onclick={toggleCustom} aria-pressed={customActive} class="chip !h-6 !px-2 !text-[11px] {customActive ? 'is-set' : ''}">Custom</button>
+        </div>
+      {/if}
       <div class="mt-0.5 min-h-[16px] text-[11px] text-muted">{plan?.detail ?? ""}</div>
     </div>
 

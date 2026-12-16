@@ -90,6 +90,9 @@ pub fn plan(id: &str, p: &Params) -> Plan {
 }
 
 fn describe(id: &str, o: &Options) -> String {
+    if o.str("mode") == Some("size") && matches!(kind_of(id), Some(Kind::Image | Kind::Gif)) {
+        return format!("Fit under {} MB", o.str("target-size").filter(|s| !s.trim().is_empty()).unwrap_or("?"));
+    }
     match kind_of(id) {
         Some(Kind::Image) => image_c::describe(id, o),
         Some(Kind::Gif) => gif::describe(o),
@@ -118,26 +121,51 @@ pub fn default_output(input: &Path, dir: Option<&Path>, ext: Option<&str>) -> Pa
     dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default().join(name)
 }
 
+/// Size target in bytes when `mode=size` (`target-size` is decimal MB, as for video); `None` in quality mode.
+pub(crate) fn target_bytes(o: &Options) -> Result<Option<u64>> {
+    if o.str("mode") != Some("size") {
+        return Ok(None);
+    }
+    let mb: f64 = o
+        .str("target-size")
+        .and_then(|s| s.trim().parse().ok())
+        .filter(|v: &f64| v.is_finite() && *v > 0.0)
+        .ok_or_else(|| Error::other("enter a target size in MB"))?;
+    Ok(Some((mb * 1_000_000.0) as u64))
+}
+
 /// Compress `input` (format `id`) into `output`.
 pub fn compress(input: &Path, output: &Path, id: &str, p: &Params, ctx: &Ctx) -> Result<()> {
+    compress_noted(input, output, id, p, ctx).map(|_| ())
+}
+
+/// Like [`compress`]; the note is set when a size target could not be reached (the smallest result is written).
+pub fn compress_noted(input: &Path, output: &Path, id: &str, p: &Params, ctx: &Ctx) -> Result<Option<String>> {
     let kind = kind_of(id).ok_or_else(|| Error::Unsupported(format!("cannot compress {id} files")))?;
     let o = p.effective(id);
     if let Some(dir) = output.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let r = match kind {
-        Kind::Image => image_c::compress(input, output, id, &o),
-        Kind::Gif => gif::compress(input, output, &o, ctx),
-        Kind::Video => video::compress(input, output, id, &o, None, None, ctx),
-        Kind::Audio => audio::compress(input, output, id, &o, ctx),
+        Kind::Image => image_c::compress(input, output, id, &o, ctx.scratch),
+        Kind::Gif => match target_bytes(&o) {
+            Ok(Some(t)) => gif::compress_fit(input, output, &o, t, ctx),
+            Ok(None) => gif::compress(input, output, &o, ctx).map(|_| None),
+            Err(e) => Err(e),
+        },
+        Kind::Video => video::compress(input, output, id, &o, None, None, ctx).map(|_| None),
+        Kind::Audio => audio::compress(input, output, id, &o, ctx).map(|_| None),
     };
-    if r.is_err() {
-        let _ = std::fs::remove_file(output);
-        return r;
-    }
+    let note = match r {
+        Ok(n) => n,
+        Err(e) => {
+            let _ = std::fs::remove_file(output);
+            return Err(e);
+        }
+    };
     ctx.progress(1.0);
     match std::fs::metadata(output) {
-        Ok(m) if m.len() > 0 => Ok(()),
+        Ok(m) if m.len() > 0 => Ok(note),
         _ => Err(Error::other("compression produced no output")),
     }
 }

@@ -62,6 +62,8 @@ pub fn defaults(id: &str, level: u8, user: &Options) -> Options {
     let l = level.min(100);
     match id {
         "jpg" | "webp" | "avif" => {
+            s(&mut o, "mode", "quality");
+            s(&mut o, "target-size", "");
             s(&mut o, "quality", image_quality(l));
             s(&mut o, "max-width", 0);
             s(&mut o, "max-height", 0);
@@ -80,6 +82,7 @@ pub fn defaults(id: &str, level: u8, user: &Options) -> Options {
         }
         "png" => {
             s(&mut o, "mode", if png_colors(l).is_some() { "lossy" } else { "lossless" });
+            s(&mut o, "target-size", "");
             s(&mut o, "oxipng-level", 2);
             s(&mut o, "colors", png_colors(l).unwrap_or(256));
             s(&mut o, "dither", 100);
@@ -87,6 +90,8 @@ pub fn defaults(id: &str, level: u8, user: &Options) -> Options {
             s(&mut o, "max-height", 0);
         }
         "gif" => {
+            s(&mut o, "mode", "quality");
+            s(&mut o, "target-size", "");
             s(&mut o, "lossy", if l < 8 { 0 } else { lerp(20.0, 200.0, l).round() as u32 });
             s(
                 &mut o,
@@ -168,6 +173,14 @@ fn choice(key: &'static str, label: &'static str, v: &[(&str, &str)]) -> OptionS
     OptionSpec::choice(key, label, v, v[0].0)
 }
 
+/// Quality vs fit-to-size mode (images and GIFs); PNG adds the size choice to its own mode list.
+fn size_controls(v: &mut Vec<OptionSpec>, with_mode: bool) {
+    if with_mode {
+        v.push(choice("mode", "Quality mode", &[("quality", "Quality"), ("size", "Fit to size")]));
+    }
+    v.push(OptionSpec::text("target-size", "Target size (MB)", "", "8").help("Used in Fit to size mode"));
+}
+
 fn max_size() -> Vec<OptionSpec> {
     vec![
         OptionSpec::int("max-width", "Max width", 0, 16384, 0).help("0 = keep"),
@@ -180,6 +193,7 @@ pub fn specs(id: &str, codecs: &[&str]) -> Vec<OptionSpec> {
     let mut v = Vec::new();
     match id {
         "jpg" => {
+            size_controls(&mut v, true);
             v.push(OptionSpec::int("quality", "Quality", 1, 100, 75));
             v.push(OptionSpec::bool("progressive", "Progressive", true));
             v.push(choice("subsampling", "Chroma", &[("420", "4:2:0"), ("422", "4:2:2"), ("444", "4:4:4")]));
@@ -187,7 +201,12 @@ pub fn specs(id: &str, codecs: &[&str]) -> Vec<OptionSpec> {
             v.push(choice("convert-to", "Output format", &[("keep", "Keep JPG"), ("webp", "WebP"), ("avif", "AVIF")]));
         }
         "png" => {
-            v.push(choice("mode", "Mode", &[("lossless", "Lossless optimize"), ("lossy", "Lossy palette")]));
+            v.push(choice(
+                "mode",
+                "Mode",
+                &[("lossless", "Lossless optimize"), ("lossy", "Lossy palette"), ("size", "Fit to size")],
+            ));
+            size_controls(&mut v, false);
             v.push(
                 OptionSpec::int("oxipng-level", "Optimization level", 1, 6, 2).help("Lossless mode; higher is slower"),
             );
@@ -196,17 +215,20 @@ pub fn specs(id: &str, codecs: &[&str]) -> Vec<OptionSpec> {
             v.extend(max_size());
         }
         "webp" => {
+            size_controls(&mut v, true);
             v.push(OptionSpec::int("quality", "Quality", 1, 100, 75));
             v.push(OptionSpec::bool("lossless", "Lossless", false));
             v.push(OptionSpec::int("effort", "Effort", 0, 6, 4).help("Higher is slower and smaller"));
             v.extend(max_size());
         }
         "avif" => {
+            size_controls(&mut v, true);
             v.push(OptionSpec::int("quality", "Quality", 1, 100, 75));
             v.push(OptionSpec::int("speed", "Speed", 1, 10, 6).help("Lower is slower and smaller"));
             v.extend(max_size());
         }
         "gif" => {
+            size_controls(&mut v, true);
             v.push(OptionSpec::int("lossy", "Lossy", 0, 200, 0).help("Lossy LZW compression (gifsicle)"));
             v.push(OptionSpec::int("colors", "Colors", 2, 256, 256));
             v.push(choice(
