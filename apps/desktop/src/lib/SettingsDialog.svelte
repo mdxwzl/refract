@@ -38,6 +38,19 @@
     const group = (e.currentTarget as HTMLElement).parentElement!;
     setTimeout(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
   }
+  let explorer = $state(false);
+  $effect(() => {
+    if (app.settingsOpen) api.explorerMenuEnabled().then((v) => (explorer = v)).catch(() => {});
+  });
+  async function toggleExplorer() {
+    const want = !explorer;
+    try {
+      await api.setExplorerMenu(want);
+      explorer = want;
+    } catch (e) {
+      app.toast("error", String(e));
+    }
+  }
   const MAX_JOBS = 16;
   const SAFE_JOBS = 6;
   const jobs = $derived(app.settings.concurrency ?? 0);
@@ -125,6 +138,13 @@
             <div class="text-[11px] text-muted">{app.history.length} finished {app.history.length === 1 ? "file" : "files"}</div>
           </div>
           <button onclick={() => { app.historyFromSettings = true; app.settingsOpen = false; app.historyOpen = true; }} class="chip shrink-0">Open</button>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Explorer menu</div>
+            <div class="text-[11px] text-muted">Adds Convert with Refract to the right-click menu</div>
+          </div>
+          <button role="switch" aria-checked={explorer} aria-label="Explorer menu" onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
         </div>
         <div class="row">
           <div class="min-w-0">

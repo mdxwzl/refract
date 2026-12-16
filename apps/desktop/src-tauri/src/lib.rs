@@ -2,6 +2,7 @@
 
 mod commands;
 mod downloads;
+mod explorer;
 mod jobs;
 mod tray;
 mod window;
@@ -59,6 +60,8 @@ pub fn run() {
             commands::reveal_path,
             commands::copy_files,
             commands::paths_exist,
+            explorer::explorer_menu_enabled,
+            explorer::set_explorer_menu,
             commands::thumbnail,
             commands::initial_files,
             downloads::url_info,

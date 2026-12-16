@@ -5276,6 +5276,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "which",
+ "winreg",
 ]
 
 [[package]]
