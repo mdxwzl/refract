@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -87,6 +87,7 @@
       {:else if item.status === "done"}
         <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />Done</span>
         {#if saved !== null && item.outBytes != null}<span class="shrink-0 whitespace-nowrap tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} <b class="font-semibold {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</b></span>{/if}
+        {#if item.note}<span class="flex min-w-0 items-center gap-0.5 truncate text-warn" title={item.note}><TriangleAlert size={11} class="shrink-0" /><span class="truncate">{item.note}</span></span>{/if}
       {:else if item.status === "error"}
         <CircleAlert size={12} class="shrink-0 text-danger" />
         <span class="min-w-0 truncate text-danger" title={item.message}>{item.message}</span>

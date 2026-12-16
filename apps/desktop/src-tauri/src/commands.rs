@@ -284,6 +284,7 @@ struct Done {
     outputs: Vec<String>,
     elapsed_ms: u64,
     output_bytes: Option<u64>,
+    note: Option<String>,
 }
 #[derive(Serialize, Clone)]
 struct Failed {
@@ -356,6 +357,7 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
                     outputs: rep.outputs.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
                     elapsed_ms: rep.elapsed_ms as u64,
                     output_bytes: rep.outputs.first().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()),
+                    note: None,
                 },
             );
         }
@@ -379,12 +381,12 @@ fn run_compress(pool: &Pool, handle: &AppHandle, job: Job, spec: CompressSpec, o
         let _ = handle.emit("job-progress", Progress { id: job.id.clone(), progress: f });
     };
     let ctx = refract_core::Ctx::new(&progress, &cancel, &scratch);
-    let result = refract_compress::compress(&input, &output, &id, &params, &ctx);
+    let result = refract_compress::compress_noted(&input, &output, &id, &params, &ctx);
     let _ = std::fs::remove_dir_all(&scratch);
     pool.release(&output);
     pool.forget(&job.id);
     match result {
-        Ok(()) => {
+        Ok(note) => {
             let _ = handle.emit(
                 "job-done",
                 Done {
@@ -392,6 +394,7 @@ fn run_compress(pool: &Pool, handle: &AppHandle, job: Job, spec: CompressSpec, o
                     outputs: vec![output.to_string_lossy().into_owned()],
                     elapsed_ms: started.elapsed().as_millis() as u64,
                     output_bytes: std::fs::metadata(&output).ok().map(|m| m.len()),
+                    note,
                 },
             );
         }

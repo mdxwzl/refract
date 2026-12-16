@@ -32,6 +32,7 @@ export class QueueItem {
   compressing = $state(false);
   /** size of the output file, when known */
   outBytes = $state<number | null>(null);
+  note = $state<string | null>(null);
 
   constructor(i: { path: string; name: string; size: number; format: FormatRef | null; error: string | null }) {
     this.path = i.path;
@@ -364,6 +365,7 @@ class AppStore {
       it.message = "";
       it.compressing = false;
       it.outBytes = null;
+      it.note = null;
     }
     api
       .convert(
@@ -392,6 +394,7 @@ class AppStore {
       it.message = "";
       it.compressing = true;
       it.outBytes = null;
+      it.note = null;
     }
     this.settings.compressLevel = level;
     this.persist();
@@ -568,13 +571,15 @@ class AppStore {
         it.progress = e.payload.progress;
       }
     });
-    await listen<{ id: string; outputs: string[]; elapsedMs: number; outputBytes: number | null }>("job-done", (e) => {
+    await listen<{ id: string; outputs: string[]; elapsedMs: number; outputBytes: number | null; note?: string | null }>("job-done", (e) => {
       const it = this.byId.get(e.payload.id);
       if (!it) return;
       it.status = "done";
       it.progress = 1;
       it.outputs = e.payload.outputs;
       it.outBytes = e.payload.outputBytes;
+      it.note = e.payload.note ?? null;
+      if (it.note) this.toast("info", `${it.name}: ${it.note}`);
       it.elapsedMs = e.payload.elapsedMs;
       this.addHistory({ kind: "convert", name: it.name, outputs: it.outputs, to: it.to ?? it.format?.id ?? "", bytes: it.outBytes ?? undefined });
       this.batchOk++;

@@ -60,6 +60,7 @@
   --accent-soft: rgb(var(--acc-rgb) / 0.1);
   --accent-glow: rgb(var(--acc-rgb) / 0.3);
   --ok: #16a34a;
+  --warn: #b45309;
   --danger: #dc2626;
   --glow-1: rgb(var(--acc-rgb) / 0.14);
   --glow-2: rgb(var(--acc-rgb) / 0.05);
@@ -81,6 +82,7 @@
   --accent-glow: rgb(var(--acc-rgb) / 0.45);
   --ok: #4ade80;
   --danger: #f87171;
+  --warn: #fbbf24;
   --glow-1: rgb(var(--acc-rgb) / 0.17);
   --glow-2: rgb(var(--acc-rgb) / 0.05);
   --tint: rgb(var(--acc-rgb) / 0.035);
@@ -102,6 +104,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-ok: var(--ok);
   --color-danger: var(--danger);
+  --color-warn: var(--warn);
 }
 
 html,

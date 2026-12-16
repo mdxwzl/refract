@@ -216,9 +216,9 @@ pub(crate) struct Step {
 pub(crate) fn ladder(can_drop_frames: bool) -> Vec<Step> {
     let st = |lossy, colors, scale, keep_every| Step { lossy, colors, scale, keep_every };
     let mut v = vec![st(0, 256, 100, 1)];
-    v.extend([30, 60, 100, 150, 200].map(|l| st(l, 256, 100, 1)));
-    v.extend([128, 64, 32].map(|c| st(200, c, 100, 1)));
-    v.extend([90, 75, 60, 50, 40].map(|sc| st(200, 32, sc, 1)));
+    v.extend([20, 40, 60, 80, 100, 130, 160, 200].map(|l| st(l, 256, 100, 1)));
+    v.extend([224, 192, 160, 128, 96, 64, 48, 32].map(|c| st(200, c, 100, 1)));
+    v.extend([90, 80, 70, 60, 50, 40].map(|sc| st(200, 32, sc, 1)));
     if can_drop_frames {
         v.push(st(200, 32, 40, 2));
     }
@@ -284,9 +284,35 @@ impl Predictor<'_> {
     }
 }
 
+impl Predictor<'_> {
+    /// First step in `lo..=hi` whose prediction (times `corr`) is at most `limit`; `None` if even `hi` is above it.
+    fn first_fit(&mut self, lo: usize, hi: usize, corr: f64, limit: f64) -> Result<Option<usize>> {
+        if lo > hi || self.predict(hi)? as f64 * corr > limit {
+            return Ok(None);
+        }
+        let (mut lo, mut hi) = (lo, hi);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            if self.predict(mid)? as f64 * corr <= limit {
+                hi = mid;
+            } else {
+                lo = mid + 1;
+            }
+        }
+        Ok(Some(lo))
+    }
+}
+
+/// Whole-file runs allowed for one fit-to-size job.
+const MAX_FULL_RUNS: usize = 3;
+/// A result below this share of the target is worth another, lighter try.
+const GOOD_ENOUGH: f64 = 0.9;
+
 /// Compress to at most `target` bytes: find the lightest ladder step predicted to fit (bisecting on a sample for
-/// big GIFs), run it for real and step further only if the real result is still too big. When even the strongest
-/// step is too big the smallest result is written and a note says so.
+/// big GIFs), run it for real, then use the real/predicted ratio to correct the remaining predictions: go stronger
+/// when it is still too big, or try a lighter step when it landed well under the target (at most
+/// `MAX_FULL_RUNS` whole-file runs). When even the strongest step is too big the smallest result is written and a
+/// note says so.
 pub fn compress_fit(input: &Path, output: &Path, o: &Options, target: u64, ctx: &Ctx) -> Result<Option<String>> {
     let size = crate::file_len(input)?;
     ctx.progress(0.02);
@@ -301,22 +327,17 @@ pub fn compress_fit(input: &Path, output: &Path, o: &Options, target: u64, ctx: 
     let last = steps.len() - 1;
     let sample = make_sample(input, size, ctx)?.map(|s| crate::file_len(&s).map(|l| (s, l))).transpose()?;
     let mut pr = Predictor { input, size, sample, o, steps: &steps, ctx, cache: HashMap::new() };
-    let allowed = if pr.sampled() { target as f64 * 0.95 } else { target as f64 };
+    let t = target as f64;
+    // a sample is only an estimate: aim a little under the target
+    let allowed = if pr.sampled() { t * 0.95 } else { t };
     ctx.progress(0.1);
-    // first step predicted to fit (sizes only shrink along the ladder)
-    let (mut lo, mut hi) = (0, last);
-    while lo < hi {
-        let mid = (lo + hi) / 2;
-        if pr.predict(mid)? as f64 <= allowed {
-            hi = mid;
-        } else {
-            lo = mid + 1;
-        }
-    }
+    let mut idx = pr.first_fit(0, last, 1.0, allowed)?.unwrap_or(last);
     ctx.progress(0.35);
-    let mut idx = lo;
     let best = ctx.scratch.join("best.gif");
     let mut best_len = u64::MAX;
+    let mut fit_idx: Option<usize> = None; // lightest step that really fit
+    let mut bad_idx: Option<usize> = None; // strongest step that really did not fit
+    let mut runs = 0;
     loop {
         ctx.check_cancel()?;
         let real = if pr.sampled() {
@@ -329,22 +350,50 @@ pub fn compress_fit(input: &Path, output: &Path, o: &Options, target: u64, ctx: 
             pr.predict(idx)?;
             pr.real_path(idx)
         };
+        runs += 1;
         let len = crate::file_len(&real)?;
-        if len < best_len {
+        let fits = len <= target;
+        // keep the lightest result that fits; without one, the smallest
+        let better = if fits { fit_idx.is_none_or(|f| idx < f) } else { fit_idx.is_none() && len < best_len };
+        if better {
             best_len = len;
             std::fs::copy(&real, &best)?;
         }
         let _ = std::fs::remove_file(&real);
-        ctx.progress(0.35 + 0.6 * (idx + 1) as f32 / steps.len() as f32);
-        if len <= target || idx == last {
+        if fits {
+            fit_idx = Some(fit_idx.map_or(idx, |f| f.min(idx)));
+        } else {
+            bad_idx = Some(bad_idx.map_or(idx, |b| b.max(idx)));
+        }
+        ctx.progress(0.35 + 0.6 * runs as f32 / MAX_FULL_RUNS as f32);
+        if runs >= MAX_FULL_RUNS {
             break;
         }
-        // The prediction was off by this factor; apply it to the remaining steps.
+        // The prediction was off by this factor; apply it to the other steps.
         let corr = len as f64 / pr.predict(idx)?.max(1) as f64;
-        let mut next = idx + 1;
-        while next < last && pr.predict(next)? as f64 * corr > allowed {
-            next += 1;
-        }
+        let next = match fit_idx {
+            Some(f) if (best_len as f64) >= t * GOOD_ENOUGH => {
+                let _ = f;
+                break;
+            }
+            Some(f) => {
+                // landed well under the target: a lighter step may still fit
+                let lo = bad_idx.map_or(0, |b| b + 1);
+                if f == 0 || lo >= f {
+                    break;
+                }
+                match pr.first_fit(lo, f - 1, corr, t * 0.98)? {
+                    Some(j) => j,
+                    None => break,
+                }
+            }
+            None => {
+                if idx == last {
+                    break;
+                }
+                pr.first_fit(idx + 1, last, corr, allowed)?.unwrap_or(last)
+            }
+        };
         idx = next;
     }
     std::fs::copy(&best, output)?;
@@ -402,7 +451,10 @@ mod tests {
 
     #[test]
     fn step_options_override_level_values() {
-        let o = step_options(&eff(0).merged(&Options::new().with("dither", "floyd")), &ladder(true)[7]);
+        let o = step_options(
+            &eff(0).merged(&Options::new().with("dither", "floyd")),
+            ladder(true).iter().find(|s| s.colors == 64).unwrap(),
+        );
         assert_eq!((o.i64_or("lossy", -1), o.i64_or("colors", -1), o.i64_or("scale", -1)), (200, 64, 100));
         assert_eq!(o.str("dither"), Some("floyd"));
     }
