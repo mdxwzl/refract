@@ -15,6 +15,7 @@ Examples:
   cat a.csv | refract - --from csv --to json  stdin to stdout
   refract compress clip.gif --target-size 8   shrink a GIF, image, video or audio file
   refract download <URL> --audio              save a video's audio as MP3
+  refract meta photo.jpg                      show dates, EXIF, tags; edit with --set, remove with `meta strip`
   refract sites tiktok                        is my site supported for downloads?
   refract formats png                         what can a PNG become?
   refract options png webp                    every option of a conversion
@@ -51,6 +52,8 @@ pub enum Command {
     Compress(CompressArgs),
     /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
     Download(DownloadArgs),
+    /// Show, edit or remove a file's metadata: dates, EXIF/GPS, audio tags, video and PDF info.
+    Meta(MetaArgs),
     /// List the sites downloads work for, or check whether a link is supported.
     Sites(SitesArgs),
     /// Convert new files in a folder automatically (runs until Ctrl+C).
@@ -92,6 +95,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "convert",
     "compress",
     "download",
+    "meta",
     "sites",
     "watch",
     "paste",
@@ -259,6 +263,76 @@ pub struct CompressArgs {
     /// Output directory (default: next to each input).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+#[command(
+    args_conflicts_with_subcommands = true,
+    after_help = "\
+Examples:
+  refract meta photo.jpg                                   show every field
+  refract meta photo.jpg --json                            the same, machine readable
+  refract meta photo.jpg --set date-taken=\"2024-05-01 12:00:00\" gps=remove
+  refract meta photo.jpg --set created=2024-05-01 modified=2024-05-01   (creation time: Windows only)
+  refract meta song.mp3 --set title=Intro artist=Me album=Demo year=2024
+  refract meta report.pdf --set author=\"Jane Doe\" title=Report
+  refract meta clip.mp4 --set creation-time=\"2024-05-01 12:00\"
+  refract meta photo.jpg --all-dates \"2024-05-01 12:00\"      file times and the format's own date
+  refract meta strip photo.jpg                             remove EXIF, GPS, XMP, IPTC
+  refract meta strip *.jpg --gps-only                      remove only the location
+  refract meta strip song.mp3 --keep-cover
+
+Dates are local time: \"YYYY-MM-DD HH:MM:SS\", \"YYYY-MM-DD HH:MM\" or \"YYYY-MM-DD\".
+Keys depend on the file (see `refract meta <file>`). `date` means the date taken (photo), creation time
+(video) or creation date (PDF); `year` is the audio date. A key with an empty value (`--set title=`), or
+`gps=remove` / `cover=remove`, removes it. Files are edited in place and keep their times unless you set them."
+)]
+pub struct MetaArgs {
+    #[command(subcommand)]
+    pub sub: Option<MetaSub>,
+    /// File to show or edit.
+    #[arg(value_name = "FILE")]
+    pub file: Option<std::path::PathBuf>,
+    /// Change fields, e.g. --set title=Intro artist=Me (repeatable).
+    #[arg(long = "set", value_name = "KEY=VALUE", num_args = 1.., action = ArgAction::Append, requires = "file")]
+    pub set: Vec<String>,
+    /// Set every date of the file (file times and the format's own date).
+    #[arg(long, value_name = "DATETIME", requires = "file")]
+    pub all_dates: Option<String>,
+    /// Machine-readable output.
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum MetaSub {
+    /// Remove metadata in place (EXIF/GPS/XMP/IPTC, audio tags, video and PDF info).
+    #[command(after_help = "\
+Examples:
+  refract meta strip photo.jpg
+  refract meta strip 'trip/*.jpg' --gps-only
+  refract meta strip photo.jpg --no-keep-orientation
+  refract meta strip song.flac --keep-cover")]
+    Strip(MetaStripArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct MetaStripArgs {
+    /// Files (globs allowed).
+    #[arg(value_name = "FILE", required = true)]
+    pub files: Vec<String>,
+    /// Remove only the location (GPS).
+    #[arg(long)]
+    pub gps_only: bool,
+    /// Audio: keep the cover art.
+    #[arg(long)]
+    pub keep_cover: bool,
+    /// Images: also remove the orientation tag (photos may then show rotated).
+    #[arg(long)]
+    pub no_keep_orientation: bool,
+    /// Machine-readable output (JSON Lines).
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]

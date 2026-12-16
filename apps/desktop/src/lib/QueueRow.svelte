@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
   import { api } from "./api";
   import { dragOut } from "./dragout";
-  import { categoryColor, formatBytes, formatMs } from "./util";
+  import { categoryColor, formatBytes, formatMs, isPhotoPath } from "./util";
 
   let { item }: { item: QueueItem } = $props();
   let toBtn = $state<HTMLButtonElement>();
@@ -50,6 +50,16 @@
     if (fits.length) {
       list.push({ separator: true });
       for (const p of fits.slice(0, 5)) list.push({ label: `Preset: ${p.name}`, icon: Bookmark, run: () => app.applyPreset(p, item) });
+    }
+    if (item.format && !item.busy) {
+      // a finished row edits the file it produced, otherwise the file that was added
+      const target = item.status === "done" && out ? out : item.path;
+      list.push(
+        { separator: true },
+        { label: "Edit metadata…", icon: Tags, run: () => app.openMetadata(target) },
+        { label: "Remove metadata", icon: Eraser, run: () => void app.stripMetadata(target) },
+      );
+      if (isPhotoPath(target)) list.push({ label: "Remove location", icon: MapPinOff, run: () => void app.stripMetadata(target, true) });
     }
     if (item.status === "error") list.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
     list.push({ separator: true });

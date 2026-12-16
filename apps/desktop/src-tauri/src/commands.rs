@@ -583,6 +583,53 @@ pub fn reveal_path(handle: AppHandle, path: String) -> CmdResult<()> {
     handle.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+// ---------------------------------------------------------------- metadata
+
+/// Fields and values of a file's metadata (dates, EXIF, tags, ...).
+#[tauri::command]
+pub async fn meta_read(path: String) -> CmdResult<refract_meta::Meta> {
+    tauri::async_runtime::spawn_blocking(move || refract_meta::read(Path::new(&path)).map_err(|e| e.to_string()))
+        .await
+        .map_err(join_err)?
+}
+
+/// Edit metadata in place (only the file the user opened in the Metadata view).
+#[tauri::command]
+pub async fn meta_write(path: String, changes: refract_meta::Changes) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        refract_meta::write(Path::new(&path), &changes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(join_err)?
+}
+
+#[derive(Serialize)]
+pub struct StripResult {
+    path: String,
+    removed: Vec<String>,
+    error: Option<String>,
+}
+
+/// Remove metadata from each file in place; one failing file doesn't stop the others.
+#[tauri::command]
+pub async fn meta_strip(
+    paths: Vec<String>,
+    options: Option<refract_meta::StripOptions>,
+) -> CmdResult<Vec<StripResult>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let opts = options.unwrap_or_default();
+        paths
+            .into_iter()
+            .map(|path| match refract_meta::strip(Path::new(&path), &opts) {
+                Ok(r) => StripResult { path, removed: r.removed, error: None },
+                Err(e) => StripResult { path, removed: vec![], error: Some(e.to_string()) },
+            })
+            .collect()
+    })
+    .await
+    .map_err(join_err)
+}
+
 #[tauri::command]
 pub fn paths_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|p| Path::new(p).exists()).collect()

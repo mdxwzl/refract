@@ -23,6 +23,7 @@ refract-core.workspace = true
 refract-backends.workspace = true
 refract-external.workspace = true
 refract-compress.workspace = true
+refract-meta.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 which.workspace = true

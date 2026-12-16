@@ -211,6 +211,38 @@ export interface AppUpdate {
   url: string;
 }
 
+export interface MetaField {
+  key: string;
+  label: string;
+  value: string | null;
+  editable: boolean;
+  kind: "text" | "datetime" | "number";
+}
+export interface MetaGroup {
+  id: string;
+  label: string;
+  fields: MetaField[];
+}
+export interface Meta {
+  path: string;
+  kind: "photo" | "audio" | "video" | "document" | "other";
+  groups: MetaGroup[];
+}
+/** `null` removes the value. */
+export interface MetaChanges {
+  set: Record<string, string | null>;
+}
+export interface StripOptions {
+  gpsOnly?: boolean;
+  keepOrientation?: boolean;
+  keepCover?: boolean;
+}
+export interface StripResult {
+  path: string;
+  removed: string[];
+  error: string | null;
+}
+
 export interface HistoryEntry {
   id: string;
   kind: "convert" | "download";

@@ -104,3 +104,26 @@ fn csv_to_json_end_to_end() {
     let json = std::fs::read_to_string(d.path().join("data.json")).unwrap();
     assert!(json.contains("ann"));
 }
+
+#[test]
+fn meta_set_show_and_strip() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("a.png");
+    image::RgbImage::from_pixel(4, 4, image::Rgb([9, 9, 9])).save(&p).unwrap();
+    refract()
+        .arg("meta")
+        .arg(&p)
+        .args(["--set", "date-taken=2024-05-01 12:00:00", "make=Test", "gps=1.5,2.5"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("2024-05-01 12:00:00").and(predicate::str::contains("Test")));
+    refract()
+        .arg("meta")
+        .arg(&p)
+        .arg("--json")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("\"key\": \"gps\"").and(predicate::str::contains("1.500000,2.500000")));
+    refract().args(["meta", "strip"]).arg(&p).assert().success().stdout(predicate::str::contains("removed EXIF"));
+    refract().arg("meta").arg(&p).arg("--set").arg("nope=1").assert().failure();
+}

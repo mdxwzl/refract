@@ -9,6 +9,7 @@
   import DropZone from "./lib/DropZone.svelte";
   import CompressView from "./lib/CompressView.svelte";
   import HistoryView from "./lib/HistoryView.svelte";
+  import MetadataView from "./lib/MetadataView.svelte";
   import SitesView from "./lib/SitesView.svelte";
   import FormatPicker from "./lib/FormatPicker.svelte";
   import OptionsDrawer from "./lib/OptionsDrawer.svelte";
@@ -21,6 +22,7 @@
   import Logo from "./lib/Logo.svelte";
   import { api } from "./lib/api";
   import { app } from "./lib/store.svelte";
+  import { basename } from "./lib/util";
 
   onMount(() => {
     app.init();
@@ -47,7 +49,7 @@
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
-  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites";
+  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites" | "metadata";
   const view = $derived<View>(
     !app.settings.onboarded
       ? "welcome"
@@ -57,7 +59,9 @@
           ? "picker"
           : app.optionsFor
             ? "options"
-            : app.compressFor
+            : app.metaFor
+              ? "metadata"
+              : app.compressFor
               ? "compress"
               : app.sitesOpen
               ? "sites"
@@ -70,7 +74,7 @@
               : "main",
   );
   // Slide direction: deeper views come in from the right, going back comes in from the left.
-  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, picker: 1, options: 2 };
+  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, metadata: 3, picker: 1, options: 2 };
   let prevView: View = "main";
   let dir = $state<"fwd" | "back">("fwd");
   $effect.pre(() => {
@@ -91,6 +95,8 @@
           ? { t: "Supported sites", s: "Where downloads work" }
           : view === "compress"
           ? { t: "Compress", s: app.items.find((i) => i.id === app.compressFor)?.name ?? "" }
+          : view === "metadata"
+          ? { t: "Metadata", s: app.metaFor ? basename(app.metaFor) : "" }
           : view === "history"
           ? { t: "History", s: "" }
           : view === "settings"
@@ -103,6 +109,7 @@
     if (!app.settings.onboarded) return;
     if (app.paletteOpen) app.paletteOpen = false;
     else if (app.picker) app.picker = null;
+    else if (app.metaFor) app.metaFor = null;
     else if (app.compressFor) app.compressFor = null;
     else if (app.optionsFor) app.optionsFor = null;
     else if (app.sitesOpen) app.sitesOpen = false;
@@ -242,6 +249,8 @@
         <OptionsDrawer />
       {:else if view === "download"}
         <DownloadView />
+      {:else if view === "metadata"}
+        <MetadataView />
       {:else if view === "compress"}
         <CompressView />
       {:else if view === "sites"}

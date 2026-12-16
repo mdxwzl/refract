@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
+import { basename } from "./util";
 import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
@@ -111,6 +112,8 @@ class AppStore {
   checkingUpdate = $state(false);
   /** queue item the compress view is open for */
   compressFor = $state<string | null>(null);
+  /** file path the metadata view is open for */
+  metaFor = $state<string | null>(null);
   /** link pasted on the main view, picked up by the download view */
   pendingUrl = $state<string | null>(null);
   downloads = $state<DownloadItem[]>([]);
@@ -593,6 +596,29 @@ class AppStore {
       await this.addPaths([path]);
     } catch (e) {
       this.toast("error", `Could not paste: ${e}`);
+    }
+  }
+
+  /** Open the metadata view for a file (edited in place). */
+  openMetadata(path: string) {
+    this.picker = null;
+    this.metaFor = path;
+  }
+  /** Remove metadata (or only the location) from a file right away. Resolves to what was removed. */
+  async stripMetadata(path: string, gpsOnly = false): Promise<string[] | null> {
+    const name = basename(path);
+    try {
+      const [r] = await api.metaStrip([path], { gpsOnly });
+      if (r.error) {
+        this.toast("error", `${name}: ${r.error}`);
+        return null;
+      }
+      if (r.removed.length) this.toast("success", `Removed ${r.removed.join(", ")} from ${name}`);
+      else this.toast("info", gpsOnly ? `${name} has no location` : `${name} has no metadata to remove`);
+      return r.removed;
+    } catch (e) {
+      this.toast("error", String(e));
+      return null;
     }
   }
 

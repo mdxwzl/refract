@@ -1,0 +1,188 @@
+<script lang="ts">
+  import { CalendarClock, Eraser, LoaderCircle, Save, Undo2, X } from "@lucide/svelte";
+  import { api } from "./api";
+  import { app } from "./store.svelte";
+  import type { Meta, MetaField } from "./types";
+
+  /** "2024-05-01 12:00:00" <-> the value of <input type="datetime-local" step="1"> */
+  const toInput = (v: string | null) => (v ? v.replace(" ", "T").slice(0, 19) : "");
+  const fromInput = (v: string) => (v ? v.replace("T", " ").padEnd(19, ":00").slice(0, 19) : "");
+
+  let meta = $state<Meta | null>(null);
+  let error = $state("");
+  let loading = $state(false);
+  let saving = $state(false);
+  /** current form values by field key ("" = empty / remove) */
+  let vals = $state<Record<string, string>>({});
+  let orig = $state<Record<string, string>>({});
+  let removeCover = $state(false);
+
+  let loadedFor = "";
+  let seq = 0;
+  async function load(path: string) {
+    const my = ++seq;
+    loading = true;
+    error = "";
+    try {
+      const m = await api.metaRead(path);
+      if (my !== seq) return;
+      meta = m;
+      const o: Record<string, string> = {};
+      for (const g of m.groups) for (const f of g.fields) o[f.key] = f.kind === "datetime" ? toInput(f.value) : (f.value ?? "");
+      orig = o;
+      vals = { ...o };
+      removeCover = false;
+    } catch (e) {
+      if (my !== seq) return;
+      error = String(e);
+      meta = null;
+    } finally {
+      if (my === seq) loading = false;
+    }
+  }
+  $effect(() => {
+    const p = app.metaFor;
+    if (p && p !== loadedFor) {
+      loadedFor = p;
+      void load(p);
+    } else if (!p) {
+      loadedFor = "";
+    }
+  });
+
+  const isChanged = (f: MetaField) => (f.key === "cover" ? removeCover : f.editable && (vals[f.key] ?? "") !== (orig[f.key] ?? ""));
+  const changed = $derived(meta ? meta.groups.flatMap((g) => g.fields).filter(isChanged) : []);
+
+  async function save() {
+    const path = app.metaFor;
+    if (!path || !changed.length || saving) return;
+    const set: Record<string, string | null> = {};
+    for (const f of changed) {
+      if (f.key === "cover") set.cover = null;
+      else {
+        const v = vals[f.key].trim();
+        set[f.key] = v === "" ? null : f.kind === "datetime" ? fromInput(v) : v;
+      }
+    }
+    saving = true;
+    try {
+      await api.metaWrite(path, { set });
+      await load(path);
+      app.toast("success", "Saved");
+    } catch (e) {
+      app.toast("error", String(e));
+    } finally {
+      saving = false;
+    }
+  }
+
+  // ---- set all dates
+  let allOpen = $state(false);
+  let allVal = $state("");
+  const dateFields = $derived(meta ? meta.groups.flatMap((g) => g.fields).filter((f) => f.kind === "datetime" && f.editable) : []);
+  function openAll() {
+    allOpen = !allOpen;
+    if (allOpen && !allVal) {
+      const first = dateFields.map((f) => vals[f.key]).find(Boolean);
+      allVal = first || toInput(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString());
+    }
+  }
+  function applyAll() {
+    if (!allVal) return;
+    const v = allVal.length === 16 ? allVal + ":00" : allVal;
+    for (const f of dateFields) vals[f.key] = v;
+    allOpen = false;
+  }
+
+  // ---- remove everything (needs a second click)
+  let confirming = $state(false);
+  let confirmTimer: ReturnType<typeof setTimeout> | undefined;
+  let removing = $state(false);
+  async function removeAll() {
+    const path = app.metaFor;
+    if (!path || removing) return;
+    if (!confirming) {
+      confirming = true;
+      clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => (confirming = false), 4000);
+      return;
+    }
+    clearTimeout(confirmTimer);
+    confirming = false;
+    removing = true;
+    try {
+      await app.stripMetadata(path);
+      await load(path);
+    } finally {
+      removing = false;
+    }
+  }
+  $effect(() => () => clearTimeout(confirmTimer));
+  const canStrip = $derived(meta != null && meta.kind !== "other");
+</script>
+
+{#if error}
+  <div class="px-3 pb-3"><div class="warn text-[12px] text-danger">{error}</div></div>
+{:else if !meta}
+  <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
+{:else}
+  <div class="flex flex-wrap items-center gap-1.5 px-3 pb-2.5">
+    <button onclick={openAll} aria-pressed={allOpen} disabled={!dateFields.length} class="chip {allOpen ? 'is-set' : ''}"><CalendarClock size={13} />Set all dates…</button>
+    <button
+      onclick={removeAll}
+      disabled={!canStrip || removing}
+      class="chip {confirming ? '!bg-danger/15 !text-danger' : ''}"
+      title={canStrip ? "Remove EXIF, GPS, tags and info from the file" : "Nothing to remove from this kind of file"}
+    >
+      {#if removing}<LoaderCircle size={13} class="animate-spin" />{:else}<Eraser size={13} />{/if}{confirming ? "Really remove?" : "Remove all"}
+    </button>
+    <button onclick={save} disabled={!changed.length || saving} class="btn-primary" style="margin-left:auto">
+      {#if saving}<LoaderCircle size={13} class="animate-spin" />{:else}<Save size={13} />{/if}Save{changed.length ? ` (${changed.length})` : ""}
+    </button>
+  </div>
+  {#if allOpen}
+    <div class="mx-3 mb-2.5 flex items-center gap-1.5">
+      <input type="datetime-local" step="1" bind:value={allVal} class="field min-w-0 flex-1" aria-label="Date for all fields" />
+      <button onclick={applyAll} disabled={!allVal} class="chip is-set shrink-0">Apply</button>
+    </div>
+  {/if}
+
+  <div class="stagger min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3" style="max-height:500px">
+    {#each meta.groups as g (g.id)}
+      <section>
+        <h3 class="sect">{g.label}</h3>
+        <div class="card divide-y divide-line">
+          {#each g.fields as f (f.key)}
+            {@const dirty = isChanged(f)}
+            <div class="flex min-h-[40px] items-center gap-2 px-3 py-1">
+              <label for={"m-" + f.key} class="flex shrink-0 items-center gap-1.5 text-[12px] {f.editable ? '' : 'text-muted'}" style="width:104px;min-width:104px">
+                <i class="inline-block size-1.5 shrink-0 rounded-full {dirty ? 'bg-accent' : 'bg-transparent'}"></i>
+                <span class="truncate" title={f.label}>{f.label}</span>
+              </label>
+              {#if f.key === "cover"}
+                <span id="m-cover" class="min-w-0 flex-1 truncate text-[12px] {removeCover ? 'text-danger' : 'text-muted'}" style={removeCover ? 'text-decoration:line-through' : ''}>{f.value ?? "None"}</span>
+                {#if f.editable}
+                  <button onclick={() => (removeCover = !removeCover)} class="chip !h-6 !px-2 !text-[11px]">
+                    {#if removeCover}<Undo2 size={11} />Keep{:else}<X size={11} />Remove{/if}
+                  </button>
+                {/if}
+              {:else if !f.editable}
+                <span id={"m-" + f.key} class="min-w-0 flex-1 truncate text-[12px] text-muted" title={f.value ?? ""}>{f.value ?? "-"}</span>
+              {:else if f.kind === "datetime"}
+                <input id={"m-" + f.key} type="datetime-local" step="1" bind:value={vals[f.key]} class="field min-w-0 flex-1" />
+              {:else if f.kind === "number"}
+                <input id={"m-" + f.key} type="number" min="1" max="8" value={vals[f.key] ?? ""} oninput={(e) => (vals[f.key] = e.currentTarget.value)} class="field min-w-0 flex-1" placeholder="Not set" />
+              {:else}
+                <input id={"m-" + f.key} type="text" bind:value={vals[f.key]} class="field min-w-0 flex-1" placeholder={f.key === "gps" ? "lat,lon" : "Not set"} />
+                {#if f.key === "gps" && vals[f.key]}
+                  <button onclick={() => (vals[f.key] = "")} class="ico-btn" title="Remove location" aria-label="Remove location"><X size={13} /></button>
+                {/if}
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/each}
+    <p class="px-1 pt-1 text-[11px] text-muted">Changes are written to the file itself. Its dates stay as they are unless you change them here.</p>
+  </div>
+{/if}
