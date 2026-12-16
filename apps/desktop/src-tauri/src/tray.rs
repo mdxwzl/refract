@@ -87,7 +87,7 @@ pub fn set_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(), S
 
 /// Swaps the window and tray icon for the one matching an accent palette (unknown ids use aurora).
 #[tauri::command]
-pub fn set_app_icon(app: AppHandle, palette: String) -> Result<(), String> {
+pub async fn set_app_icon(app: AppHandle, palette: String) -> Result<(), String> {
     let bytes: &'static [u8] = match palette.as_str() {
         "sunset" => include_bytes!("../icons/palettes/sunset.png"),
         "ocean" => include_bytes!("../icons/palettes/ocean.png"),

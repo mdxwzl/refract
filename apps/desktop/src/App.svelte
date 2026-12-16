@@ -33,6 +33,7 @@
     mq.addEventListener("change", h);
     return () => mq.removeEventListener("change", h);
   });
+  let shown = $state(false);
   const dark = $derived(app.settings.theme === "dark" || (app.settings.theme === "system" && systemDark));
   $effect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -40,7 +41,8 @@
   $effect(() => {
     const palette = app.settings.palette ?? "aurora";
     document.documentElement.dataset.palette = palette;
-    api.setAppIcon(palette).catch(() => {});
+    // only once the window exists and is shown; touching the icon earlier can stall startup
+    if (shown) api.setAppIcon(palette).catch(() => {});
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
@@ -125,7 +127,10 @@
       lastCorner = corner;
       api
         .fitWindow(want, corner)
-        .then((max) => (app.maxH = max))
+        .then((max) => {
+          app.maxH = max;
+          shown = true;
+        })
         .catch(() => {});
     }, 16);
   });

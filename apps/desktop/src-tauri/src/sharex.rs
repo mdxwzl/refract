@@ -53,7 +53,7 @@ fn find() -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn sharex_available() -> bool {
+pub async fn sharex_available() -> bool {
     find().is_some()
 }
 
