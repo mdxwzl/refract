@@ -404,6 +404,13 @@ pub fn version(key: &str) -> Option<String> {
             return None;
         }
     }
+    if key == "7z" {
+        // 7-Zip has no version flag; its banner ("7-Zip 24.09 (x64) : Copyright ...") is printed without arguments.
+        let out = command(&path).output().ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        let line = s.lines().find(|l| l.trim_start().starts_with("7-Zip"))?;
+        return Some(line.split(" : ").next().unwrap_or(line).trim().to_string());
+    }
     let flag = if key == "ffmpeg" || key == "ffprobe" { "-version" } else { "--version" };
     let out = command(&path).arg(flag).output().ok()?;
     let s = String::from_utf8_lossy(if out.stdout.is_empty() { &out.stderr } else { &out.stdout }).to_string();

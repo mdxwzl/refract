@@ -241,7 +241,7 @@ pub struct InfoArgs {
 pub enum ToolsCmd {
     /// List known external tools and whether they were found.
     List(JsonFlag),
-    /// Install a tool (uses winget on Windows).
+    /// Install a tool (winget or a direct download).
     Install {
         /// Tool key, e.g. ffmpeg, pandoc (see `refract tools list`).
         key: String,
