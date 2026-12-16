@@ -15,6 +15,10 @@
   let infoError = $state("");
   let loading = $state(false);
   let known = $state<Set<string>>(new Set());
+  let trimStart = $state("");
+  let trimEnd = $state("");
+  let allOfPlaylist = $state(false);
+  let subtitles = $state(false);
   let inputEl = $state<HTMLInputElement>();
 
   const VIDEO_Q: [string, string][] = [["best", "Best"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]];
@@ -32,7 +36,6 @@
   const ffmpeg = $derived(app.status?.tools.find((t) => t.key === "ffmpeg"));
   const ytMissing = $derived(!!app.status && (!ytdlp || !ytdlp.path));
   const ffMissing = $derived(!!app.status && !!ffmpeg && !ffmpeg.path);
-  const canGo = $derived(validUrl && !ytMissing && !!app.status);
 
   onMount(() => {
     app.refreshStatus();
@@ -93,14 +96,25 @@
     const p = (n: number) => String(n).padStart(2, "0");
     return h ? `${h}:${p(m)}:${p(sec)}` : `${m}:${p(sec)}`;
   }
+  const timeRe = /^\d+(:\d{1,2}){0,2}(\.\d+)?$/;
+  const badTime = (v: string) => v.trim() !== "" && !timeRe.test(v.trim());
+  const trimBad = $derived(badTime(trimStart) || badTime(trimEnd));
+  const canGo = $derived(validUrl && !ytMissing && !!app.status && !trimBad);
   function go() {
-    if (!canGo) return;
+    if (!canGo || trimBad) return;
+    const pl = allOfPlaylist && !!info?.playlist;
     app.startDownload({
       url: url.trim(),
-      title: info?.title ?? url.trim(),
+      title: pl ? info!.playlist!.title : (info?.title ?? url.trim()),
       kind,
       quality,
       convertTo: convertTo || null,
+      extra: {
+        start: trimStart.trim() || undefined,
+        end: trimEnd.trim() || undefined,
+        playlist: pl,
+        subtitles: kind === "video" && subtitles,
+      },
     });
     url = "";
   }
@@ -195,7 +209,33 @@
       {/if}
     </section>
 
-    <div class="card">
+    <div class="card divide-y divide-line">
+      {#if info?.playlist}
+        <div class="row">
+          <div class="min-w-0">
+            <div>Playlist · {info.playlist.count} videos</div>
+            <div class="truncate text-[11px] text-muted" title={info.playlist.title}>{info.playlist.title}</div>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <span class="text-[11px] text-muted">Download all</span>
+            <button role="switch" aria-checked={allOfPlaylist} aria-label="Download all" onclick={() => (allOfPlaylist = !allOfPlaylist)} class="switch"><span></span></button>
+          </div>
+        </div>
+      {/if}
+      {#if kind === "video"}
+        <div class="row">
+          <span>Subtitles</span>
+          <button role="switch" aria-checked={subtitles} aria-label="Subtitles" onclick={() => (subtitles = !subtitles)} class="switch shrink-0"><span></span></button>
+        </div>
+      {/if}
+      <div class="row">
+        <span>Trim</span>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <input bind:value={trimStart} placeholder="Start" aria-label="Trim start" class="field !w-[72px] text-center {badTime(trimStart) ? '!text-danger' : ''}" />
+          <span class="text-muted">-</span>
+          <input bind:value={trimEnd} placeholder="End" aria-label="Trim end" class="field !w-[72px] text-center {badTime(trimEnd) ? '!text-danger' : ''}" />
+        </div>
+      </div>
       <div class="row">
         <span>Then convert to</span>
         <select bind:value={convertTo} class="field !w-[120px]" aria-label="Then convert to">
@@ -221,6 +261,7 @@
                   <span class="badge-val">{d.kind === "video" ? "MP4" : "MP3"}</span>
                   {#if d.status === "running"}
                     <span>{Math.round(d.progress * 100)}%</span>
+                    {#if d.itemTotal && d.itemTotal > 1}<span>Item {d.itemIndex} of {d.itemTotal}</span>{/if}
                   {:else}
                     <span class={d.status === "error" ? "text-danger/80" : ""} title={d.message ?? ""}>{statusText(d.status)}</span>
                   {/if}

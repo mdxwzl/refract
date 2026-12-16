@@ -244,6 +244,25 @@ fn time_opt(o: &Options, key: &str) -> Result<Option<(String, f64)>> {
     }
 }
 
+/// Start offset and length of the trimmed part, from `start` plus `duration` or `end`.
+type Timed = Option<(String, f64)>;
+
+fn trim_window(o: &Options) -> Result<(Timed, Timed)> {
+    let start = time_opt(o, "start")?;
+    let mut dur = time_opt(o, "duration")?;
+    if dur.is_none()
+        && let Some((_, end)) = time_opt(o, "end")?
+    {
+        let from = start.as_ref().map(|s| s.1).unwrap_or(0.0);
+        if end <= from {
+            return Err(Error::InvalidOption { key: "end".into(), message: "must be after the start time".into() });
+        }
+        let len = end - from;
+        dur = Some((format!("{len:.3}"), len));
+    }
+    Ok((start, dur))
+}
+
 fn rate_opt(o: &Options, key: &'static str) -> Result<Option<String>> {
     match opt_str(o, key) {
         None => Ok(None),
@@ -333,8 +352,7 @@ pub(crate) fn build_args(input: &Path, output: &Path, from: &str, to: &str, o: &
     let mut a = Args(Vec::new());
     a.many(&["-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-nostats", "-y"]);
 
-    let start = time_opt(o, "start")?;
-    let dur = time_opt(o, "duration")?;
+    let (start, dur) = trim_window(o)?;
     let width = o.i64_or("width", 0).max(0);
     let height = o.i64_or("height", 0).max(0);
     let fps = o.f64_or("fps", 0.0).max(0.0);
@@ -648,8 +666,11 @@ impl Backend for Ffmpeg {
                 OptionSpec::text("start", "Start at", "", "0:00:05")
                     .help("Skip to this time (seconds or hh:mm:ss)")
                     .advanced(),
+                OptionSpec::text("end", "End at", "", "0:01:30")
+                    .help("Stop at this time (seconds or hh:mm:ss)")
+                    .advanced(),
                 OptionSpec::text("duration", "Duration", "", "10")
-                    .help("Convert only this long (seconds or hh:mm:ss)")
+                    .help("Or convert only this long (overrides End)")
                     .advanced(),
             ]
         };
@@ -719,8 +740,8 @@ impl Backend for Ffmpeg {
         let total = if is_still(req.to.id, req.options) {
             None
         } else {
-            let start = time_opt(req.options, "start")?.map(|t| t.1);
-            let dur = time_opt(req.options, "duration")?.map(|t| t.1);
+            let (start, dur) = trim_window(req.options)?;
+            let (start, dur) = (start.map(|t| t.1), dur.map(|t| t.1));
             effective_duration(probe_duration(req.input, ctx), start, dur)
         };
         ctx.check_cancel()?;
@@ -759,6 +780,22 @@ mod tests {
     #[test]
     fn edges_known() {
         crate::testutil::assert_edges_known(&Ffmpeg);
+    }
+
+    #[test]
+    fn end_becomes_a_duration() {
+        let o = Options::new().with("start", "1:00").with("end", "1:30.5");
+        let a = args("mp4", "mp3", &o);
+        assert!(has_seq(&a, &["-ss", "1:00", "-i", "in.x", "-t", "30.500"]));
+        let o = Options::new().with("end", "10");
+        assert!(has_seq(&args("mp4", "mp3", &o), &["-t", "10.000"]));
+        let o = Options::new().with("start", "5").with("end", "5");
+        assert!(build_args(Path::new("a"), Path::new("b"), "mp4", "mp3", &o).is_err());
+        let o = Options::new().with("end", "1:xx");
+        assert!(build_args(Path::new("a"), Path::new("b"), "mp4", "mp3", &o).is_err());
+        // an explicit duration wins over end
+        let o = Options::new().with("end", "99").with("duration", "4");
+        assert!(has_seq(&args("mp4", "mp3", &o), &["-t", "4"]));
     }
 
     #[test]

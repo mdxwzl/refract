@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use refract_core::{CancelToken, Error};
 use refract_external::download::{self, DownloadKind, DownloadRequest};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Cancel tokens of running downloads, by id.
@@ -20,6 +20,39 @@ pub struct UrlInfo {
     uploader: Option<String>,
     duration_sec: Option<f64>,
     thumbnail: Option<String>,
+    playlist: Option<PlaylistInfo>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaylistInfo {
+    title: String,
+    count: u32,
+}
+
+/// Optional download settings from the UI.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DownloadExtra {
+    start: Option<String>,
+    end: Option<String>,
+    playlist: bool,
+    subtitles: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadItemEvent {
+    id: String,
+    index: u32,
+    total: u32,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct DownloadFile {
+    id: String,
+    path: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -52,6 +85,7 @@ pub async fn url_info(url: String) -> Result<UrlInfo, String> {
             uploader: i.uploader,
             duration_sec: i.duration_sec,
             thumbnail: i.thumbnail,
+            playlist: i.playlist.map(|p| PlaylistInfo { title: p.title, count: p.count }),
         })
     })
     .await
@@ -59,6 +93,7 @@ pub async fn url_info(url: String) -> Result<UrlInfo, String> {
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn download_url(
     handle: AppHandle,
     state: State<'_, Downloads>,
@@ -67,7 +102,9 @@ pub fn download_url(
     kind: String,
     quality: Option<String>,
     output_dir: Option<String>,
+    extra: Option<DownloadExtra>,
 ) -> Result<(), String> {
+    let extra = extra.unwrap_or_default();
     let kind = match kind.as_str() {
         "video" => DownloadKind::Video,
         "audio" => DownloadKind::Audio,
@@ -83,17 +120,39 @@ pub fn download_url(
     };
     let token = CancelToken::new();
     state.0.lock().unwrap().insert(id.clone(), token.clone());
-    let req = DownloadRequest { url, kind, quality, output_dir };
+    let req = DownloadRequest {
+        url,
+        kind,
+        quality,
+        output_dir,
+        start: extra.start,
+        end: extra.end,
+        playlist: extra.playlist,
+        subtitles: extra.subtitles,
+    };
 
     std::thread::spawn(move || {
         let mut last = -1.0f64;
-        let res = download::download(&req, &token, &mut |p| {
-            if p - last >= 0.005 || p >= 1.0 {
-                last = p;
-                let _ =
-                    handle.emit("download-progress", DownloadProgress { id: id.clone(), progress: p.clamp(0.0, 1.0) });
-            }
-        });
+        let res = download::download_with_events(
+            &req,
+            &token,
+            &mut |p| {
+                if p - last >= 0.005 || p >= 1.0 {
+                    last = p;
+                    let _ = handle
+                        .emit("download-progress", DownloadProgress { id: id.clone(), progress: p.clamp(0.0, 1.0) });
+                }
+            },
+            &mut |ev| match ev {
+                download::DownloadEvent::Item { index, total } => {
+                    let _ = handle.emit("download-item", DownloadItemEvent { id: id.clone(), index, total });
+                }
+                download::DownloadEvent::File(p) => {
+                    let _ = handle
+                        .emit("download-file", DownloadFile { id: id.clone(), path: p.to_string_lossy().into_owned() });
+                }
+            },
+        );
         handle.state::<Downloads>().0.lock().unwrap().remove(&id);
         match res {
             Ok(path) => {

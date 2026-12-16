@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CategoryGroup, CompressEstimate, CompressPlan, GifOverrides, DownloadKind, UrlInfo, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { CategoryGroup, CompressEstimate, CompressPlan, GifOverrides, DownloadExtra, DownloadKind, UrlInfo, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -27,8 +27,8 @@ export const api = {
   fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),
   initialFiles: () => invoke<string[]>("initial_files"),
   urlInfo: (url: string) => invoke<UrlInfo>("url_info", { url }),
-  downloadUrl: (id: string, url: string, kind: DownloadKind, quality: string | null, outputDir: string | null) =>
-    invoke<void>("download_url", { id, url, kind, quality, outputDir }),
+  downloadUrl: (id: string, url: string, kind: DownloadKind, quality: string | null, outputDir: string | null, extra?: DownloadExtra) =>
+    invoke<void>("download_url", { id, url, kind, quality, outputDir, extra }),
   cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
   /** Hide to the tray. */
   hideWindow: () => invoke<void>("hide_window"),

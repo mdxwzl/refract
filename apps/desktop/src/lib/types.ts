@@ -139,6 +139,13 @@ export interface UrlInfo {
   uploader: string | null;
   durationSec: number | null;
   thumbnail: string | null;
+  playlist: { title: string; count: number } | null;
+}
+export interface DownloadExtra {
+  start?: string;
+  end?: string;
+  playlist?: boolean;
+  subtitles?: boolean;
 }
 export type DownloadKind = "video" | "audio";
 export interface DownloadItem {
@@ -152,6 +159,10 @@ export interface DownloadItem {
   status: "running" | "done" | "error" | "cancelled";
   path?: string;
   message?: string;
+  playlist?: boolean;
+  /** playlist progress: item k of N */
+  itemIndex?: number;
+  itemTotal?: number;
 }
 
 export interface HistoryEntry {

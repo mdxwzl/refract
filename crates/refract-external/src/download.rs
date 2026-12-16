@@ -14,19 +14,34 @@ use crate::{tail_lines, tool_path};
 
 const TOOL: &str = "yt-dlp";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DownloadKind {
+    #[default]
     Video,
     Audio,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct DownloadRequest {
     pub url: String,
     pub kind: DownloadKind,
     /// Video: `best` (H.264, up to 1080p on YouTube), `2160` (4K, any codec), `1080`, `720`, `480`, `360`. Audio: `best`, `320`, `192`, `128`.
     pub quality: Option<String>,
     pub output_dir: PathBuf,
+    /// Keep only the part from this time (`83.5`, `1:23`, `0:01:23`).
+    pub start: Option<String>,
+    /// ... to this time.
+    pub end: Option<String>,
+    /// Download the whole playlist instead of just the video.
+    pub playlist: bool,
+    /// Fetch and embed subtitles (video only).
+    pub subtitles: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlaylistInfo {
+    pub title: String,
+    pub count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +50,43 @@ pub struct UrlInfo {
     pub uploader: Option<String>,
     pub duration_sec: Option<f64>,
     pub thumbnail: Option<String>,
+    pub playlist: Option<PlaylistInfo>,
+}
+
+/// Something that happened during a download besides plain progress.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DownloadEvent {
+    /// Playlists: now on item `index` of `total` (1-based).
+    Item { index: u32, total: u32 },
+    /// A finished file.
+    File(PathBuf),
+}
+
+/// `[download] Downloading item 3 of 12` -> `(3, 12)`.
+pub fn parse_item(line: &str) -> Option<(u32, u32)> {
+    let rest = line.trim().strip_prefix("[download] Downloading item ")?;
+    let (a, b) = rest.split_once(" of ")?;
+    let (a, b) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    (a >= 1 && b >= a).then_some((a, b))
+}
+
+/// Check the trim times (seconds, `m:ss` or `h:mm:ss`) and that the end is after the start.
+pub fn validate_trim(start: Option<&str>, end: Option<&str>) -> Result<()> {
+    let parse = |label: &str, v: Option<&str>| -> Result<Option<f64>> {
+        match v.map(str::trim).filter(|s| !s.is_empty()) {
+            None => Ok(None),
+            Some(s) => crate::ffmpeg::parse_time(s)
+                .map(Some)
+                .ok_or_else(|| Error::other(format!("{label} time '{s}' is not a time like 1:23 or 83.5"))),
+        }
+    };
+    let (s, e) = (parse("Start", start)?, parse("End", end)?);
+    if let (Some(s), Some(e)) = (s, e)
+        && e <= s
+    {
+        return Err(Error::other("the end time must be after the start time"));
+    }
+    Ok(())
 }
 
 fn validate_url(url: &str) -> Result<&str> {
@@ -58,7 +110,7 @@ fn digits(q: Option<&str>, allowed: &[&str]) -> Option<String> {
 /// Full yt-dlp argument vector (URL last, after `--`).
 pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<String> {
     let mut a: Vec<String> = [
-        "--no-playlist",
+        if req.playlist { "--yes-playlist" } else { "--no-playlist" },
         "--newline",
         "--progress",
         "--no-colors",
@@ -74,7 +126,15 @@ pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<Strin
     .map(String::from)
     .into();
     a.push(req.output_dir.to_string_lossy().into_owned());
-    a.extend(["-o", "%(title).150B [%(id)s].%(ext)s"].map(String::from));
+    a.push("-o".into());
+    a.push(
+        if req.playlist {
+            "%(playlist_title|Playlist).100B/%(playlist_index)03d - %(title).150B [%(id)s].%(ext)s"
+        } else {
+            "%(title).150B [%(id)s].%(ext)s"
+        }
+        .into(),
+    );
     a.extend(
         [
             "--progress-template",
@@ -87,6 +147,16 @@ pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<Strin
     if let Some(dir) = ffmpeg_dir {
         a.push("--ffmpeg-location".into());
         a.push(dir.to_string_lossy().into_owned());
+    }
+    let s = req.start.as_deref().map(str::trim).filter(|v| !v.is_empty());
+    let e = req.end.as_deref().map(str::trim).filter(|v| !v.is_empty());
+    if s.is_some() || e.is_some() {
+        a.push("--download-sections".into());
+        a.push(format!("*{}-{}", s.unwrap_or("0"), e.unwrap_or("inf")));
+        a.push("--force-keyframes-at-cuts".into());
+    }
+    if req.subtitles && req.kind == DownloadKind::Video {
+        a.extend(["--write-subs", "--write-auto-subs", "--sub-langs", "en.*,de.*", "--embed-subs"].map(String::from));
     }
     match req.kind {
         DownloadKind::Video => {
@@ -180,7 +250,18 @@ fn run_error(stderr: &str, status: std::process::ExitStatus) -> Error {
 
 /// Download `req.url` into `req.output_dir`; returns the saved file.
 pub fn download(req: &DownloadRequest, cancel: &CancelToken, progress: &mut dyn FnMut(f64)) -> Result<PathBuf> {
+    download_with_events(req, cancel, progress, &mut |_| {})
+}
+
+/// Like [`download`], also reporting playlist items and every finished file. Returns the last file.
+pub fn download_with_events(
+    req: &DownloadRequest,
+    cancel: &CancelToken,
+    progress: &mut dyn FnMut(f64),
+    on_event: &mut dyn FnMut(DownloadEvent),
+) -> Result<PathBuf> {
     validate_url(&req.url)?;
+    validate_trim(req.start.as_deref(), req.end.as_deref())?;
     let exe = tool_path(TOOL)?;
     let ffmpeg = tools::find("ffmpeg");
     if req.kind == DownloadKind::Audio && ffmpeg.is_none() {
@@ -214,6 +295,7 @@ pub fn download(req: &DownloadRequest, cancel: &CancelToken, progress: &mut dyn 
     });
 
     let mut tracker = Tracker::new(req.kind);
+    let (mut item, mut items) = (0u32, 1u32);
     let mut last_sent = -1.0f64;
     let mut result: Option<PathBuf> = None;
     loop {
@@ -227,15 +309,27 @@ pub fn download(req: &DownloadRequest, cancel: &CancelToken, progress: &mut dyn 
             Ok(line) => {
                 if let Some((done, total)) = parse_progress(&line) {
                     let f = tracker.update(done, total);
+                    let f = if items > 1 {
+                        (item.saturating_sub(1) as f64 + (f / 0.9).min(1.0)) / items as f64 * 0.97
+                    } else {
+                        f
+                    };
                     if f - last_sent >= 0.001 {
                         last_sent = f;
                         progress(f);
                     }
+                } else if let Some((i, n)) = parse_item(&line) {
+                    (item, items) = (i, n);
+                    tracker = Tracker::new(req.kind);
+                    on_event(DownloadEvent::Item { index: i, total: n });
                 } else if !line.starts_with("TSP ") {
                     if Path::new(&line).is_file() {
                         result = Some(PathBuf::from(&line));
+                        on_event(DownloadEvent::File(PathBuf::from(&line)));
                     }
-                    progress(tracker.reported.max(0.95));
+                    if items <= 1 {
+                        progress(tracker.reported.max(0.95));
+                    }
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -273,7 +367,33 @@ pub fn url_info(url: &str, cancel: &CancelToken) -> Result<UrlInfo> {
         }
         other => other,
     })?;
-    parse_info(&String::from_utf8_lossy(&out.stdout))
+    let mut info = parse_info(&String::from_utf8_lossy(&out.stdout))?;
+    if looks_like_playlist(url) {
+        // A second, fast listing (no per-video lookups) tells whether this link is a playlist.
+        let mut cmd = tools::command(&exe);
+        cmd.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
+        cmd.args(["-J", "--flat-playlist", "--yes-playlist", "--no-warnings", "--encoding", "utf-8", "--"]).arg(url);
+        if let Ok(out) = tools::run(TOOL, cmd, cancel) {
+            info.playlist = parse_playlist(&String::from_utf8_lossy(&out.stdout));
+        }
+    }
+    Ok(info)
+}
+
+fn looks_like_playlist(url: &str) -> bool {
+    let u = url.to_ascii_lowercase();
+    u.contains("list=") || u.contains("/playlist") || u.contains("/sets/") || u.contains("/album/")
+}
+
+/// `{"_type":"playlist","title":..,"entries":[..]}` -> title and number of videos (only when there is more than one).
+pub fn parse_playlist(json: &str) -> Option<PlaylistInfo> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    if v.get("_type").and_then(|t| t.as_str()) != Some("playlist") {
+        return None;
+    }
+    let count = v.get("entries").and_then(|e| e.as_array()).map(|e| e.len() as u32)?;
+    let title = v.get("title").and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Playlist");
+    (count > 1).then(|| PlaylistInfo { title: title.to_string(), count })
 }
 
 pub fn parse_info(json: &str) -> Result<UrlInfo> {
@@ -286,6 +406,7 @@ pub fn parse_info(json: &str) -> Result<UrlInfo> {
         uploader: s("uploader").or_else(|| s("channel")),
         duration_sec: v.get("duration").and_then(|d| d.as_f64()).filter(|d| *d >= 0.0),
         thumbnail: s("thumbnail"),
+        playlist: None,
     })
 }
 
@@ -306,6 +427,7 @@ mod tests {
             kind,
             quality: q.map(String::from),
             output_dir: PathBuf::from("out"),
+            ..Default::default()
         }
     }
 
@@ -342,6 +464,56 @@ mod tests {
         assert!(!val(&a, "-f").contains("height"));
         let a = build_args(&req(DownloadKind::Video, Some("--exec")), None);
         assert!(!val(&a, "-f").contains("exec"));
+    }
+
+    #[test]
+    fn trim_sections() {
+        let mut r = req(DownloadKind::Video, None);
+        r.start = Some("1:23".into());
+        r.end = Some("2:00".into());
+        let a = build_args(&r, None);
+        assert_eq!(val(&a, "--download-sections"), "*1:23-2:00");
+        assert!(a.contains(&"--force-keyframes-at-cuts".to_string()));
+        r.end = None;
+        assert_eq!(val(&build_args(&r, None), "--download-sections"), "*1:23-inf");
+        r.start = Some(" ".into());
+        assert!(!build_args(&r, None).contains(&"--download-sections".to_string()));
+        assert!(validate_trim(Some("1:23"), Some("83.5")).is_err() == false);
+        assert!(validate_trim(Some("2:00"), Some("1:00")).is_err());
+        assert!(validate_trim(Some("abc"), None).is_err());
+        assert!(validate_trim(None, None).is_ok());
+    }
+
+    #[test]
+    fn playlist_args_and_parsing() {
+        let mut r = req(DownloadKind::Video, None);
+        r.playlist = true;
+        let a = build_args(&r, None);
+        assert!(a.contains(&"--yes-playlist".to_string()));
+        assert!(!a.contains(&"--no-playlist".to_string()));
+        assert!(val(&a, "-o").starts_with("%(playlist_title|Playlist).100B/%(playlist_index)03d - "));
+        assert_eq!(parse_item("[download] Downloading item 3 of 12"), Some((3, 12)));
+        assert_eq!(parse_item("[download] Downloading item 0 of 12"), None);
+        assert_eq!(parse_item("[download] Destination: x"), None);
+        let j = r#"{"_type":"playlist","title":"Mix","entries":[{"id":"a"},{"id":"b"},{"id":"c"}]}"#;
+        assert_eq!(parse_playlist(j), Some(PlaylistInfo { title: "Mix".into(), count: 3 }));
+        assert_eq!(parse_playlist(r#"{"_type":"playlist","entries":[{"id":"a"}]}"#), None);
+        assert_eq!(parse_playlist(r#"{"title":"x"}"#), None);
+        assert!(looks_like_playlist("https://youtube.com/watch?v=a&list=PL1"));
+        assert!(!looks_like_playlist("https://youtube.com/watch?v=a"));
+    }
+
+    #[test]
+    fn subtitle_args() {
+        let mut r = req(DownloadKind::Video, None);
+        assert!(!build_args(&r, None).contains(&"--write-subs".to_string()));
+        r.subtitles = true;
+        let a = build_args(&r, None);
+        assert!(a.contains(&"--write-subs".to_string()) && a.contains(&"--write-auto-subs".to_string()));
+        assert_eq!(val(&a, "--sub-langs"), "en.*,de.*");
+        assert!(a.contains(&"--embed-subs".to_string()));
+        r.kind = DownloadKind::Audio;
+        assert!(!build_args(&r, None).contains(&"--write-subs".to_string()));
     }
 
     #[test]

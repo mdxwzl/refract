@@ -26,6 +26,10 @@ pub fn run(engine: &Engine, args: &DownloadArgs, cancel: &CancelToken) -> Result
         kind: if args.audio { DownloadKind::Audio } else { DownloadKind::Video },
         quality: args.quality.clone(),
         output_dir: dir,
+        start: args.start.clone(),
+        end: args.end.clone(),
+        playlist: args.playlist,
+        subtitles: args.subs,
     };
 
     let bar = if args.quiet { ProgressBar::hidden() } else { bar_for("downloading") };

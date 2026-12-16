@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadItem, FormatRef, GifOverrides, HistoryEntry, Settings, Status, TargetInfo } from "./types";
+import type { DownloadExtra, DownloadItem, FormatRef, GifOverrides, HistoryEntry, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
 export const compressible = (id: string) => ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm"].includes(id);
@@ -336,11 +336,12 @@ class AppStore {
   }
 
   // ---- downloads
-  startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null }) {
-    const item: DownloadItem = { id: crypto.randomUUID(), ...d, progress: 0, status: "running" };
+  startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null; extra?: DownloadExtra }) {
+    const { extra, ...rest } = d;
+    const item: DownloadItem = { id: crypto.randomUUID(), ...rest, progress: 0, status: "running", playlist: !!extra?.playlist };
     this.downloads.unshift(item);
     const outputDir = this.settings.outputMode === "folder" && this.settings.outputDir ? this.settings.outputDir : null;
-    api.downloadUrl(item.id, d.url, d.kind, d.quality === "best" ? "best" : d.quality, outputDir).catch((e) => {
+    api.downloadUrl(item.id, d.url, d.kind, d.quality === "best" ? "best" : d.quality, outputDir, extra).catch((e) => {
       const it = this.downloads.find((x) => x.id === item.id);
       if (it && it.status === "running") {
         it.status = "error";
@@ -357,9 +358,8 @@ class AppStore {
     if (item.status === "running") this.cancelDownload(item);
     this.downloads = this.downloads.filter((d) => d.id !== item.id);
   }
+  /** One file of a download finished (the only one, or one item of a playlist). */
   private async downloadFinished(it: DownloadItem, path: string) {
-    it.status = "done";
-    it.progress = 1;
     it.path = path;
     this.addHistory({ kind: "download", name: it.title, outputs: [path], to: path.split(".").pop()?.toLowerCase() ?? "" });
     const added = await this.addPaths([path]);
@@ -369,7 +369,7 @@ class AppStore {
       this.start([q]);
       this.toast("success", `Downloaded ${it.title}, converting to ${it.convertTo.toUpperCase()}`);
     } else {
-      this.toast("success", `Downloaded ${it.title}`);
+      if (!it.playlist) this.toast("success", `Downloaded ${it.title}`);
     }
   }
 
@@ -443,7 +443,24 @@ class AppStore {
     });
     await listen<{ id: string; path: string }>("download-done", (e) => {
       const it = this.downloads.find((d) => d.id === e.payload.id);
-      if (it) this.downloadFinished(it, e.payload.path);
+      if (!it) return;
+      it.status = "done";
+      it.progress = 1;
+      if (it.playlist) {
+        it.path = e.payload.path;
+        this.toast("success", `Downloaded playlist ${it.title}`);
+      } else this.downloadFinished(it, e.payload.path);
+    });
+    await listen<{ id: string; index: number; total: number }>("download-item", (e) => {
+      const it = this.downloads.find((d) => d.id === e.payload.id);
+      if (it) {
+        it.itemIndex = e.payload.index;
+        it.itemTotal = e.payload.total;
+      }
+    });
+    await listen<{ id: string; path: string }>("download-file", (e) => {
+      const it = this.downloads.find((d) => d.id === e.payload.id);
+      if (it?.playlist) this.downloadFinished(it, e.payload.path);
     });
     await listen<{ id: string; message: string; cancelled: boolean }>("download-error", (e) => {
       const it = this.downloads.find((d) => d.id === e.payload.id);

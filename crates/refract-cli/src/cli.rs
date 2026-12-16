@@ -141,6 +141,18 @@ pub struct DownloadArgs {
     /// Convert the download to this format afterwards (e.g. webm, flac, wav).
     #[arg(short, long, value_name = "FMT")]
     pub to: Option<String>,
+    /// Start of the part to keep (e.g. 1:23 or 83.5).
+    #[arg(long, value_name = "TIME")]
+    pub start: Option<String>,
+    /// End of the part to keep.
+    #[arg(long, value_name = "TIME")]
+    pub end: Option<String>,
+    /// Download the whole playlist into a folder named after it.
+    #[arg(long)]
+    pub playlist: bool,
+    /// Download and embed English and German subtitles (video only).
+    #[arg(long)]
+    pub subs: bool,
     /// Only print errors.
     #[arg(long)]
     pub quiet: bool,
