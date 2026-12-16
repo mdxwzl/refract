@@ -1,0 +1,394 @@
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { api } from "./api";
+import type { DownloadItem, FormatRef, Settings, Status, TargetInfo } from "./types";
+
+export type ItemStatus = "idle" | "queued" | "running" | "done" | "error";
+
+let nextId = 1;
+
+export class QueueItem {
+  id = `job-${nextId++}`;
+  path: string;
+  name: string;
+  size: number;
+  format: FormatRef | null;
+  detectError: string | null;
+  to = $state<string | null>(null);
+  status = $state<ItemStatus>("idle");
+  progress = $state(0);
+  outputs = $state<string[]>([]);
+  message = $state("");
+  errorCode = $state("");
+  elapsedMs = $state(0);
+  options = $state<Record<string, string>>({});
+  thumb = $state<string | null>(null);
+
+  constructor(i: { path: string; name: string; size: number; format: FormatRef | null; error: string | null }) {
+    this.path = i.path;
+    this.name = i.name;
+    this.size = i.size;
+    this.format = i.format;
+    this.detectError = i.error;
+  }
+  get busy() {
+    return this.status === "queued" || this.status === "running";
+  }
+  get runnable() {
+    return !!this.to && !!this.format && (this.status === "idle" || this.status === "error");
+  }
+}
+
+export interface Toast {
+  id: number;
+  kind: "success" | "error" | "info";
+  text: string;
+}
+
+const DEFAULTS: Settings = { theme: "system", outputMode: "source", outputDir: "", overwrite: false, concurrency: 0, corner: "bottom-right" };
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export type PickerState = { kind: "row"; itemId: string; rect: DOMRect } | { kind: "all"; rect: DOMRect } | null;
+
+class AppStore {
+  items = $state<QueueItem[]>([]);
+  settings = $state<Settings>(load("ts.settings", DEFAULTS));
+  recent = $state<string[]>(load("ts.recent", { v: [] as string[] }).v);
+  toasts = $state<Toast[]>([]);
+  dragging = $state(false);
+  adding = $state(false);
+  picker = $state.raw<PickerState>(null);
+  settingsOpen = $state(false);
+  paletteOpen = $state(false);
+  optionsFor = $state<string | null>(null);
+  downloadOpen = $state(false);
+  /** link pasted on the main view, picked up by the download view */
+  pendingUrl = $state<string | null>(null);
+  downloads = $state<DownloadItem[]>([]);
+  status = $state.raw<Status | null>(null);
+  installing = $state<string[]>([]);
+  /** bumped when tools change so cached targets are reloaded */
+  toolsVersion = $state(0);
+  /** max logical window height reported by the shell; the list scrolls past it */
+  maxH = $state(640);
+
+  private targetCache = new Map<string, Promise<TargetInfo[]>>();
+  private toastId = 1;
+  private batchOk = 0;
+  private batchFail = 0;
+  private byId = new Map<string, QueueItem>();
+
+  get runnableCount() {
+    return this.items.filter((i) => i.runnable).length;
+  }
+  get activeCount() {
+    return this.items.filter((i) => i.busy).length;
+  }
+  get finishedCount() {
+    return this.items.filter((i) => i.status === "done").length;
+  }
+
+  persist() {
+    localStorage.setItem("ts.settings", JSON.stringify(this.settings));
+    localStorage.setItem("ts.recent", JSON.stringify({ v: this.recent }));
+  }
+
+  toast(kind: Toast["kind"], text: string) {
+    const id = this.toastId++;
+    this.toasts.push({ id, kind, text });
+    setTimeout(() => this.dismissToast(id), kind === "error" ? 7000 : 4000);
+  }
+  dismissToast(id: number) {
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  // ---- adding files
+  async addPaths(paths: string[]): Promise<QueueItem[]> {
+    const result: QueueItem[] = [];
+    if (!paths.length) return result;
+    this.adding = true;
+    try {
+      const found = await api.inspectFiles(paths);
+      const have = new Set(this.items.map((i) => i.path));
+      let added = 0;
+      for (const f of found) {
+        if (have.has(f.path)) {
+          const ex = this.items.find((i) => i.path === f.path);
+          if (ex) result.push(ex);
+          continue;
+        }
+        const it = new QueueItem(f);
+        result.push(it);
+        this.items.push(it);
+        this.byId.set(it.id, it);
+        added++;
+        if (f.format?.category === "image") {
+          api.thumbnail(f.path).then((t) => (it.thumb = t ? `data:image/png;base64,${t}` : null)).catch(() => {});
+        }
+      }
+      if (!added && found.length) this.toast("info", "Those files are already in the queue");
+      const bad = found.filter((f) => !f.format).length;
+      if (bad) this.toast("error", `${bad} file${bad > 1 ? "s" : ""} could not be recognised`);
+      // If every file shares one format, preselect the last used target when possible.
+    } catch (e) {
+      this.toast("error", String(e));
+    } finally {
+      this.adding = false;
+    }
+    return result;
+  }
+  async browseFiles() {
+    const r = await openDialog({ multiple: true, title: "Add files" });
+    if (r) await this.addPaths(Array.isArray(r) ? r : [r]);
+  }
+  async browseFolder() {
+    const r = await openDialog({ directory: true, title: "Add folder" });
+    if (r) await this.addPaths([r as string]);
+  }
+  async chooseOutputDir() {
+    const r = await openDialog({ directory: true, title: "Output folder" });
+    if (r) {
+      this.settings.outputDir = r as string;
+      this.settings.outputMode = "folder";
+      this.persist();
+    }
+  }
+
+  // ---- targets
+  targetsFor(formatId: string): Promise<TargetInfo[]> {
+    let p = this.targetCache.get(formatId);
+    if (!p) {
+      p = api.targets(formatId);
+      this.targetCache.set(formatId, p);
+    }
+    return p;
+  }
+
+  setTarget(item: QueueItem, to: string) {
+    item.to = to;
+    item.options = {};
+    if (item.status === "done" || item.status === "error") item.status = "idle";
+    this.useRecent(to);
+  }
+  /** Apply a target to every idle file that can reach it. */
+  async setAllTarget(to: string) {
+    for (const it of this.items) {
+      if (!it.format || it.busy) continue;
+      const ts = await this.targetsFor(it.format.id);
+      if (ts.some((t) => t.format.id === to && t.ready)) this.setTarget(it, to);
+    }
+  }
+  useRecent(id: string) {
+    this.recent = [id, ...this.recent.filter((r) => r !== id)].slice(0, 6);
+    this.persist();
+  }
+
+  // ---- running
+  private outDir() {
+    return this.settings.outputMode === "folder" && this.settings.outputDir ? this.settings.outputDir : undefined;
+  }
+  start(list: QueueItem[] = this.items) {
+    const run = list.filter((i) => i.runnable);
+    if (!run.length) return;
+    this.batchOk = this.batchFail = 0;
+    for (const it of run) {
+      it.status = "queued";
+      it.progress = 0;
+      it.message = "";
+    }
+    api
+      .convert(
+        run.map((it) => ({
+          id: it.id,
+          input: it.path,
+          from: it.format!.id,
+          to: it.to!,
+          options: { ...it.options },
+          outputDir: this.outDir(),
+        })),
+        { overwrite: this.settings.overwrite, concurrency: this.settings.concurrency || undefined },
+      )
+      .catch((e) => {
+        for (const it of run) this.fail(it, String(e), "other");
+      });
+  }
+  cancel(item: QueueItem) {
+    api.cancelJob(item.id);
+  }
+  cancelAll() {
+    api.cancelAll();
+  }
+  retry(item: QueueItem) {
+    this.start([item]);
+  }
+  remove(item: QueueItem) {
+    if (item.busy) api.cancelJob(item.id);
+    this.items = this.items.filter((i) => i !== item);
+    this.byId.delete(item.id);
+    if (this.optionsFor === item.id) this.optionsFor = null;
+  }
+  clearFinished() {
+    for (const it of this.items.filter((i) => i.status === "done")) this.byId.delete(it.id);
+    this.items = this.items.filter((i) => i.status !== "done");
+  }
+  clearAll() {
+    this.cancelAll();
+    this.items = [];
+    this.byId.clear();
+    this.optionsFor = null;
+  }
+
+  private fail(it: QueueItem, message: string, code: string) {
+    if (code === "cancelled") {
+      it.status = "idle";
+      it.progress = 0;
+    } else {
+      it.status = "error";
+      it.message = message;
+      it.errorCode = code;
+      this.batchFail++;
+    }
+    this.afterJob();
+  }
+  private afterJob() {
+    if (this.activeCount > 0) return;
+    const ok = this.batchOk;
+    const bad = this.batchFail;
+    this.batchOk = this.batchFail = 0;
+    if (ok && !bad) this.toast("success", ok === 1 ? "1 file converted" : `${ok} files converted`);
+    else if (ok || bad) this.toast(bad ? "error" : "success", `${ok} converted, ${bad} failed`);
+  }
+
+  // ---- downloads
+  startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null }) {
+    const item: DownloadItem = { id: crypto.randomUUID(), ...d, progress: 0, status: "running" };
+    this.downloads.unshift(item);
+    const outputDir = this.settings.outputMode === "folder" && this.settings.outputDir ? this.settings.outputDir : null;
+    api.downloadUrl(item.id, d.url, d.kind, d.quality === "best" ? "best" : d.quality, outputDir).catch((e) => {
+      const it = this.downloads.find((x) => x.id === item.id);
+      if (it && it.status === "running") {
+        it.status = "error";
+        it.message = String(e);
+        this.toast("error", String(e));
+      }
+    });
+  }
+  cancelDownload(item: DownloadItem) {
+    if (item.status !== "running") return;
+    api.cancelDownload(item.id).catch(() => {});
+  }
+  removeDownload(item: DownloadItem) {
+    if (item.status === "running") this.cancelDownload(item);
+    this.downloads = this.downloads.filter((d) => d.id !== item.id);
+  }
+  private async downloadFinished(it: DownloadItem, path: string) {
+    it.status = "done";
+    it.progress = 1;
+    it.path = path;
+    const added = await this.addPaths([path]);
+    const q = added.find((a) => a.path === path) ?? added[0];
+    if (it.convertTo && q && q.format) {
+      this.setTarget(q, it.convertTo);
+      this.start([q]);
+      this.toast("success", `Downloaded ${it.title}, converting to ${it.convertTo.toUpperCase()}`);
+    } else {
+      this.toast("success", `Downloaded ${it.title}`);
+    }
+  }
+
+  // ---- tools
+  async refreshStatus() {
+    try {
+      this.status = await api.backendStatus();
+    } catch (e) {
+      this.toast("error", String(e));
+    }
+  }
+  /** Queue an install; installs run one at a time (winget doesn't like parallel runs). */
+  install(key: string) {
+    if (this.installing.includes(key)) return;
+    this.installing.push(key);
+    if (this.installing.length === 1) this.runInstall(key);
+  }
+  private runInstall(key: string) {
+    api.installTool(key).catch((e) => {
+      this.toast("error", String(e));
+      this.installDone(key);
+    });
+  }
+  private installDone(key: string) {
+    this.installing = this.installing.filter((k) => k !== key);
+    if (this.installing.length) this.runInstall(this.installing[0]);
+  }
+
+  // ---- bootstrap
+  async init() {
+    await listen<{ id: string; progress: number }>("job-progress", (e) => {
+      const it = this.byId.get(e.payload.id);
+      if (it) {
+        it.status = "running";
+        it.progress = e.payload.progress;
+      }
+    });
+    await listen<{ id: string; outputs: string[]; elapsedMs: number }>("job-done", (e) => {
+      const it = this.byId.get(e.payload.id);
+      if (!it) return;
+      it.status = "done";
+      it.progress = 1;
+      it.outputs = e.payload.outputs;
+      it.elapsedMs = e.payload.elapsedMs;
+      this.batchOk++;
+      this.afterJob();
+    });
+    await listen<{ id: string; message: string; code: string }>("job-error", (e) => {
+      const it = this.byId.get(e.payload.id);
+      if (it) this.fail(it, e.payload.message, e.payload.code);
+    });
+    await listen<{ id: string; progress: number }>("download-progress", (e) => {
+      const it = this.downloads.find((d) => d.id === e.payload.id);
+      if (it && it.status === "running") it.progress = e.payload.progress;
+    });
+    await listen<{ id: string; path: string }>("download-done", (e) => {
+      const it = this.downloads.find((d) => d.id === e.payload.id);
+      if (it) this.downloadFinished(it, e.payload.path);
+    });
+    await listen<{ id: string; message: string; cancelled: boolean }>("download-error", (e) => {
+      const it = this.downloads.find((d) => d.id === e.payload.id);
+      if (!it) return;
+      it.status = e.payload.cancelled ? "cancelled" : "error";
+      it.message = e.payload.message;
+      if (!e.payload.cancelled) this.toast("error", e.payload.message);
+    });
+    await listen<{ key: string; ok: boolean; message: string }>("tool-installed", (e) => {
+      this.installDone(e.payload.key);
+      this.toast(e.payload.ok ? "success" : "error", e.payload.message);
+      this.targetCache.clear();
+      this.toolsVersion++;
+      this.refreshStatus();
+    });
+    await getCurrentWebviewWindow().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") this.dragging = true;
+      else if (p.type === "leave") this.dragging = false;
+      else if (p.type === "drop") {
+        this.dragging = false;
+        this.addPaths(p.paths);
+      }
+    });
+    await listen<string[]>("open-files", (e) => this.addPaths(e.payload));
+    if (this.settings.shortcut) api.setShortcut(this.settings.shortcut).catch((e) => this.toast("error", String(e)));
+    this.refreshStatus();
+    api.initialFiles().then((f) => this.addPaths(f)).catch(() => {});
+  }
+}
+
+export const app = new AppStore();

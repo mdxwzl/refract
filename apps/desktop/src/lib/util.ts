@@ -1,0 +1,74 @@
+import type { Category } from "./types";
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
+}
+
+export function formatMs(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+export const categoryColor: Record<Category, string> = {
+  image: "#7c5cff",
+  vector: "#ec4899",
+  audio: "#f59e0b",
+  video: "#ef4444",
+  document: "#2563eb",
+  spreadsheet: "#22c55e",
+  presentation: "#f97316",
+  ebook: "#14b8a6",
+  archive: "#a16207",
+  data: "#06b6d4",
+  subtitle: "#64748b",
+  font: "#a855f7",
+  model3d: "#84cc16",
+};
+
+export const categoryLabel: Record<Category, string> = {
+  image: "Image", vector: "Vector", audio: "Audio", video: "Video", document: "Document",
+  spreadsheet: "Spreadsheet", presentation: "Presentation", ebook: "Ebook", archive: "Archive",
+  data: "Data", subtitle: "Subtitle", font: "Font", model3d: "3D model",
+};
+
+/** Subsequence fuzzy score; higher is better, -1 = no match. */
+export function fuzzy(query: string, ...fields: string[]): number {
+  const q = query.trim().toLowerCase();
+  if (!q) return 0;
+  let best = -1;
+  for (const [fi, raw] of fields.entries()) {
+    const t = raw.toLowerCase();
+    let s = -1;
+    if (t === q) s = 1000;
+    else if (t.startsWith(q)) s = 800 - t.length;
+    else if (t.includes(q)) s = 500 - t.indexOf(q);
+    else {
+      let ti = 0, run = 0, score = 0;
+      for (const ch of q) {
+        const idx = t.indexOf(ch, ti);
+        if (idx < 0) { score = -1; break; }
+        run = idx === ti ? run + 1 : 0;
+        score += 10 + run * 5 - (idx - ti);
+        ti = idx + 1;
+      }
+      s = score < 0 ? -1 : Math.max(1, score);
+    }
+    if (s >= 0) best = Math.max(best, s - fi);
+  }
+  return best;
+}
+
+export function dirname(p: string): string {
+  const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
+  return i > 0 ? p.slice(0, i) : p;
+}
+export function basename(p: string): string {
+  return p.slice(Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/")) + 1);
+}

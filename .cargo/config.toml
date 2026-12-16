@@ -1,0 +1,3 @@
+# Cap parallel rustc jobs so builds leave the PC usable. Remove to use all cores.
+[build]
+jobs = 12

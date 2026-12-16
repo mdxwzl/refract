@@ -1,0 +1,13 @@
+[package]
+name = "refract-external"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+refract-core.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

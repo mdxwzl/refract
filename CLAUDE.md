@@ -1,0 +1,27 @@
+# refract — notes for contributors (human and AI)
+
+Local-first universal file converter. Rust workspace + Tauri 2 desktop app. See PLAN.md for the vision.
+
+## Layout
+- `crates/refract-core` — format registry (`formats_table.rs`), detection, `Backend` trait, route planner (`graph.rs`), `Engine` (runs routes), external tool discovery (`tools.rs`). **Owned by the architect; change its public API only when necessary and keep it backwards compatible.**
+- `crates/refract-native-media` — in-process image / vector / PDF / audio backends.
+- `crates/refract-native-data` — in-process data, archive, subtitle, font, text backends.
+- `crates/refract-external` — backends that spawn external tools (ffmpeg, soffice, pandoc, ebook-convert, gs, inkscape, magick, 7z).
+- `crates/refract-backends` — `all()` / `engine()` aggregating every backend.
+- `crates/refract-cli` — the `refract` binary.
+- `apps/desktop` — Tauri 2 + Svelte 5 GUI.
+
+## Backend rules
+- Every crate exposes `pub fn backends() -> Vec<BackendRef>`.
+- Edges use canonical format ids from `formats_table.rs` (e.g. `jpg`, not `jpeg`; `tar.gz`). Unknown ids are silently dropped by the graph — check with the `every_edge_uses_known_formats` style test.
+- Cost: `COST_NATIVE` (10) for in-process, `COST_EXTERNAL` (30) for spawned tools, `COST_HEAVY` (60) for LibreOffice/Calibre; add `COST_LOSSY_PENALTY` for edges that lose structure.
+- `multi_output` edges (PDF → pages, archive → extracted files) write `numbered_output(output, n)` siblings or exactly `output` if there is one result, and return all written paths.
+- Always write to `req.output` (the engine moves it into place). Use `ctx.scratch` for temp files. Call `ctx.progress(f)` and `ctx.check_cancel()?` in loops.
+- External processes: `refract_core::tools::find(key)` for the path, `tools::command(path)` (no console window) and `tools::run(tool, cmd, ctx.cancel_token())` (cancel + stderr tail in errors). Never invoke through a shell.
+- Options: describe with `OptionSpec` in `Backend::options`, read with `req.options.i64_or("quality", 85)` etc. Keys are kebab-case; reuse common keys: `quality` (1–100), `width`, `height`, `dpi`, `bitrate`, `sample-rate`, `channels`, `fps`, `pages`, `compression-level`.
+- Errors: `refract_core::Error::other(e)` / `Error::tool(..)`; no panics on bad input.
+
+## Conventions
+- `cargo fmt` (max_width 120), `cargo clippy --workspace -- -D warnings` clean.
+- Tests next to code; sample files are generated in tests (don't commit large binaries). Small fixtures go in `tests/corpus/`.
+- Windows is the primary platform; keep code cross-platform.

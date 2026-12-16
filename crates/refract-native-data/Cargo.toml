@@ -1,0 +1,59 @@
+[package]
+name = "refract-native-data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+refract-core.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+tempfile.workspace = true
+
+# structured data
+json5 = "1"
+serde_norway = "0.9"
+toml = { version = "0.9", features = ["preserve_order"] }
+quick-xml = "0.42"
+rust-ini = "0.21"
+plist = "1"
+ron = "0.12"
+rmp-serde = "1"
+ciborium = "0.2"
+bson = { version = "3", features = ["serde", "serde_json-1"] }
+base64 = "0.22"
+encoding_rs = "0.8"
+
+# tabular
+csv = "1"
+calamine = "0.40"
+rust_xlsxwriter = "0.106"
+
+# text
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+html2text = "0.17"
+htmd = "0.7"
+
+# archives
+zip = { version = "2", default-features = false, features = ["deflate", "time"] }
+time = "0.3"
+tar = "0.4"
+flate2 = "1"
+bzip2 = "0.6"
+liblzma = "0.4"
+zstd = "0.14"
+sevenz-rust2 = "0.28"
+lz4_flex = "0.14"
+
+# fonts
+wuff = "0.2"
+ttf2woff2 = { version = "0.14", default-features = false }
+
+# 3d
+stl_io = "0.11"
+ply-rs-bw = "4"
+gltf = { version = "1", default-features = false, features = ["utils"] }
+
+[dev-dependencies]
+tempfile.workspace = true

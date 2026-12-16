@@ -1,0 +1,88 @@
+<script lang="ts">
+  import { Search } from "@lucide/svelte";
+  import { api } from "./api";
+  import { app } from "./store.svelte";
+  import type { TargetInfo } from "./types";
+  import { fuzzy } from "./util";
+
+  let query = $state("");
+  let active = $state(0);
+  let common = $state<TargetInfo[]>([]);
+  let inputEl = $state<HTMLInputElement>();
+
+  interface Cmd { id: string; label: string; hint?: string; run: () => void }
+
+  $effect(() => {
+    if (!app.paletteOpen) return;
+    query = "";
+    active = 0;
+    queueMicrotask(() => inputEl?.focus());
+    const froms = [...new Set(app.items.filter((i) => i.format && !i.busy).map((i) => i.format!.id))];
+    if (froms.length) api.commonTargets(froms).then((t) => (common = t));
+    else common = [];
+  });
+
+  const base: Cmd[] = [
+    { id: "add", label: "Add files…", hint: "Ctrl+O", run: () => app.browseFiles() },
+    { id: "folder", label: "Add folder…", run: () => app.browseFolder() },
+    { id: "download", label: "Download from URL…", run: () => (app.downloadOpen = true) },
+    { id: "convert", label: "Convert all files", hint: "Ctrl+Enter", run: () => app.start() },
+    { id: "clear", label: "Clear finished", run: () => app.clearFinished() },
+    { id: "clear-all", label: "Clear queue", run: () => app.clearAll() },
+    { id: "cancel", label: "Cancel all conversions", run: () => app.cancelAll() },
+    { id: "out", label: "Choose output folder…", run: () => app.chooseOutputDir() },
+    { id: "settings", label: "Open settings", hint: "Ctrl+,", run: () => (app.settingsOpen = true) },
+    { id: "theme", label: "Toggle dark mode", run: () => { app.settings.theme = document.documentElement.classList.contains("dark") ? "light" : "dark"; app.persist(); } },
+  ];
+  const cmds = $derived.by(() => {
+    const dyn: Cmd[] = common.map((t) => ({
+      id: "to-" + t.format.id,
+      label: `Convert all to ${t.format.id.toUpperCase()}`,
+      hint: t.format.name,
+      run: () => app.setAllTarget(t.format.id),
+    }));
+    const all = [...base, ...dyn];
+    const q = query.trim();
+    if (!q) return [...base, ...dyn.slice(0, 5)];
+    return all
+      .map((c) => ({ c, s: fuzzy(q, c.label, c.hint ?? "") }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => b.s - a.s)
+      .map((x) => x.c)
+      .slice(0, 30);
+  });
+  $effect(() => {
+    void query;
+    active = 0;
+  });
+  function run(c: Cmd) {
+    app.paletteOpen = false;
+    c.run();
+  }
+  function onkey(e: KeyboardEvent) {
+    if (e.key === "Escape") app.paletteOpen = false;
+    else if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(cmds.length - 1, active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); }
+    else if (e.key === "Enter" && cmds[active]) { e.preventDefault(); run(cmds[active]); }
+  }
+</script>
+
+{#if app.paletteOpen}
+  <div class="flex flex-col px-3 pb-3">
+    <div class="search">
+      <Search size={14} class="shrink-0 text-muted" />
+      <input bind:this={inputEl} bind:value={query} onkeydown={onkey} placeholder="Type a command…" aria-label="Command" class="w-full bg-transparent outline-none placeholder:text-muted" />
+    </div>
+    <div class="-mx-1 mt-1.5 h-[300px] overflow-y-auto px-1" role="listbox" aria-label="Commands">
+      {#each cmds as c, i (c.id)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div role="option" tabindex="-1" aria-selected={i === active} onclick={() => run(c)} onmousemove={() => (active = i)} class="opt justify-between">
+          <span class="truncate">{c.label}</span>
+          {#if c.hint}<span class={c.hint.startsWith("Ctrl") ? "kbd" : "shrink-0 text-[11px] text-muted"}>{c.hint}</span>{/if}
+        </div>
+      {:else}
+        <div class="py-8 text-center text-muted">No matching commands</div>
+      {/each}
+    </div>
+  </div>
+{/if}

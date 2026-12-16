@@ -1,0 +1,30 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { CategoryGroup, DownloadKind, UrlInfo, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+
+export const api = {
+  listFormats: () => invoke<CategoryGroup[]>("list_formats"),
+  inspectFiles: (paths: string[]) => invoke<Inspected[]>("inspect_files", { paths }),
+  targets: (from: string) => invoke<TargetInfo[]>("targets", { from }),
+  commonTargets: (froms: string[]) => invoke<TargetInfo[]>("common_targets", { froms }),
+  routeOptions: (from: string, to: string) => invoke<RouteInfo>("route_options", { from, to }),
+  convert: (jobs: JobSpec[], settings: { overwrite: boolean; concurrency?: number }) =>
+    invoke<void>("convert", { jobs, settings }),
+  cancelJob: (id: string) => invoke<void>("cancel_job", { id }),
+  cancelAll: () => invoke<void>("cancel_all"),
+  backendStatus: () => invoke<Status>("backend_status"),
+  installTool: (key: string) => invoke<void>("install_tool", { key }),
+  openPath: (path: string) => invoke<void>("open_path", { path }),
+  revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
+  /** Resize + anchor the window; resolves to the max logical height. */
+  fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),
+  initialFiles: () => invoke<string[]>("initial_files"),
+  urlInfo: (url: string) => invoke<UrlInfo>("url_info", { url }),
+  downloadUrl: (id: string, url: string, kind: DownloadKind, quality: string | null, outputDir: string | null) =>
+    invoke<void>("download_url", { id, url, kind, quality, outputDir }),
+  cancelDownload: (id: string) => invoke<void>("cancel_download", { id }),
+  /** Hide to the tray. */
+  hideWindow: () => invoke<void>("hide_window"),
+  /** Set (or clear with null) the global shortcut that opens the window. */
+  setShortcut: (accelerator: string | null) => invoke<void>("set_shortcut", { accelerator }),
+};

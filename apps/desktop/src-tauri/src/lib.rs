@@ -1,0 +1,71 @@
+//! refract desktop: thin Tauri layer over `refract-core`.
+
+mod commands;
+mod downloads;
+mod jobs;
+mod tray;
+mod window;
+
+use refract_core::Engine;
+use std::sync::{Arc, RwLock};
+use tauri::{Emitter, WindowEvent};
+
+pub struct AppState {
+    pub engine: Arc<RwLock<Engine>>,
+    pub pool: Arc<jobs::Pool>,
+}
+
+pub fn run() {
+    let state =
+        AppState { engine: Arc::new(RwLock::new(refract_backends::engine())), pool: Arc::new(jobs::Pool::default()) };
+    tauri::Builder::default()
+        // A second launch (Start menu, "Open with") brings the running window back and hands over its files.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let files: Vec<String> =
+                argv.into_iter().skip(1).filter(|a| !a.starts_with('-') && std::path::Path::new(a).exists()).collect();
+            if !files.is_empty() {
+                let _ = app.emit("open-files", files);
+            }
+            tray::show(app);
+        }))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(state)
+        .manage(downloads::Downloads::default())
+        .setup(|app| {
+            tray::init(app.handle())?;
+            Ok(())
+        })
+        // Closing only hides to the tray; "Quit" in the tray menu exits.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::list_formats,
+            commands::inspect_files,
+            commands::targets,
+            commands::common_targets,
+            commands::route_options,
+            commands::convert,
+            commands::cancel_job,
+            commands::cancel_all,
+            commands::backend_status,
+            commands::install_tool,
+            commands::open_path,
+            commands::reveal_path,
+            commands::thumbnail,
+            commands::initial_files,
+            downloads::url_info,
+            downloads::download_url,
+            downloads::cancel_download,
+            window::fit_window,
+            tray::hide_window,
+            tray::set_shortcut,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running refract");
+}

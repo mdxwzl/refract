@@ -1,0 +1,31 @@
+[package]
+name = "refract-native-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+refract-core.workspace = true
+tracing.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "tga", "pnm", "qoi", "hdr", "exr", "dds", "ff"] }
+ravif = { version = "0.13", default-features = false, features = ["threading"] }
+rgb = "0.8"
+jxl-oxide = { version = "0.12", features = ["image"] }
+heic = { version = "0.2", features = ["backend-rust"] }
+psd = "0.3"
+icns = "0.5"
+webp = "0.3"
+rawler = "0.8"
+resvg = "0.45"
+svg2pdf = "0.13"
+lopdf = "0.48"
+pdfium-render = "0.9"
+pdf-extract = "0.12"
+symphonia = { version = "0.6", features = ["all"] }
+hound = "3.5"
+flacenc = "0.5"
+rubato = "5"
+flate2 = "1"
+
+[dev-dependencies]
+tempfile.workspace = true

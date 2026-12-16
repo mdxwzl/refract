@@ -1,0 +1,166 @@
+<script lang="ts">
+  import { Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, Sun, TriangleAlert } from "@lucide/svelte";
+  import { api } from "./api";
+  import { app } from "./store.svelte";
+  import ShortcutInput from "./ShortcutInput.svelte";
+
+  $effect(() => {
+    if (app.settingsOpen) app.refreshStatus();
+  });
+  function save() {
+    app.persist();
+  }
+  const themes = [
+    ["system", "System", Monitor],
+    ["light", "Light", Sun],
+    ["dark", "Dark", Moon],
+  ] as const;
+  const spots = [
+    ["top-left", "Top left"],
+    ["top-center", "Top"],
+    ["top-right", "Top right"],
+    ["middle-left", "Left"],
+    ["center", "Center"],
+    ["middle-right", "Right"],
+    ["bottom-left", "Bottom left"],
+    ["bottom-center", "Bottom"],
+    ["bottom-right", "Bottom right"],
+  ] as const;
+  const spotLabel = $derived(spots.find(([v]) => v === app.settings.corner)?.[1] ?? "Bottom right");
+  const MAX_JOBS = 16;
+  const SAFE_JOBS = 6;
+  const jobs = $derived(app.settings.concurrency ?? 0);
+  const risky = $derived(jobs > SAFE_JOBS);
+</script>
+
+{#if app.settingsOpen}
+  <div class="stagger min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+    <section>
+      <h3 class="sect">Appearance</h3>
+      <div class="card divide-y divide-line">
+        <div class="row">
+          <span>Theme</span>
+          <div class="seg w-[232px]">
+            {#each themes as [v, label, Icon] (v)}
+              <button onclick={() => { app.settings.theme = v; save(); }} aria-pressed={app.settings.theme === v} title={label} aria-label={label} class="!flex items-center justify-center gap-1.5">
+                <Icon size={13} />{label}
+              </button>
+            {/each}
+          </div>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Window position</div>
+            <div class="text-[11px] text-muted">{spotLabel}</div>
+          </div>
+          <div class="screen" role="radiogroup" aria-label="Window position">
+            {#each spots as [v, label] (v)}
+              <button
+                role="radio"
+                aria-checked={app.settings.corner === v}
+                onclick={() => { app.settings.corner = v; save(); }}
+                title={label}
+                aria-label={label}
+                class="spot-{v}"
+              ><i></i></button>
+            {/each}
+          </div>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Open shortcut</div>
+            <div class="text-[11px] text-muted">Shows refract from anywhere</div>
+          </div>
+          <ShortcutInput />
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="sect">Output</h3>
+      <div class="card divide-y divide-line">
+        <div class="row">
+          <div class="min-w-0">
+            <div>Save to</div>
+            <div class="truncate text-[11px] text-muted" title={app.settings.outputDir}>{app.settings.outputMode === "folder" && app.settings.outputDir ? app.settings.outputDir : "Same folder as the source"}</div>
+          </div>
+          <div class="flex shrink-0 gap-1">
+            {#if app.settings.outputMode === "folder"}<button onclick={() => { app.settings.outputMode = "source"; save(); }} class="chip">Reset</button>{/if}
+            <button onclick={() => app.chooseOutputDir()} class="chip">Choose…</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Overwrite existing</div>
+            <div class="text-[11px] text-muted">{app.settings.overwrite ? "Replace files with the same name" : "Keep both, add (1), (2)…"}</div>
+          </div>
+          <button
+            role="switch"
+            aria-checked={app.settings.overwrite}
+            aria-label="Overwrite existing files"
+            onclick={() => { app.settings.overwrite = !app.settings.overwrite; save(); }}
+            class="switch shrink-0"
+          >
+            <span></span>
+          </button>
+        </div>
+        <div class="block px-3 pt-2.5 pb-3">
+          <div class="flex items-baseline justify-between">
+            <span>Parallel jobs</span>
+            <span class="badge-val {risky ? 'is-risky' : ''}">{jobs || `Auto · ${app.status?.cpus ?? 4}`}</span>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max={MAX_JOBS}
+            step="1"
+            bind:value={app.settings.concurrency}
+            onchange={save}
+            class="slider mt-2.5 {risky ? 'is-risky' : ''}"
+            style="--pct:{(jobs / MAX_JOBS) * 100}%; --safe:{(SAFE_JOBS / MAX_JOBS) * 100}%"
+            aria-label="Parallel conversions"
+          />
+          <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>Auto</span><span>{SAFE_JOBS}</span><span>{MAX_JOBS}</span></div>
+          {#if risky}
+            <div class="warn mt-2.5 flex items-start gap-2">
+              <TriangleAlert size={13} class="mt-px shrink-0" />
+              <span>More than {SAFE_JOBS} jobs at once can make your PC slow and use a lot of memory, especially with video and office files.</span>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="sect">Engines</h3>
+      {#if !app.status}
+        <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />Checking tools…</div>
+      {:else}
+        <div class="card divide-y divide-line">
+          {#each app.status.tools as t (t.key)}
+            <div class="row !py-2">
+              <span class="size-1.5 shrink-0 rounded-full {t.path ? 'bg-ok' : 'bg-muted/40'}"></span>
+              <div class="min-w-0 flex-1">
+                <div class="font-medium">{t.name}</div>
+                <div class="truncate text-[11px] text-muted" title={t.path ?? ""}>{t.path ? (t.version ?? "Installed") : t.unlocks}</div>
+              </div>
+              {#if t.path}
+                <Check size={13} class="shrink-0 text-ok" />
+              {:else if t.canInstall}
+                <button onclick={() => app.install(t.key)} disabled={app.installing.includes(t.key)} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
+                  {#if app.installing.includes(t.key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === t.key ? "Installing…" : "Queued"}{:else}<Download size={11} />Install{/if}
+                </button>
+              {:else}
+                <button onclick={() => api.openPath(t.homepage)} class="flex shrink-0 items-center gap-1 text-[11px] text-muted hover:text-fg">Website <ExternalLink size={10} /></button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        <p class="mt-2 px-1 text-[11px] leading-snug text-muted">
+          Built in: {app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => b.name.replace(/^Built-in /, "")).join(", ") || "none"}.
+          {#if !app.status.winget}One-click install needs winget.{/if}
+        </p>
+      {/if}
+    </section>
+  </div>
+{/if}

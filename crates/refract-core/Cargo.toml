@@ -1,0 +1,17 @@
+[package]
+name = "refract-core"
+description = "refract core: format registry, detection, conversion graph and job engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+infer.workspace = true
+zip.workspace = true
+which.workspace = true
+directories.workspace = true

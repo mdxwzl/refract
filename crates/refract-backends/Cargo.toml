@@ -1,0 +1,12 @@
+[package]
+name = "refract-backends"
+description = "Aggregates every refract backend into a ready Engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+refract-core.workspace = true
+refract-native-media.workspace = true
+refract-native-data.workspace = true
+refract-external.workspace = true

@@ -1,0 +1,129 @@
+export type Category =
+  | "image" | "vector" | "audio" | "video" | "document" | "spreadsheet" | "presentation"
+  | "ebook" | "archive" | "data" | "subtitle" | "font" | "model3d";
+
+export interface FormatInfo {
+  id: string;
+  name: string;
+  category: Category;
+  extensions: string[];
+  mime: string;
+}
+export interface FormatRef {
+  id: string;
+  name: string;
+  category: Category;
+}
+export interface CategoryGroup {
+  id: Category;
+  label: string;
+  formats: FormatInfo[];
+}
+export interface Inspected {
+  path: string;
+  name: string;
+  size: number;
+  format: FormatRef | null;
+  error: string | null;
+}
+export interface MissingTool {
+  key: string;
+  name: string;
+  canInstall: boolean;
+}
+export interface TargetInfo {
+  format: FormatInfo;
+  ready: boolean;
+  missingTools: MissingTool[];
+  route: string | null;
+  hops: number;
+}
+export type OptionKind =
+  | { type: "int"; min: number; max: number; default: number }
+  | { type: "float"; min: number; max: number; default: number }
+  | { type: "bool"; default: boolean }
+  | { type: "choice"; values: [string, string][]; default: string }
+  | { type: "text"; default: string; placeholder: string };
+export interface OptionSpec {
+  key: string;
+  label: string;
+  help: string;
+  kind: OptionKind;
+  advanced: boolean;
+}
+export interface ToolStatus {
+  key: string;
+  name: string;
+  unlocks: string;
+  homepage: string;
+  path: string | null;
+  version: string | null;
+  canInstall: boolean;
+}
+export interface BackendStatus {
+  id: string;
+  name: string;
+  availability: { status: "ready" } | { status: "missing"; tool: string; hint: string };
+  edges: number;
+}
+export interface Status {
+  backends: BackendStatus[];
+  tools: ToolStatus[];
+  winget: boolean;
+  cpus: number;
+}
+export interface JobSpec {
+  id: string;
+  input: string;
+  from?: string;
+  to: string;
+  options: Record<string, string>;
+  outputDir?: string;
+}
+export interface Settings {
+  theme: "system" | "light" | "dark";
+  outputMode: "source" | "folder";
+  outputDir: string;
+  overwrite: boolean;
+  /** 0 = automatic */
+  concurrency: number;
+  /** spot of the screen the window is anchored to */
+  corner: Corner;
+  /** global shortcut that opens the window, e.g. "Ctrl+Alt+K" */
+  shortcut?: string;
+  /** the first-run engine picker was shown */
+  onboarded?: boolean;
+}
+export type Corner =
+  | "top-left"
+  | "top-center"
+  | "top-right"
+  | "middle-left"
+  | "center"
+  | "middle-right"
+  | "bottom-left"
+  | "bottom-center"
+  | "bottom-right";
+export interface RouteInfo {
+  options: OptionSpec[];
+  engines: { id: string; name: string }[];
+}
+export interface UrlInfo {
+  title: string;
+  uploader: string | null;
+  durationSec: number | null;
+  thumbnail: string | null;
+}
+export type DownloadKind = "video" | "audio";
+export interface DownloadItem {
+  id: string;
+  url: string;
+  title: string;
+  kind: DownloadKind;
+  quality: string;
+  convertTo: string | null;
+  progress: number;
+  status: "running" | "done" | "error" | "cancelled";
+  path?: string;
+  message?: string;
+}
