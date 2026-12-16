@@ -9,7 +9,7 @@
   const item = $derived(app.items.find((i) => i.id === app.compressFor));
   const fid = $derived(item?.format?.id ?? "");
   const isGif = $derived(fid === "gif");
-  const sizeable = $derived(["gif", "jpg", "png", "webp", "avif"].includes(fid));
+  const sizeable = $derived(["gif", "jpg", "png", "webp", "avif", "pdf"].includes(fid));
 
   let level = $state(app.settings.compressLevel ?? 50);
   /** explicit overrides of the advanced controls; everything else follows the slider */
@@ -36,7 +36,7 @@
   const saved = $derived(est !== null && item && item.size > 0 ? Math.round((1 - est / item.size) * 100) : null);
   const sizeMode = $derived(sizeable && (opts.mode ?? plan?.values.mode) === "size");
   const targetMb = $derived(opts["target-size"] ?? "");
-  const TARGETS = [8, 10, 25, 50];
+  const TARGETS = $derived(fid === "pdf" ? [2, 5, 10, 25] : [8, 10, 25, 50]);
   const targetChips = $derived(sizeable && item ? TARGETS.filter((mb) => mb * 1_000_000 < item.size) : []);
   function toggleTarget(mb: number) {
     if (sizeMode && Number(targetMb) === mb) {
@@ -121,6 +121,7 @@
       case "dither": return fid === "png" ? v("mode") === "lossy" : true;
       case "crf": return v("mode") !== "size";
       case "target-size": return v("mode") === "size";
+      case "preset": case "dpi": return !(sizeable && v("mode") === "size");
       case "quality": case "lossy": case "scale": case "keep-every": case "lossless": return !(sizeable && v("mode") === "size");
       default: return true;
     }

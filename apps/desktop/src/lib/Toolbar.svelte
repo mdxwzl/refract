@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Eraser, Folder, Play, Square, Wand2 } from "@lucide/svelte";
+  import { Combine, Eraser, Folder, LoaderCircle, Play, Square, Wand2 } from "@lucide/svelte";
   import { app } from "./store.svelte";
   import { basename } from "./util";
 
@@ -47,6 +47,11 @@
     {/if}
   </div>
 
+  {#if app.mergeable.length > 1}
+    <button onclick={() => app.mergeQueue()} disabled={app.merging} class="ico-btn" title="Merge {app.mergeable.length} PDFs and images into one PDF" aria-label="Merge into one PDF">
+      {#if app.merging}<LoaderCircle size={14} class="animate-spin" />{:else}<Combine size={14} />{/if}
+    </button>
+  {/if}
   {#if app.finishedCount}
     <button onclick={() => app.clearFinished()} class="ico-btn" title="Clear finished" aria-label="Clear finished"><Eraser size={14} /></button>
   {/if}

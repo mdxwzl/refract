@@ -1,0 +1,16 @@
+[package]
+name = "refract-pdf"
+description = "PDF tools: merge, split, extract, delete, rotate pages and OCR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+refract-core.workspace = true
+refract-native-media.workspace = true
+lopdf = "0.48"
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

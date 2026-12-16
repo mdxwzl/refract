@@ -5529,6 +5529,7 @@ dependencies = [
  "refract-core",
  "refract-external",
  "refract-meta",
+ "refract-pdf",
  "serde",
  "serde_json",
  "tempfile",
@@ -5582,6 +5583,7 @@ dependencies = [
  "refract-core",
  "refract-external",
  "refract-meta",
+ "refract-pdf",
  "serde",
  "serde_json",
  "tauri",
@@ -5694,6 +5696,18 @@ dependencies = [
  "tempfile",
  "tracing",
  "webp",
+]
+
+[[package]]
+name = "refract-pdf"
+version = "0.3.0"
+dependencies = [
+ "image",
+ "lopdf 0.48.0",
+ "refract-core",
+ "refract-native-media",
+ "serde",
+ "tempfile",
 ]
 
 [[package]]

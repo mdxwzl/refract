@@ -55,10 +55,31 @@ impl Backend for ImagesToPdf {
             }
         };
         ctx.check_cancel()?;
-        write_pdf(req.output, w, h, dpi, doc_parts, util::background(req.options))?;
+        write_pdf(req.output, w, h, dpi, None, doc_parts, util::background(req.options))?;
         ctx.progress(1.0);
         Ok(vec![req.output.to_path_buf()])
     }
+}
+
+/// Write a one-page PDF holding the image at `input` (canonical format id `id`).
+///
+/// `page` is the page size in points to fit the image into (centred, aspect kept, portrait or landscape
+/// to match the image); `None` makes the page exactly as large as the image at `dpi`.
+pub fn image_to_pdf(input: &Path, id: &str, output: &Path, dpi: f64, page: Option<(f64, f64)>) -> Result<()> {
+    let dpi = dpi.clamp(24.0, 1200.0);
+    let embed = if id == "jpg" { jpeg_passthrough(input) } else { None };
+    let (w, h, data) = match embed {
+        Some(j) => (j.width, j.height, ImageData::Jpeg(j)),
+        None => {
+            let img = imgio::load(input, id)?;
+            (img.width(), img.height(), ImageData::Decoded(img))
+        }
+    };
+    // A fixed page turns to landscape for wide images.
+    let page = page.map(|(pw, ph)| if w > h { (pw.max(ph), pw.min(ph)) } else { (pw.min(ph), pw.max(ph)) });
+    // Pages with a fixed size get a white background where the image is transparent.
+    let bg = page.map(|_| [255, 255, 255]);
+    write_pdf(output, w, h, dpi, page, data, bg)
 }
 
 struct JpegInfo {
@@ -121,7 +142,15 @@ fn jpeg_sof(d: &[u8]) -> Option<(u32, u32, u8)> {
     None
 }
 
-fn write_pdf(out: &Path, w: u32, h: u32, dpi: f64, data: ImageData, bg: Option<[u8; 3]>) -> Result<()> {
+fn write_pdf(
+    out: &Path,
+    w: u32,
+    h: u32,
+    dpi: f64,
+    page: Option<(f64, f64)>,
+    data: ImageData,
+    bg: Option<[u8; 3]>,
+) -> Result<()> {
     let mut doc = Document::with_version("1.5");
     let mut img_dict = dictionary! {
         "Type" => "XObject",
@@ -173,8 +202,16 @@ fn write_pdf(out: &Path, w: u32, h: u32, dpi: f64, data: ImageData, bg: Option<[
     }
     let img_id = doc.add_object(img_stream);
 
-    let (pw, ph) = (w as f64 * 72.0 / dpi, h as f64 * 72.0 / dpi);
-    let content = format!("q {pw:.3} 0 0 {ph:.3} 0 0 cm /Im0 Do Q");
+    let (iw, ih) = (w as f64 * 72.0 / dpi, h as f64 * 72.0 / dpi);
+    let (pw, ph, x, y, iw, ih) = match page {
+        Some((pw, ph)) => {
+            let k = (pw / iw).min(ph / ih);
+            let (iw, ih) = (iw * k, ih * k);
+            (pw, ph, (pw - iw) / 2.0, (ph - ih) / 2.0, iw, ih)
+        }
+        None => (iw, ih, 0.0, 0.0, iw, ih),
+    };
+    let content = format!("q {iw:.3} 0 0 {ih:.3} {x:.3} {y:.3} cm /Im0 Do Q");
     let mut cs = Stream::new(Dictionary::new(), content.into_bytes());
     let _ = cs.compress();
     let content_id = doc.add_object(cs);

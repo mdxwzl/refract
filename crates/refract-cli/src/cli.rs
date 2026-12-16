@@ -13,7 +13,8 @@ Examples:
   refract docs/ -r --to pdf -O out/           whole folder tree into out/
   refract talk.mp4 --to srt -o model=small -o language=de   offline speech-to-text subtitles
   cat a.csv | refract - --from csv --to json  stdin to stdout
-  refract compress clip.gif --target-size 8   shrink a GIF, image, video or audio file
+  refract compress clip.gif --target-size 8   shrink a GIF, image, PDF, video or audio file
+  refract pdf merge a.pdf scan.jpg -o all.pdf merge PDFs and images (also split, extract, rotate, ocr)
   refract download <URL> --audio              save a video's audio as MP3
   refract meta photo.jpg                      show dates, EXIF, tags; edit with --set, remove with `meta strip`
   refract sites tiktok                        is my site supported for downloads?
@@ -48,8 +49,10 @@ pub struct Cli {
 pub enum Command {
     /// Convert files (default when no subcommand is given).
     Convert(ConvertArgs),
-    /// Compress images, GIFs, video and audio in their own format with one strength level.
+    /// Compress images, GIFs, PDFs, video and audio in their own format with one strength level.
     Compress(CompressArgs),
+    /// PDF tools: merge, split, extract, delete or rotate pages, OCR, info.
+    Pdf(PdfArgs),
     /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
     Download(DownloadArgs),
     /// Show, edit or remove a file's metadata: dates, EXIF/GPS, audio tags, video and PDF info.
@@ -94,6 +97,7 @@ pub enum Command {
 pub const SUBCOMMANDS: &[&str] = &[
     "convert",
     "compress",
+    "pdf",
     "download",
     "meta",
     "sites",
@@ -237,7 +241,7 @@ Examples:
   refract compress --list-options gif --json       the same, machine readable
 
 Advanced options are the same keys the app shows; `--list-options <format>` prints them with their values.
-Supported: jpg, png, webp, avif, gif, mp4, mov, mkv, webm, mp3, m4a, ogg, opus, wav, flac.")]
+Supported: jpg, png, webp, avif, gif, pdf, mp4, mov, mkv, webm, mp3, m4a, ogg, opus, wav, flac.")]
 pub struct CompressArgs {
     /// Files to compress.
     #[arg(required_unless_present = "list_options", value_name = "FILE")]
@@ -245,7 +249,7 @@ pub struct CompressArgs {
     /// Compression strength, 0 (light) to 100 (strong). Default 50, or the preset's.
     #[arg(short, long, value_parser = clap::value_parser!(u8).range(0..=100))]
     pub level: Option<u8>,
-    /// Fit under this many MB (images, GIF, video); same as `-o mode=size -o target-size=N`.
+    /// Fit under this many MB (images, GIF, PDF, video); same as `-o mode=size -o target-size=N`.
     #[arg(short = 't', long, value_name = "MB")]
     pub target_size: Option<f64>,
     /// Apply a saved compress preset (explicit --level and -o win).
@@ -263,6 +267,124 @@ pub struct CompressArgs {
     /// Output directory (default: next to each input).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract pdf info report.pdf                     pages, page size, encrypted?, has a text layer?
+  refract pdf merge a.pdf b.pdf photo.jpg -o all.pdf   PDFs and images, in the order given
+  refract pdf merge *.jpg --a4 -o album.pdf       every image on an A4 page
+  refract pdf split book.pdf                      one file per page into book-split/
+  refract pdf split book.pdf --ranges 1-3,4-      one file per range
+  refract pdf extract book.pdf --pages 1-3,8      keep only these pages (order as written)
+  refract pdf delete book.pdf --pages 2           remove pages
+  refract pdf rotate scan.pdf --angle 90          all pages, or --pages 1,3
+  refract pdf ocr scan.pdf --lang deu+eng         make a scanned PDF searchable (Tesseract)
+  refract compress report.pdf --target-size 2     shrink a PDF (Ghostscript)
+
+Pages: `1-3,5,7-` (a trailing dash runs to the last page). Outputs go next to the input unless -o / -O is given;
+existing files are never overwritten.")]
+pub struct PdfArgs {
+    #[command(subcommand)]
+    pub sub: PdfSub,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum PdfSub {
+    /// Merge PDFs and images (one page each) into one PDF, in the order given.
+    Merge(PdfMergeArgs),
+    /// Split into one file per page, or per range.
+    Split(PdfSplitArgs),
+    /// Keep only the given pages.
+    Extract(PdfPagesArgs),
+    /// Remove the given pages.
+    Delete(PdfPagesArgs),
+    /// Rotate pages clockwise.
+    Rotate(PdfRotateArgs),
+    /// Make a scanned PDF searchable (renders pages, runs Tesseract).
+    Ocr(PdfOcrArgs),
+    /// Show pages, page size, encryption and whether the PDF has text.
+    Info(PdfInfoArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct PdfMergeArgs {
+    /// PDFs and images, in page order.
+    #[arg(required = true, value_name = "FILE")]
+    pub files: Vec<std::path::PathBuf>,
+    /// Output file (default: merged.pdf next to the first file).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+    /// Put every image on an A4 page instead of sizing the page to the image.
+    #[arg(long)]
+    pub a4: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct PdfSplitArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// One file per range, e.g. 1-3,4-,9 (default: one file per page).
+    #[arg(long, value_name = "RANGES")]
+    pub ranges: Option<String>,
+    /// Output folder (default: <name>-split next to the file).
+    #[arg(short = 'O', long = "out-dir", value_name = "DIR")]
+    pub out_dir: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct PdfPagesArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Pages, e.g. 1-3,8 or 5-.
+    #[arg(long, required = true, value_name = "PAGES")]
+    pub pages: String,
+    /// Output file (default: next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct PdfRotateArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Degrees clockwise.
+    #[arg(long, required = true, value_parser = ["90", "180", "270"], value_name = "DEGREES")]
+    pub angle: String,
+    /// Only these pages (default: all).
+    #[arg(long, value_name = "PAGES")]
+    pub pages: Option<String>,
+    /// Output file (default: <name>-rotated.pdf).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct PdfOcrArgs {
+    #[arg(value_name = "FILE", required_unless_present = "list_langs")]
+    pub file: Option<std::path::PathBuf>,
+    /// Tesseract language(s), e.g. eng or deu+eng.
+    #[arg(long, default_value = "eng", value_name = "LANG")]
+    pub lang: String,
+    /// Resolution pages are rendered at.
+    #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u32).range(72..=600), value_name = "DPI")]
+    pub dpi: u32,
+    /// Output file (default: <name>-ocr.pdf).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+    /// List the installed OCR languages and exit.
+    #[arg(long, conflicts_with = "out")]
+    pub list_langs: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct PdfInfoArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Machine-readable output.
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Args, Debug)]

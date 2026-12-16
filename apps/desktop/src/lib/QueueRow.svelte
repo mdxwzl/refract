@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -46,6 +46,13 @@
       });
     }
     if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
+    if (item.format?.id === "pdf" && !item.busy) {
+      list.push({ label: "PDF tools…", icon: FileText, run: () => app.openPdfTools(item.status === "done" && out && out.toLowerCase().endsWith(".pdf") ? out : item.path) });
+    }
+    const merge = app.mergeable;
+    if (merge.length > 1 && !item.busy && (item.format?.id === "pdf" || item.format?.category === "image")) {
+      list.push({ label: `Merge all PDFs & images (${merge.length})`, icon: Combine, disabled: app.merging, run: () => void app.mergeQueue() });
+    }
     const fits = item.format && !item.busy ? app.presets.filter((p) => app.presetFits(p, item.format!.id)) : [];
     if (fits.length) {
       list.push({ separator: true });

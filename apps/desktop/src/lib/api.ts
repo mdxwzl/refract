@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { PdfInfo, PdfRequest, PdfDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -22,6 +22,9 @@ export const api = {
   compressPlan: (format: string, level: number, opts?: Record<string, string>) => invoke<CompressPlan>("compress_plan", { format, level, opts }),
   compressEstimate: (path: string, format: string, level: number, opts?: Record<string, string>) =>
     invoke<CompressEstimate>("compress_estimate", { path, format, level, opts }),
+  pdfInfo: (path: string) => invoke<PdfInfo>("pdf_info", { path }),
+  pdfLangs: () => invoke<string[]>("pdf_langs"),
+  pdfRun: (req: PdfRequest) => invoke<PdfDone>("pdf_run", { req }),
   metaRead: (path: string) => invoke<Meta>("meta_read", { path }),
   metaWrite: (path: string, changes: MetaChanges) => invoke<void>("meta_write", { path, changes }),
   metaStrip: (paths: string[], options?: StripOptions) => invoke<StripResult[]>("meta_strip", { paths, options }),

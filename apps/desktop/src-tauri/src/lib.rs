@@ -5,6 +5,7 @@ mod downloads;
 mod explorer;
 mod extras;
 mod jobs;
+mod pdf;
 mod sharex;
 mod tray;
 mod watch;
@@ -74,6 +75,9 @@ pub fn run() {
             explorer::explorer_menu_enabled,
             explorer::set_explorer_menu,
             commands::thumbnail,
+            pdf::pdf_info,
+            pdf::pdf_langs,
+            pdf::pdf_run,
             commands::initial_files,
             downloads::url_info,
             downloads::download_url,

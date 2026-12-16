@@ -7,6 +7,7 @@ members = [
     "crates/refract-external",
     "crates/refract-backends",
     "crates/refract-compress",
+    "crates/refract-pdf",
     "crates/refract-meta",
     "crates/refract-cli",
     "apps/desktop/src-tauri",
@@ -24,6 +25,7 @@ refract-native-data = { path = "crates/refract-native-data" }
 refract-external = { path = "crates/refract-external" }
 refract-backends = { path = "crates/refract-backends" }
 refract-compress = { path = "crates/refract-compress" }
+refract-pdf = { path = "crates/refract-pdf" }
 refract-meta = { path = "crates/refract-meta" }
 anyhow = "1"
 thiserror = "2"

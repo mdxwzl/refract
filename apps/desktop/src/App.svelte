@@ -10,6 +10,7 @@
   import CompressView from "./lib/CompressView.svelte";
   import HistoryView from "./lib/HistoryView.svelte";
   import MetadataView from "./lib/MetadataView.svelte";
+  import PdfView from "./lib/PdfView.svelte";
   import SitesView from "./lib/SitesView.svelte";
   import FormatPicker from "./lib/FormatPicker.svelte";
   import OptionsDrawer from "./lib/OptionsDrawer.svelte";
@@ -49,7 +50,7 @@
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
-  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites" | "metadata";
+  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites" | "metadata" | "pdf";
   const view = $derived<View>(
     !app.settings.onboarded
       ? "welcome"
@@ -61,6 +62,8 @@
             ? "options"
             : app.metaFor
               ? "metadata"
+              : app.pdfFor
+              ? "pdf"
               : app.compressFor
               ? "compress"
               : app.sitesOpen
@@ -74,7 +77,7 @@
               : "main",
   );
   // Slide direction: deeper views come in from the right, going back comes in from the left.
-  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, metadata: 3, picker: 1, options: 2 };
+  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, metadata: 3, pdf: 3, picker: 1, options: 2 };
   let prevView: View = "main";
   let dir = $state<"fwd" | "back">("fwd");
   $effect.pre(() => {
@@ -97,6 +100,8 @@
           ? { t: "Compress", s: app.items.find((i) => i.id === app.compressFor)?.name ?? "" }
           : view === "metadata"
           ? { t: "Metadata", s: app.metaFor ? basename(app.metaFor) : "" }
+          : view === "pdf"
+          ? { t: "PDF tools", s: app.pdfFor ? basename(app.pdfFor) : "" }
           : view === "history"
           ? { t: "History", s: "" }
           : view === "settings"
@@ -110,6 +115,7 @@
     if (app.paletteOpen) app.paletteOpen = false;
     else if (app.picker) app.picker = null;
     else if (app.metaFor) app.metaFor = null;
+    else if (app.pdfFor) app.pdfFor = null;
     else if (app.compressFor) app.compressFor = null;
     else if (app.optionsFor) app.optionsFor = null;
     else if (app.sitesOpen) app.sitesOpen = false;
@@ -251,6 +257,8 @@
         <DownloadView />
       {:else if view === "metadata"}
         <MetadataView />
+      {:else if view === "pdf"}
+        <PdfView />
       {:else if view === "compress"}
         <CompressView />
       {:else if view === "sites"}

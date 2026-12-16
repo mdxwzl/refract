@@ -158,6 +158,13 @@ pub fn defaults(id: &str, level: u8, user: &Options) -> Options {
             s(&mut o, "strip-metadata", false);
             s(&mut o, "faststart", true);
         }
+        "pdf" => {
+            s(&mut o, "mode", "quality");
+            s(&mut o, "target-size", "");
+            s(&mut o, "preset", crate::pdf::preset_for(l));
+            s(&mut o, "dpi", 0);
+            s(&mut o, "grayscale", false);
+        }
         "mp3" | "m4a" | "ogg" | "opus" | "wav" | "flac" => {
             s(&mut o, "bitrate", audio_bitrate(l));
             s(&mut o, "channels", "keep");
@@ -294,6 +301,37 @@ pub fn specs(id: &str, codecs: &[&str]) -> Vec<OptionSpec> {
                 v.push(OptionSpec::bool("faststart", "Fast start", true));
             }
         }
+        "pdf" => {
+            size_controls(&mut v, true);
+            v.push(choice(
+                "preset",
+                "Quality preset",
+                &[
+                    ("prepress", "Prepress (300 dpi)"),
+                    ("printer", "Print (300 dpi)"),
+                    ("ebook", "Ebook (150 dpi)"),
+                    ("screen", "Screen (72 dpi)"),
+                ],
+            ));
+            v.push(
+                choice(
+                    "dpi",
+                    "Image resolution",
+                    &[
+                        ("0", "Preset default"),
+                        ("300", "300 dpi"),
+                        ("200", "200 dpi"),
+                        ("150", "150 dpi"),
+                        ("120", "120 dpi"),
+                        ("96", "96 dpi"),
+                        ("72", "72 dpi"),
+                        ("50", "50 dpi"),
+                    ],
+                )
+                .help("Downsample images to this resolution"),
+            );
+            v.push(OptionSpec::bool("grayscale", "Grayscale", false));
+        }
         "mp3" | "m4a" | "ogg" | "opus" | "wav" | "flac" => {
             if !matches!(id, "wav" | "flac") {
                 v.push(choice(
@@ -382,8 +420,8 @@ mod tests {
     #[test]
     fn every_compressible_format_has_specs_and_defaults() {
         for id in [
-            "jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav",
-            "flac",
+            "jpg", "png", "webp", "avif", "gif", "pdf", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus",
+            "wav", "flac",
         ] {
             let d = defaults(id, 50, &Options::new());
             for sp in specs(id, &[]) {

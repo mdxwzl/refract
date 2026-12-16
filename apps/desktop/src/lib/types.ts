@@ -123,6 +123,7 @@ export interface Settings {
   theme: "system" | "light" | "dark";
   /** advanced section of the Compress view is open */
   compressAdvOpen?: boolean;
+  ocrLang?: string;
   /** last used advanced values per format id */
   compressOpts?: Record<string, Record<string, string>>;
   /** values saved with "Save as default", per format id */
@@ -255,4 +256,28 @@ export interface HistoryEntry {
   bytes?: number;
   /** epoch ms */
   at: number;
+}
+
+export interface PdfInfo {
+  pages: number;
+  widthPt: number;
+  heightPt: number;
+  version: string;
+  encrypted: boolean;
+  hasText: boolean;
+  title: string | null;
+  sizeBytes: number;
+}
+export type PdfOp =
+  | { op: "merge"; inputs: string[]; a4: boolean }
+  | { op: "split"; input: string; ranges?: string }
+  | { op: "extract" | "delete"; input: string; pages: string }
+  | { op: "rotate"; input: string; angle: number; pages?: string }
+  | { op: "ocr"; input: string; lang: string };
+export type PdfRequest = { id: string; outputDir?: string; overwrite?: boolean } & PdfOp;
+export interface PdfDone {
+  outputs: string[];
+  outputBytes: number | null;
+  elapsedMs: number;
+  summary: string;
 }

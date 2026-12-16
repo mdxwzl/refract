@@ -7,7 +7,7 @@ import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, P
 
 /** formats the compress feature handles */
 export const compressible = (id: string) =>
-  ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"].includes(id);
+  ["jpg", "png", "webp", "avif", "gif", "pdf", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"].includes(id);
 
 /** yt-dlp errors that a newer yt-dlp usually fixes */
 export const isExtractorError = (msg: string | undefined) =>
@@ -112,6 +112,10 @@ class AppStore {
   checkingUpdate = $state(false);
   /** queue item the compress view is open for */
   compressFor = $state<string | null>(null);
+  /** PDF path the PDF tools view is open for */
+  pdfFor = $state<string | null>(null);
+  /** a merge into one PDF is running */
+  merging = $state(false);
   /** file path the metadata view is open for */
   metaFor = $state<string | null>(null);
   /** link pasted on the main view, picked up by the download view */
@@ -369,7 +373,7 @@ class AppStore {
   }
 
   // ---- running
-  private outDir() {
+  outDir() {
     return this.settings.outputMode === "folder" && this.settings.outputDir ? this.settings.outputDir : undefined;
   }
   start(list: QueueItem[] = this.items) {
@@ -596,6 +600,32 @@ class AppStore {
       await this.addPaths([path]);
     } catch (e) {
       this.toast("error", `Could not paste: ${e}`);
+    }
+  }
+
+  /** Open the PDF tools view for a PDF. */
+  openPdfTools(path: string) {
+    this.picker = null;
+    this.pdfFor = path;
+  }
+  /** Queue files that can become pages of a merged PDF (PDFs and images), in queue order. */
+  get mergeable(): QueueItem[] {
+    return this.items.filter((i) => !i.busy && !!i.format && (i.format.id === "pdf" || i.format.category === "image"));
+  }
+  /** Merge every PDF and image in the queue (queue order) into one `merged.pdf`. */
+  async mergeQueue(a4 = false) {
+    const list = this.mergeable;
+    if (list.length < 2 || this.merging) return;
+    this.merging = true;
+    const id = `merge-${Date.now()}`;
+    try {
+      const r = await api.pdfRun({ id, op: "merge", inputs: list.map((i) => i.path), a4, outputDir: this.outDir(), overwrite: this.settings.overwrite });
+      this.addHistory({ kind: "convert", name: `${list.length} files`, outputs: r.outputs, to: "pdf", bytes: r.outputBytes ?? undefined });
+      this.toast("success", `Merged ${list.length} files into ${basename(r.outputs[0])} (${r.summary})`);
+    } catch (e) {
+      this.toast("error", String(e));
+    } finally {
+      this.merging = false;
     }
   }
 

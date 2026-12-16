@@ -8,6 +8,7 @@ mod download;
 pub mod install;
 mod meta;
 mod paste;
+mod pdf;
 pub mod presets;
 mod sites;
 pub mod ui;
@@ -52,6 +53,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
     match &cli.command {
         Convert(a) => Ok(convert::run_convert(engine, a, cancel)?.exit_code()),
         Compress(a) => compress::run(engine, a, cancel),
+        Pdf(a) => pdf::run(a, cancel),
         Download(a) => download::run(engine, a, cancel),
         Meta(a) => meta::run(a),
         Sites(a) => sites::run(a, cancel),

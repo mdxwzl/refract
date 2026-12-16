@@ -3,11 +3,13 @@
 //!
 //! * images (jpg, png, webp, avif): re-encode at a lower quality; PNG optimised losslessly or palette-quantised.
 //! * GIF: gifsicle (lossy LZW, colours, frame optimisation) with an FFmpeg fallback.
+//! * PDF: Ghostscript (`pdfwrite` presets plus an image DPI override).
 //! * video (mp4, mov, mkv, webm) and audio (mp3, m4a, ogg, opus, wav, flac): FFmpeg re-encode.
 
 mod audio;
 mod gif;
 mod image_c;
+mod pdf;
 mod settings;
 mod video;
 
@@ -25,6 +27,7 @@ pub enum Kind {
     Gif,
     Video,
     Audio,
+    Pdf,
 }
 
 /// The compression kind for a canonical format id, if that format can be compressed.
@@ -32,6 +35,7 @@ pub fn kind_of(id: &str) -> Option<Kind> {
     Some(match id {
         "jpg" | "png" | "webp" | "avif" => Kind::Image,
         "gif" => Kind::Gif,
+        "pdf" => Kind::Pdf,
         "mp4" | "mov" | "mkv" | "webm" => Kind::Video,
         "mp3" | "m4a" | "ogg" | "opus" | "wav" | "flac" => Kind::Audio,
         _ => return None,
@@ -90,7 +94,7 @@ pub fn plan(id: &str, p: &Params) -> Plan {
 }
 
 fn describe(id: &str, o: &Options) -> String {
-    if o.str("mode") == Some("size") && matches!(kind_of(id), Some(Kind::Image | Kind::Gif)) {
+    if o.str("mode") == Some("size") && matches!(kind_of(id), Some(Kind::Image | Kind::Gif | Kind::Pdf)) {
         return format!("Fit under {} MB", o.str("target-size").filter(|s| !s.trim().is_empty()).unwrap_or("?"));
     }
     match kind_of(id) {
@@ -98,6 +102,7 @@ fn describe(id: &str, o: &Options) -> String {
         Some(Kind::Gif) => gif::describe(o),
         Some(Kind::Video) => video::describe(o),
         Some(Kind::Audio) => audio::describe(id, o),
+        Some(Kind::Pdf) => pdf::describe(o),
         None => String::new(),
     }
 }
@@ -155,6 +160,11 @@ pub fn compress_noted(input: &Path, output: &Path, id: &str, p: &Params, ctx: &C
         },
         Kind::Video => video::compress(input, output, id, &o, None, None, ctx).map(|_| None),
         Kind::Audio => audio::compress(input, output, id, &o, ctx).map(|_| None),
+        Kind::Pdf => match target_bytes(&o) {
+            Ok(Some(t)) => pdf::compress_fit(input, output, &o, t, ctx),
+            Ok(None) => pdf::compress(input, output, &o, ctx),
+            Err(e) => Err(e),
+        },
     };
     let note = match r {
         Ok(n) => n,
@@ -186,6 +196,13 @@ pub fn estimate(input: &Path, id: &str, p: &Params, cancel: &CancelToken) -> Res
             Kind::Video => video::estimate(input, &out, id, &o, &ctx),
             Kind::Audio => {
                 audio::compress(input, &out, id, &o, &ctx)?;
+                file_len(&out)
+            }
+            Kind::Pdf => {
+                match target_bytes(&o)? {
+                    Some(t) => pdf::compress_fit(input, &out, &o, t, &ctx)?,
+                    None => pdf::compress(input, &out, &o, &ctx)?,
+                };
                 file_len(&out)
             }
         }
@@ -228,6 +245,6 @@ mod tests {
         assert_eq!(plan.output_format, "avif");
         assert_eq!(plan.values.get("quality").map(String::as_str), Some("40"));
         assert!(plan.specs.iter().any(|s| s.key == "progressive"));
-        assert!(kind_of("wav").is_some() && kind_of("pdf").is_none());
+        assert!(kind_of("wav").is_some() && kind_of("pdf") == Some(Kind::Pdf) && kind_of("docx").is_none());
     }
 }

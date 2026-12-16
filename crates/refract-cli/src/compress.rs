@@ -127,8 +127,9 @@ fn list_options(fmt: &str, json: bool) -> Result<i32> {
     Ok(0)
 }
 
-const COMPRESSIBLE: &[&str] =
-    &["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac"];
+const COMPRESSIBLE: &[&str] = &[
+    "jpg", "png", "webp", "avif", "gif", "pdf", "mp4", "mov", "mkv", "webm", "mp3", "m4a", "ogg", "opus", "wav", "flac",
+];
 
 /// `name-compressed.ext`, then `name-compressed (1).ext`, ... so nothing is overwritten.
 fn unique(p: std::path::PathBuf) -> std::path::PathBuf {
