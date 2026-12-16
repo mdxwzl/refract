@@ -151,6 +151,43 @@ pub fn compress(input: &Path, output: &Path, o: &Options, ctx: &Ctx) -> Result<(
     Ok(())
 }
 
+/// GIFs above this size are estimated on a run of their first frames, then scaled up.
+const SAMPLE_BYTES: u64 = 2_500_000;
+
+/// Number of frames gifsicle reports for a GIF.
+fn frame_count(gifsicle: &Path, input: &Path, ctx: &Ctx) -> Option<u64> {
+    let mut cmd = tools::command(gifsicle);
+    cmd.arg("--info").arg(input).stdin(Stdio::null());
+    let out = tools::run("Gifsicle", cmd, ctx.cancel_token()).ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let first = text.lines().next()?;
+    first.split_whitespace().rev().nth(1)?.parse().ok()
+}
+
+/// Estimated size: small GIFs are compressed for real, large ones on a sample of consecutive frames
+/// (whole GIFs can take tens of seconds per run).
+pub fn estimate(input: &Path, output: &Path, o: &Options, ctx: &Ctx) -> Result<u64> {
+    let size = crate::file_len(input)?;
+    let gifsicle = tools::find("gifsicle");
+    let frames = match &gifsicle {
+        Some(g) if size > SAMPLE_BYTES => frame_count(g, input, ctx),
+        _ => None,
+    };
+    let (Some(g), Some(frames)) = (gifsicle, frames.filter(|n| *n > 8)) else {
+        compress(input, output, o, ctx)?;
+        return crate::file_len(output);
+    };
+    let take = ((frames as f64 * SAMPLE_BYTES as f64 / size as f64).ceil() as u64).clamp(8, frames);
+    let sample = ctx.scratch.join("sample.gif");
+    let mut cmd = tools::command(&g);
+    cmd.arg("--no-warnings").arg(input).arg(format!("#0-{}", take - 1)).arg("-o").arg(&sample).stdin(Stdio::null());
+    tools::run("Gifsicle", cmd, ctx.cancel_token())?;
+    ctx.check_cancel()?;
+    compress(&sample, output, o, ctx)?;
+    let ratio = crate::file_len(output)? as f64 / crate::file_len(&sample)?.max(1) as f64;
+    Ok((size as f64 * ratio).round() as u64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,6 +3,11 @@
   import Logo from "./Logo.svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import { formatColor } from "./util";
+  import type { Snippet } from "svelte";
+
+  /** shown in place of the drop stage while files are queued */
+  let { queue }: { queue?: Snippet } = $props();
 
   const KINDS = ["Images", "Video", "Audio", "Documents", "Ebooks", "Data", "Archives"];
   const recent = $derived(app.history.slice(0, 3));
@@ -23,6 +28,9 @@
   }
 </script>
 
+{#if queue && app.items.length}
+  {@render queue()}
+{:else}
 <div class="stage relative overflow-hidden {app.dragging ? 'is-over' : ''}">
   <button class="absolute inset-0 z-10 rounded-[14px]" onclick={() => app.browseFiles()} aria-label="Drop files or click to browse"></button>
   <div class="pointer-events-none flex flex-col items-center px-4 pt-7 pb-5">
@@ -35,6 +43,7 @@
     </div>
   </div>
 </div>
+{/if}
 
 <div class="mt-2.5 grid grid-cols-3 gap-2">
   <button class="tile" onclick={() => app.browseFiles()}>
@@ -44,7 +53,7 @@
     <FolderPlus size={18} /><span>Folder</span><small>Whole folder</small>
   </button>
   <button class="tile" onclick={() => (app.downloadOpen = true)}>
-    <Link size={18} /><span>Link</span><small>YouTube and more</small>
+    <Link size={18} /><span>Video link</span><small>YouTube, TikTok &amp; more</small>
   </button>
 </div>
 
@@ -56,7 +65,7 @@
   <div class="recent mt-1.5">
     {#each recent as h (h.id)}
       <div class="flex items-center gap-2.5 px-3 py-2">
-        <span class="kind w-12 shrink-0 text-center !py-0 font-mono uppercase">{h.to}</span>
+        <span class="kind w-12 shrink-0 text-center !py-0 font-mono uppercase" style="color:{formatColor(h.to)};background:color-mix(in srgb, {formatColor(h.to)} 14%, transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb, {formatColor(h.to)} 30%, transparent)">{h.to}</span>
         <span class="min-w-0 flex-1 truncate text-[12.5px]" title={h.outputs[0]}>{h.name}</span>
         <span class="shrink-0 text-[11px] text-muted">{ago(h.at)}</span>
         {#if h.outputs[0]}

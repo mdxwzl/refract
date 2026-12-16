@@ -416,10 +416,15 @@ pub async fn compress_estimate(
     level: u8,
     opts: Option<BTreeMap<String, String>>,
 ) -> CmdResult<refract_compress::Estimate> {
+    // Only the latest estimate matters: cancel the one still running (slider drags start many).
+    static RUNNING: Mutex<Option<refract_core::CancelToken>> = Mutex::new(None);
+    let token = refract_core::CancelToken::new();
+    if let Some(prev) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).replace(token.clone()) {
+        prev.cancel();
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let p = refract_compress::Params { level: level.min(100), opts: opts.unwrap_or_default() };
-        refract_compress::estimate(Path::new(&path), &format, &p, &refract_core::CancelToken::new())
-            .map_err(|e| e.to_string())
+        refract_compress::estimate(Path::new(&path), &format, &p, &token).map_err(|e| e.to_string())
     })
     .await
     .map_err(join_err)?

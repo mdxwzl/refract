@@ -2,7 +2,7 @@
   import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw, Upload } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
-  import { basename, formatBytes, fuzzy, relativeTime } from "./util";
+  import { basename, formatBytes, formatColor, fuzzy, relativeTime } from "./util";
 
   let query = $state("");
   let exists = $state<Record<string, boolean>>({});
@@ -44,7 +44,7 @@
         <div class="min-w-0 flex-1">
           <div class="truncate text-[12.5px]" title={out}>{basename(out)}</div>
           <div class="truncate text-[11px] text-muted">
-            {h.name}{h.to ? ` → ${h.to.toUpperCase()}` : ""}{h.bytes ? ` · ${formatBytes(h.bytes)}` : ""} · {relativeTime(h.at)}{missing(out) ? " · missing" : ""}
+            {h.name}{#if h.to} → <b class="font-semibold" style="color:{formatColor(h.to)}">{h.to.toUpperCase()}</b>{/if}{h.bytes ? ` · ${formatBytes(h.bytes)}` : ""} · {relativeTime(h.at)}{missing(out) ? " · missing" : ""}
           </div>
         </div>
         <button onclick={() => api.revealPath(out).catch((e) => app.toast("error", String(e)))} disabled={missing(out)} class="ico-btn" title="Show in folder" aria-label="Show in folder"><FolderOpen size={13} /></button>

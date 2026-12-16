@@ -154,10 +154,7 @@ pub fn estimate(input: &Path, id: &str, p: &Params, cancel: &CancelToken) -> Res
     let bytes = (|| -> Result<u64> {
         match kind {
             Kind::Image => image_c::estimate(input, &out, id, &o),
-            Kind::Gif => {
-                gif::compress(input, &out, &o, &ctx)?;
-                file_len(&out)
-            }
+            Kind::Gif => gif::estimate(input, &out, &o, &ctx),
             Kind::Video => video::estimate(input, &out, id, &o, &ctx),
             Kind::Audio => {
                 audio::compress(input, &out, id, &o, &ctx)?;

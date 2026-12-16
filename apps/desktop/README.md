@@ -1,6 +1,6 @@
 # refract desktop
 
-Tauri 2 + Svelte 5 (runes) + TypeScript + Tailwind CSS v4. The Rust side (`src-tauri`) is a thin layer over `refract-core` / `refract-backends`.
+Tauri 2 + Svelte 5 (runes) + TypeScript + Tailwind CSS v4. The Rust side (`src-tauri`) is a thin layer over `refract-core` / `refract-backends` / `refract-compress`, plus yt-dlp downloads, the tray, watch folders and ShareX upload.
 
 ```sh
 pnpm install

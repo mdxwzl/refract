@@ -25,7 +25,8 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 
 - **~200 formats, 3,600+ direct conversions.** Images, video, audio, documents, ebooks, data, archives, subtitles, fonts, 3D.
 - **Smart routes.** Refract plans multi-step conversions on its own (for example `docx → pdf → png`) and picks the fastest chain.
-- **Download from links.** Paste a YouTube (or one of 1,000+ other sites) link and get an MP4 or MP3, optionally converted straight into something else.
+- **Compress.** Shrink images, GIFs, videos and audio with one slider. You see the new size before you start, and every encoder setting is there if you want it.
+- **Download videos and music.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud or 1,000+ other sites and get an MP4 or MP3. Trim it, grab whole playlists or subtitles, or convert it straight into something else.
 - **Lives in your tray.** A small window in the screen spot you choose, a global shortcut to open it, and it stays out of your way.
 - **Fast and native.** Written in Rust. Most conversions happen in-process, heavy lifting is handed to proven tools such as FFmpeg and LibreOffice.
 
@@ -43,7 +44,8 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 |---|---|
 | Convert files | Drop them on the window (or click **Files** / **Folder**), choose a target, press **Convert** |
 | Convert everything to one format | **All to…** in the bottom bar |
-| Download a video or song | Click **Link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
+| Download a video or song (YouTube, TikTok, Instagram…) | Click **Video link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
+| Make a file smaller | The compress icon on a file |
 | Tweak quality, size, bitrate… | The sliders icon on a file |
 | Everything else | <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette |
 | Show / hide Refract from anywhere | Set your own shortcut in **Settings → Open shortcut** |
@@ -119,6 +121,7 @@ cd apps/desktop; pnpm check
 | `crates/refract-native-media` | Images, SVG, PDF and audio (in-process) |
 | `crates/refract-native-data` | Data, tables, text, archives, subtitles, fonts, 3D (in-process) |
 | `crates/refract-external` | Engines that drive external tools, plus downloads and engine installs |
+| `crates/refract-compress` | Compression for images, GIFs (gifsicle), video and audio, with size estimates |
 | `crates/refract-backends` | Wires every backend into one `Engine` |
 | `crates/refract-cli` | The `refract` command |
 | `apps/desktop` | Tauri 2 + Svelte 5 desktop app |
@@ -127,13 +130,11 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 
 ## Roadmap
 
-- Explorer right-click menu: "Convert with Refract"
-- Compress to a target size (e.g. "under 25 MB for Discord")
-- Trim videos before converting or downloading
-- Playlists, subtitles and local speech-to-text
-- Presets, history and watch folders
-- Share: upload the result or copy it to the clipboard
+- Presets: save favourite conversion and compression settings
+- Local speech-to-text subtitles (Whisper)
 - macOS and Linux builds
+
+Already in: Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
 
 Ideas and pull requests are welcome.
 

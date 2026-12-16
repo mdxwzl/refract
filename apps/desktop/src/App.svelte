@@ -6,7 +6,6 @@
   import { ChevronLeft, Command, FilePlus2, FolderPlus, Link, Settings, Upload, X } from "@lucide/svelte";
   import CommandPalette from "./lib/CommandPalette.svelte";
   import DownloadView from "./lib/DownloadView.svelte";
-  import DropStrip from "./lib/DropStrip.svelte";
   import DropZone from "./lib/DropZone.svelte";
   import CompressView from "./lib/CompressView.svelte";
   import HistoryView from "./lib/HistoryView.svelte";
@@ -83,7 +82,7 @@
       : view === "options"
         ? { t: "Options", s: optionsItem ? `${optionsItem.name} → ${optionsItem.to?.toUpperCase()}` : "" }
         : view === "download"
-          ? { t: "Download", s: "YouTube and other sites" }
+          ? { t: "Download", s: "YouTube, TikTok, Instagram, X and 1000+ sites" }
           : view === "compress"
           ? { t: "Compress", s: app.items.find((i) => i.id === app.compressFor)?.name ?? "" }
           : view === "history"
@@ -226,24 +225,27 @@
         <SettingsDialog />
       {:else if view === "palette"}
         <CommandPalette />
-      {:else if app.items.length === 0}
-        <main class="px-3 pb-3" in:fly={{ y: 6, duration: 220, easing: cubicOut }}><DropZone /></main>
       {:else}
-        {#if app.items.length <= 4}
-          <div transition:slide={{ duration: 180 }} class="shrink-0"><DropStrip /></div>
-        {/if}
-        <main class="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-3 pt-0.5 pb-1">
-          {#each app.items as item (item.id)}
-            <div
-              animate:flip={{ duration: 220, easing: cubicOut }}
-              in:fly={{ y: 8, duration: 240, easing: cubicOut }}
-              out:slide={{ duration: 180 }}
-            >
-              <QueueRow {item} />
-            </div>
-          {/each}
+        <main class="px-3 pb-3" in:fly={{ y: 6, duration: 220, easing: cubicOut }}>
+          <DropZone>
+            {#snippet queue()}
+              <div class="queue-card">
+                <div class="max-h-[264px] space-y-1.5 overflow-y-auto p-1.5">
+                  {#each app.items as item (item.id)}
+                    <div
+                      animate:flip={{ duration: 220, easing: cubicOut }}
+                      in:fly={{ y: 8, duration: 240, easing: cubicOut }}
+                      out:slide={{ duration: 180 }}
+                    >
+                      <QueueRow {item} />
+                    </div>
+                  {/each}
+                </div>
+                <Toolbar />
+              </div>
+            {/snippet}
+          </DropZone>
         </main>
-        <Toolbar />
       {/if}
     </div>
   {/key}

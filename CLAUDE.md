@@ -1,15 +1,19 @@
 # refract — notes for contributors (human and AI)
 
-Local-first universal file converter. Rust workspace + Tauri 2 desktop app. See PLAN.md for the vision.
+Local-first file toolbox: convert between formats, compress images/GIFs/video/audio, and download video or audio from YouTube, TikTok and 1000+ other sites (yt-dlp). Rust workspace + Tauri 2 desktop app + `refract` CLI. See PLAN.md for the vision.
 
 ## Layout
 - `crates/refract-core` — format registry (`formats_table.rs`), detection, `Backend` trait, route planner (`graph.rs`), `Engine` (runs routes), external tool discovery (`tools.rs`). **Owned by the architect; change its public API only when necessary and keep it backwards compatible.**
 - `crates/refract-native-media` — in-process image / vector / PDF / audio backends.
 - `crates/refract-native-data` — in-process data, archive, subtitle, font, text backends.
 - `crates/refract-external` — backends that spawn external tools (ffmpeg, soffice, pandoc, ebook-convert, gs, inkscape, magick, 7z).
+- `crates/refract-compress` — size reduction per type (images, GIF via gifsicle, video/audio via FFmpeg), the slider levels, advanced options and size estimates.
 - `crates/refract-backends` — `all()` / `engine()` aggregating every backend.
 - `crates/refract-cli` — the `refract` binary.
-- `apps/desktop` — Tauri 2 + Svelte 5 GUI.
+- `apps/desktop` — Tauri 2 + Svelte 5 GUI (convert queue, compress view, URL downloads, history, watch folders, tray, ShareX upload).
+
+## Working on the desktop app
+- Iterate in dev mode: `pnpm tauri dev` in `apps/desktop` (hot reload). Build installers only when a release is wanted.
 
 ## Backend rules
 - Every crate exposes `pub fn backends() -> Vec<BackendRef>`.

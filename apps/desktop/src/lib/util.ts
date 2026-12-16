@@ -32,6 +32,28 @@ export const categoryColor: Record<Category, string> = {
   model3d: "#84cc16",
 };
 
+const EXT_CATEGORY: [Category, string[]][] = [
+  ["image", ["jpg", "jpeg", "png", "webp", "avif", "gif", "bmp", "tiff", "tif", "ico", "heic", "heif", "jxl", "qoi", "tga", "psd", "raw"]],
+  ["vector", ["svg", "eps", "ai", "emf", "wmf"]],
+  ["audio", ["mp3", "m4a", "aac", "ogg", "opus", "wav", "flac", "wma", "aiff", "alac"]],
+  ["video", ["mp4", "mkv", "webm", "mov", "avi", "wmv", "flv", "m4v", "ts", "3gp", "mpg", "mpeg"]],
+  ["document", ["pdf", "docx", "doc", "odt", "rtf", "txt", "md", "html", "tex"]],
+  ["spreadsheet", ["xlsx", "xls", "ods", "csv", "tsv"]],
+  ["presentation", ["pptx", "ppt", "odp", "key"]],
+  ["ebook", ["epub", "mobi", "azw3", "fb2", "cbz", "cbr"]],
+  ["archive", ["zip", "7z", "rar", "tar", "tar.gz", "gz", "tgz", "tar.xz", "xz", "bz2", "zst"]],
+  ["data", ["json", "yaml", "yml", "toml", "xml", "ini"]],
+  ["subtitle", ["srt", "vtt", "ass", "ssa", "sub"]],
+  ["font", ["ttf", "otf", "woff", "woff2"]],
+  ["model3d", ["obj", "stl", "gltf", "glb", "ply", "fbx"]],
+];
+/** Accent color for a format id (by its category); muted gray when unknown. */
+export function formatColor(id: string): string {
+  const x = id.toLowerCase();
+  for (const [cat, ids] of EXT_CATEGORY) if (ids.includes(x)) return categoryColor[cat];
+  return "var(--muted)";
+}
+
 export const categoryLabel: Record<Category, string> = {
   image: "Image", vector: "Vector", audio: "Audio", video: "Video", document: "Document",
   spreadsheet: "Spreadsheet", presentation: "Presentation", ebook: "Ebook", archive: "Archive",

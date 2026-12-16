@@ -141,6 +141,11 @@
     />
     <button onclick={paste} class="paste-btn" title="Paste from clipboard">Paste</button>
   </div>
+  {#if !url.trim()}
+    <div class="px-1 text-[11px] leading-snug text-muted">
+      Works with YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud and 1000+ other sites. Save as video or audio.
+    </div>
+  {/if}
 
   {#if ytMissing}
     <div class="card space-y-2 px-3 py-3">

@@ -1,9 +1,9 @@
 # refract — Project Plan
 
-> A fast, local-first, offline file converter for every format that can sensibly become another format.
+> A fast, local-first toolbox for files: convert every format that can sensibly become another one, compress images, GIFs, video and audio, and download video or audio from YouTube, TikTok, Instagram and 1000+ other sites.
 > Desktop GUI for everyone, `refract` CLI for power users. Written in Rust.
 
-Status: **draft, awaiting sign-off** (2026-12-14)
+Status: **in progress**. Convert, compress and download are built (2026-12-16).
 
 ---
 
@@ -11,6 +11,8 @@ Status: **draft, awaiting sign-off** (2026-12-14)
 
 **Goals**
 - Convert between as many formats as possible: images, audio, video, documents, spreadsheets, presentations, ebooks, archives, vectors, fonts, data/markup, subtitles, 3D, CAD (later).
+- **Compress.** Make images, GIFs, video and audio smaller with one slider, a live size estimate and full advanced controls.
+- **Download.** Save video or audio from YouTube, TikTok, Instagram, X, Twitch, Vimeo and 1000+ other sites (yt-dlp), with quality, trimming, playlists and subtitles.
 - **Local and private.** Files never leave the machine. Unlike Convertio there are no uploads, no size limits and no queue.
 - **Fast.** Native Rust for the common paths, parallel batch processing, streaming I/O, and no Electron.
 - **Friendly GUI.** Drop files, pick a target, done. Sensible defaults, and advanced options are there but out of the way.
@@ -18,7 +20,7 @@ Status: **draft, awaiting sign-off** (2026-12-14)
 
 **Non-goals (v1)**
 - No cloud or web service.
-- No editing features (cropping, trimming, etc.) beyond conversion options like quality, size and bitrate. These may come later.
+- No full editing features (cropping, filters, timelines). Simple trimming of downloads and size-reducing compression are in; anything beyond that may come later.
 - No exotic proprietary formats that have no open decoder.
 
 ---
