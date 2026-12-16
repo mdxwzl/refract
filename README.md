@@ -27,6 +27,8 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 - **Smart routes.** Refract plans multi-step conversions on its own (for example `docx → pdf → png`) and picks the fastest chain.
 - **Compress.** Shrink images, GIFs, videos and audio with one slider. You see the new size before you start, and every encoder setting is there if you want it.
 - **Download videos and music.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud or 1,000+ other sites and get an MP4 or MP3. Trim it, grab whole playlists or subtitles, or convert it straight into something else.
+- **Subtitles from speech.** Turn any video or song into SRT, VTT or a plain transcript with Whisper, fully offline.
+- **Presets.** Save the settings you use all the time and apply them with one click.
 - **Lives in your tray.** A small window in the screen spot you choose, a global shortcut to open it, and it stays out of your way.
 - **Fast and native.** Written in Rust. Most conversions happen in-process, heavy lifting is handed to proven tools such as FFmpeg and LibreOffice.
 
@@ -45,7 +47,9 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 | Convert files | Drop them on the window (or click **Files** / **Folder**), choose a target, press **Convert** |
 | Convert everything to one format | **All to…** in the bottom bar |
 | Download a video or song (YouTube, TikTok, Instagram…) | Click **Download from link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
-| Make a file smaller | The compress icon on a file |
+| Make a file smaller | **Compress** on the home page, or right-click a file |
+| Fit a file under a size | **Fit under** 8 / 10 / 25 / 50 MB in the Compress view |
+| Subtitles from speech | Right-click a video or song → **Generate subtitles** |
 | Tweak quality, size, bitrate… | The sliders icon on a file |
 | Everything else | <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette |
 | Show / hide Refract from anywhere | Set your own shortcut in **Settings → Open shortcut** |
@@ -61,6 +65,8 @@ Refract has a lot built in. Optional engines unlock more formats and are detecte
 | *built in* | PNG, JPG, WebP, AVIF, HEIC, JPEG XL, RAW, PSD, SVG, PDF, audio, JSON/YAML/TOML/XML/CSV/XLSX, ZIP/TAR, subtitles, fonts, 3D |
 | FFmpeg | Video and audio conversion |
 | yt-dlp | Downloads from YouTube and 1,000+ sites |
+| Gifsicle | Smaller GIFs (lossy, colors, frames) |
+| Whisper (whisper.cpp) | Subtitles and transcripts from speech, offline |
 | LibreOffice | Word, Excel, PowerPoint, OpenDocument |
 | Pandoc | Markdown, LaTeX, reStructuredText, … |
 | Calibre | EPUB, MOBI, AZW3 and other ebooks |
@@ -130,11 +136,10 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 
 ## Roadmap
 
-- Presets: save favourite conversion and compression settings
-- Local speech-to-text subtitles (Whisper)
+- GPU-accelerated Whisper and larger models out of the box
 - macOS and Linux builds
 
-Already in: Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
+Already in: presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
 
 Ideas and pull requests are welcome.
 
