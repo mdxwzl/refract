@@ -134,6 +134,15 @@ pub const TOOLS: &[ToolInfo] = &[
         unlocks: "PostScript, EPS, PDF/A, PDF compression",
     },
     ToolInfo {
+        key: "gifsicle",
+        name: "Gifsicle",
+        exe_names: &["gifsicle"],
+        known_paths: &["/opt/homebrew/bin/gifsicle", "/usr/local/bin/gifsicle", "/usr/bin/gifsicle"],
+        homepage: "https://www.lcdf.org/gifsicle/",
+        winget_id: None, // not on winget; refract-external installs the official Windows build
+        unlocks: "much smaller GIFs (lossy compression, optimisation)",
+    },
+    ToolInfo {
         key: "inkscape",
         name: "Inkscape",
         exe_names: &["inkscape"],

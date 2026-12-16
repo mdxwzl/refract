@@ -11,6 +11,7 @@ pub fn can_install(key: &str) -> bool {
     match tools::info(key) {
         Some(t) if t.winget_id.is_some() => which_on_path("winget"),
         Some(t) if t.key == "gs" => which_on_path("curl") && which_on_path("powershell"),
+        Some(t) if t.key == "gifsicle" => which_on_path("curl") && which_on_path("tar"),
         _ => false,
     }
 }
@@ -32,6 +33,9 @@ pub fn install_tool(key: &str) -> Result<String> {
     }
     if info.key == "gs" {
         return install_ghostscript();
+    }
+    if info.key == "gifsicle" {
+        return install_gifsicle();
     }
     let Some(id) = info.winget_id else {
         return Err(Error::Unsupported(format!("install {} from {}", info.name, info.homepage)));
@@ -101,6 +105,94 @@ fn install_ghostscript() -> Result<String> {
     Err(Error::tool("gs", if tail.is_empty() { "the installer was cancelled or failed".to_string() } else { tail }))
 }
 
+const GIFSICLE_PAGE: &str = "https://eternallybored.org/misc/gifsicle/";
+
+/// Gifsicle has no installer: download the official 64-bit Windows build (a zip) and unpack it into
+/// refract's managed tools folder. No admin rights needed.
+fn install_gifsicle() -> Result<String> {
+    let curl = |args: &[&str]| -> Result<Vec<u8>> {
+        let out = tools::command(std::path::Path::new("curl"))
+            .args(["-sSLf", "--retry", "2", "-H", "User-Agent: refract"])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| Error::tool("curl", format!("could not start curl ({e})")))?;
+        if !out.status.success() {
+            return Err(Error::tool("curl", crate::tail_lines(&String::from_utf8_lossy(&out.stderr), 4)));
+        }
+        Ok(out.stdout)
+    };
+    let html = String::from_utf8_lossy(&curl(&[GIFSICLE_PAGE])?).into_owned();
+    let url = gifsicle_asset(&html, GIFSICLE_PAGE)
+        .ok_or_else(|| Error::tool("gifsicle", "no 64-bit Windows build found on the download page"))?;
+    let dest =
+        tools::managed_dir().ok_or_else(|| Error::tool("gifsicle", "no data folder available"))?.join("gifsicle");
+    let tmp = std::env::temp_dir().join(format!("refract-gifsicle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    let zip = tmp.join("gifsicle.zip");
+    let zip_s = zip.to_string_lossy().into_owned();
+    let result = (|| -> Result<()> {
+        curl(&["-o", &zip_s, &url])?;
+        let out = tools::command(std::path::Path::new("tar"))
+            .arg("-xf")
+            .arg(&zip)
+            .arg("-C")
+            .arg(&tmp)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| Error::tool("tar", format!("could not unpack the download ({e})")))?;
+        if !out.status.success() {
+            return Err(Error::tool("tar", crate::tail_lines(&String::from_utf8_lossy(&out.stderr), 4)));
+        }
+        let exe = find_file(&tmp, "gifsicle.exe", 3)
+            .ok_or_else(|| Error::tool("gifsicle", "gifsicle.exe is missing from the download"))?;
+        std::fs::create_dir_all(&dest)?;
+        std::fs::copy(&exe, dest.join("gifsicle.exe"))?;
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result?;
+    tools::clear_cache();
+    Ok("Installed Gifsicle".into())
+}
+
+fn find_file(dir: &std::path::Path, name: &str, depth: u32) -> Option<std::path::PathBuf> {
+    for e in std::fs::read_dir(dir).ok()?.flatten() {
+        let p = e.path();
+        if p.is_file() && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name)) {
+            return Some(p);
+        }
+        if depth > 0 && p.is_dir() {
+            if let Some(f) = find_file(&p, name, depth - 1) {
+                return Some(f);
+            }
+        }
+    }
+    None
+}
+
+/// Picks the newest `gifsicle-X.Y-win64.zip` link from the download page and makes it absolute.
+fn gifsicle_asset(html: &str, base: &str) -> Option<String> {
+    let mut best: Option<(Vec<u32>, String)> = None;
+    for part in html.split("href=\"").skip(1) {
+        let href = &part[..part.find('"')?];
+        let file = href.rsplit('/').next().unwrap_or(href);
+        let Some(ver) = file.strip_prefix("gifsicle-").and_then(|r| r.strip_suffix("-win64.zip")) else { continue };
+        let key: Option<Vec<u32>> = ver.split('.').map(|n| n.parse().ok()).collect();
+        let Some(key) = key else { continue };
+        if best.as_ref().is_none_or(|(b, _)| key > *b) {
+            best = Some((key, href.to_string()));
+        }
+    }
+    let (_, href) = best?;
+    Some(if href.starts_with("http") {
+        href
+    } else {
+        format!("{}{}", base.trim_end_matches('/'), format!("/{}", href.trim_start_matches('/')))
+    })
+}
+
 /// Picks the `gsNNNNNw64.exe` download URL from a GitHub release JSON document.
 fn ghostscript_asset(json: &str) -> Option<String> {
     json.split("\"browser_download_url\"").skip(1).find_map(|rest| {
@@ -138,6 +230,17 @@ mod tests {
             {"name":"gs10060w64.exe","browser_download_url": "https://github.com/x/gs10060w64.exe"}]}"#;
         assert_eq!(ghostscript_asset(json).as_deref(), Some("https://github.com/x/gs10060w64.exe"));
         assert_eq!(ghostscript_asset("{}"), None);
+    }
+
+    #[test]
+    fn picks_the_newest_gifsicle_64_bit_zip() {
+        let html = r#"<a href="releases/gifsicle-1.95-win64.zip">a</a><a href="releases/gifsicle-1.97-win32.zip">b</a>
+            <a href="releases/gifsicle-1.97-win64.zip">c</a><a href="releases/gifsicle-1.9-win64.zip">d</a>"#;
+        assert_eq!(
+            gifsicle_asset(html, GIFSICLE_PAGE).as_deref(),
+            Some("https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.97-win64.zip")
+        );
+        assert_eq!(gifsicle_asset("<a href=\"x.zip\">", GIFSICLE_PAGE), None);
     }
 
     #[test]

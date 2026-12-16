@@ -13,6 +13,7 @@
     magick: "≈ 70 MB",
     "7z": "≈ 2 MB",
     tesseract: "≈ 50 MB",
+    gifsicle: "≈ 1 MB",
   };
   const LABEL: Record<string, string> = { soffice: "LibreOffice", "ebook-convert": "Calibre" };
   const RECOMMENDED = ["ffmpeg", "7z", "pandoc"];
