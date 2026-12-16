@@ -65,7 +65,7 @@
 </script>
 
 {#if app.settingsOpen}
-  <div class="stagger min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+  <div class="stagger min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3" style="max-height:500px">
     <section>
       <h3 class="sect">Appearance</h3>
       <div class="card divide-y divide-line">
@@ -180,6 +180,20 @@
           </div>
           <button role="switch" aria-checked={explorer} aria-label="Explorer menu" onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
         </div>
+        {#if app.sharexFound}
+          <div class="row">
+            <div class="min-w-0">
+              <div>ShareX upload</div>
+              <div class="text-[11px] text-muted">Shows an upload button on finished files</div>
+            </div>
+            <button
+              role="switch"
+              aria-checked={app.settings.sharex !== false}
+              aria-label="ShareX upload"
+              onclick={() => { app.settings.sharex = app.settings.sharex === false; save(); }}
+              class="switch shrink-0"><span></span></button>
+          </div>
+        {/if}
         <div class="row">
           <div class="min-w-0">
             <div>Overwrite existing</div>

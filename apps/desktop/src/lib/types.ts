@@ -123,6 +123,8 @@ export interface Settings {
   shortcut?: string;
   /** the first-run engine picker was shown */
   onboarded?: boolean;
+  /** show ShareX upload buttons when ShareX is installed (default on) */
+  sharex?: boolean;
 }
 export type Corner =
   | "top-left"

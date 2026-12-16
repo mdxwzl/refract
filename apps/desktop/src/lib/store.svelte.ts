@@ -420,7 +420,12 @@ class AppStore {
       this.toast("error", String(e));
     }
   }
-  sharex = $state(false);
+  /** ShareX was found on this PC */
+  sharexFound = $state(false);
+  /** ShareX buttons are shown: installed and not switched off in settings */
+  get sharex() {
+    return this.sharexFound && this.settings.sharex !== false;
+  }
   async uploadSharex(paths: string[]) {
     if (!paths.length) return;
     try {
@@ -464,7 +469,7 @@ class AppStore {
 
   // ---- bootstrap
   async init() {
-    api.sharexAvailable().then((v) => (this.sharex = v)).catch(() => {});
+    api.sharexAvailable().then((v) => (this.sharexFound = v)).catch(() => {});
     await listen<{ id: string; progress: number }>("job-progress", (e) => {
       const it = this.byId.get(e.payload.id);
       if (it) {
