@@ -56,6 +56,13 @@ export interface Toast {
 
 const DEFAULTS: Settings = { theme: "system", outputMode: "source", outputDir: "", overwrite: false, concurrency: 0, corner: "bottom-right" };
 
+// Keys were "ts.*" before the rename to Refract; move old data over once.
+for (const k of ["settings", "recent", "history"]) {
+  const old = localStorage.getItem(`ts.${k}`);
+  if (old !== null && localStorage.getItem(`refract.${k}`) === null) localStorage.setItem(`refract.${k}`, old);
+  localStorage.removeItem(`ts.${k}`);
+}
+
 function load<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -74,9 +81,9 @@ export type PickerState = { kind: "row"; itemId: string; rect: DOMRect } | { kin
 
 class AppStore {
   items = $state<QueueItem[]>([]);
-  settings = $state<Settings>(load("ts.settings", DEFAULTS));
-  recent = $state<string[]>(load("ts.recent", { v: [] as string[] }).v);
-  history = $state<HistoryEntry[]>(load("ts.history", { v: [] as HistoryEntry[] }).v);
+  settings = $state<Settings>(load("refract.settings", DEFAULTS));
+  recent = $state<string[]>(load("refract.recent", { v: [] as string[] }).v);
+  history = $state<HistoryEntry[]>(load("refract.history", { v: [] as HistoryEntry[] }).v);
   historyOpen = $state(false);
   /** history was opened from settings, so Back returns there */
   historyFromSettings = false;
@@ -119,8 +126,8 @@ class AppStore {
   }
 
   persist() {
-    localStorage.setItem("ts.settings", JSON.stringify(this.settings));
-    localStorage.setItem("ts.recent", JSON.stringify({ v: this.recent }));
+    localStorage.setItem("refract.settings", JSON.stringify(this.settings));
+    localStorage.setItem("refract.recent", JSON.stringify({ v: this.recent }));
   }
 
   addHistory(e: Omit<HistoryEntry, "id" | "at">) {
@@ -146,7 +153,7 @@ class AppStore {
   }
   private saveHistory() {
     try {
-      localStorage.setItem("ts.history", JSON.stringify({ v: this.history }));
+      localStorage.setItem("refract.history", JSON.stringify({ v: this.history }));
     } catch {
       /* quota: history is best effort */
     }
