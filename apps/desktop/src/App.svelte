@@ -7,6 +7,7 @@
   import CommandPalette from "./lib/CommandPalette.svelte";
   import DownloadView from "./lib/DownloadView.svelte";
   import DropZone from "./lib/DropZone.svelte";
+  import CompressView from "./lib/CompressView.svelte";
   import HistoryView from "./lib/HistoryView.svelte";
   import FormatPicker from "./lib/FormatPicker.svelte";
   import OptionsDrawer from "./lib/OptionsDrawer.svelte";
@@ -40,7 +41,7 @@
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
-  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history";
+  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress";
   const view = $derived<View>(
     !app.settings.onboarded
       ? "welcome"
@@ -50,7 +51,9 @@
           ? "picker"
           : app.optionsFor
             ? "options"
-            : app.downloadOpen
+            : app.compressFor
+              ? "compress"
+              : app.downloadOpen
               ? "download"
               : app.historyOpen
               ? "history"
@@ -59,7 +62,7 @@
               : "main",
   );
   // Slide direction: deeper views come in from the right, going back comes in from the left.
-  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, history: 2, picker: 1, options: 2 };
+  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, history: 2, compress: 2, picker: 1, options: 2 };
   let prevView: View = "main";
   let dir = $state<"fwd" | "back">("fwd");
   $effect.pre(() => {
@@ -76,6 +79,8 @@
         ? { t: "Options", s: optionsItem ? `${optionsItem.name} → ${optionsItem.to?.toUpperCase()}` : "" }
         : view === "download"
           ? { t: "Download", s: "YouTube and other sites" }
+          : view === "compress"
+          ? { t: "Compress", s: app.items.find((i) => i.id === app.compressFor)?.name ?? "" }
           : view === "history"
           ? { t: "History", s: "" }
           : view === "settings"
@@ -88,6 +93,7 @@
     if (!app.settings.onboarded) return;
     if (app.paletteOpen) app.paletteOpen = false;
     else if (app.picker) app.picker = null;
+    else if (app.compressFor) app.compressFor = null;
     else if (app.optionsFor) app.optionsFor = null;
     else if (app.downloadOpen) app.downloadOpen = false;
     else if (app.historyOpen) {
@@ -204,6 +210,8 @@
         <OptionsDrawer />
       {:else if view === "download"}
         <DownloadView />
+      {:else if view === "compress"}
+        <CompressView />
       {:else if view === "history"}
         <HistoryView />
       {:else if view === "settings"}

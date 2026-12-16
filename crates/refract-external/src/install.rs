@@ -163,10 +163,11 @@ fn find_file(dir: &std::path::Path, name: &str, depth: u32) -> Option<std::path:
         if p.is_file() && p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(name)) {
             return Some(p);
         }
-        if depth > 0 && p.is_dir() {
-            if let Some(f) = find_file(&p, name, depth - 1) {
-                return Some(f);
-            }
+        if depth > 0
+            && p.is_dir()
+            && let Some(f) = find_file(&p, name, depth - 1)
+        {
+            return Some(f);
         }
     }
     None
@@ -189,7 +190,7 @@ fn gifsicle_asset(html: &str, base: &str) -> Option<String> {
     Some(if href.starts_with("http") {
         href
     } else {
-        format!("{}{}", base.trim_end_matches('/'), format!("/{}", href.trim_start_matches('/')))
+        format!("{}/{}", base.trim_end_matches('/'), href.trim_start_matches('/'))
     })
 }
 

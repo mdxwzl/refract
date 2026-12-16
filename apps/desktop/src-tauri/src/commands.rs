@@ -249,6 +249,17 @@ pub struct Job {
     options: BTreeMap<String, String>,
     #[serde(default)]
     output_dir: Option<String>,
+    /// Same-format compression instead of a conversion.
+    #[serde(default)]
+    compress: Option<CompressSpec>,
+}
+
+#[derive(Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressSpec {
+    level: u8,
+    #[serde(default)]
+    gif: refract_compress::GifOverrides,
 }
 
 #[derive(Deserialize)]
@@ -271,6 +282,7 @@ struct Done {
     id: String,
     outputs: Vec<String>,
     elapsed_ms: u64,
+    output_bytes: Option<u64>,
 }
 #[derive(Serialize, Clone)]
 struct Failed {
@@ -291,6 +303,10 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
     if cancel.is_cancelled() {
         fail(Error::Cancelled);
         pool.forget(&job.id);
+        return;
+    }
+    if let Some(spec) = job.compress.clone() {
+        run_compress(pool, handle, job, spec, overwrite);
         return;
     }
     let Some(to) = format::get(&job.to) else {
@@ -337,11 +353,81 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
                     id: job.id.clone(),
                     outputs: rep.outputs.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
                     elapsed_ms: rep.elapsed_ms as u64,
+                    output_bytes: rep.outputs.first().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len()),
                 },
             );
         }
         Err(e) => fail(e),
     }
+}
+
+fn run_compress(pool: &Pool, handle: &AppHandle, job: Job, spec: CompressSpec, overwrite: bool) {
+    let cancel = pool.get(&job.id);
+    let input = PathBuf::from(&job.input);
+    let id = job.from.clone().unwrap_or_default();
+    let out_dir = job.output_dir.as_deref().filter(|s| !s.is_empty()).map(PathBuf::from);
+    let output = pool.reserve(&refract_compress::default_output(&input, out_dir.as_deref()), overwrite);
+    let scratch = std::env::temp_dir().join(format!("refract-job-{}-{}", std::process::id(), job.id));
+    let _ = std::fs::create_dir_all(&scratch);
+    let started = Instant::now();
+    let progress = |f: f32| {
+        let _ = handle.emit("job-progress", Progress { id: job.id.clone(), progress: f });
+    };
+    let ctx = refract_core::Ctx::new(&progress, &cancel, &scratch);
+    let params = refract_compress::Params { level: spec.level.min(100), gif: spec.gif };
+    let result = refract_compress::compress(&input, &output, &id, &params, &ctx);
+    let _ = std::fs::remove_dir_all(&scratch);
+    pool.release(&output);
+    pool.forget(&job.id);
+    match result {
+        Ok(()) => {
+            let _ = handle.emit(
+                "job-done",
+                Done {
+                    id: job.id.clone(),
+                    outputs: vec![output.to_string_lossy().into_owned()],
+                    elapsed_ms: started.elapsed().as_millis() as u64,
+                    output_bytes: std::fs::metadata(&output).ok().map(|m| m.len()),
+                },
+            );
+        }
+        Err(e) => {
+            let _ =
+                handle.emit("job-error", Failed { id: job.id.clone(), message: e.to_string(), code: e.code().into() });
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompressPlan {
+    detail: String,
+    gif: Option<refract_compress::GifSettings>,
+}
+
+/// What a compression level does for a format (instant; no encoding).
+#[tauri::command]
+pub fn compress_plan(format: String, level: u8, gif: Option<refract_compress::GifOverrides>) -> CompressPlan {
+    let p = refract_compress::Params { level: level.min(100), gif: gif.unwrap_or_default() };
+    let g = (format == "gif").then(|| refract_compress::gif_settings(p.level).with(&p.gif));
+    CompressPlan { detail: refract_compress::describe(&format, &p), gif: g }
+}
+
+/// Estimated size after compressing (encodes a sample / the real file; call debounced).
+#[tauri::command]
+pub async fn compress_estimate(
+    path: String,
+    format: String,
+    level: u8,
+    gif: Option<refract_compress::GifOverrides>,
+) -> CmdResult<refract_compress::Estimate> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = refract_compress::Params { level: level.min(100), gif: gif.unwrap_or_default() };
+        refract_compress::estimate(Path::new(&path), &format, &p, &refract_core::CancelToken::new())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(join_err)?
 }
 
 #[tauri::command]

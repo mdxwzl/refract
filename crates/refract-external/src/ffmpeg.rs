@@ -517,7 +517,8 @@ pub(crate) fn parse_progress_line(line: &str, total: Option<f64>) -> Option<f32>
     Some(((us / 1_000_000.0) / total).clamp(0.0, 0.99) as f32)
 }
 
-fn probe_duration(input: &Path, ctx: &Ctx) -> Option<f64> {
+/// Duration of a media file in seconds (via ffprobe).
+pub fn probe_duration(input: &Path, ctx: &Ctx) -> Option<f64> {
     let probe = tools::find("ffprobe")?;
     let mut cmd = tools::command(&probe);
     cmd.args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(input);
@@ -525,7 +526,8 @@ fn probe_duration(input: &Path, ctx: &Ctx) -> Option<f64> {
     String::from_utf8_lossy(&out.stdout).trim().lines().next()?.trim().parse::<f64>().ok().filter(|d| *d > 0.0)
 }
 
-fn run_ffmpeg(path: &Path, args: &[OsString], ctx: &Ctx, total: Option<f64>) -> Result<()> {
+/// Run ffmpeg with `-progress pipe:1` in the args, reporting progress against `total` seconds.
+pub fn run_ffmpeg(path: &Path, args: &[OsString], ctx: &Ctx, total: Option<f64>) -> Result<()> {
     let mut cmd = tools::command(path);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| Error::tool("FFmpeg", format!("could not start: {e}")))?;

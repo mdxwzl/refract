@@ -21,6 +21,7 @@ tauri-plugin-single-instance = "2"
 refract-core.workspace = true
 refract-backends.workspace = true
 refract-external.workspace = true
+refract-compress.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 which.workspace = true

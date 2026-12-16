@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { ChevronDown, Copy, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert } from "@lucide/svelte";
+  import { ChevronDown, Copy, Minimize2, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
-  import { app, type QueueItem } from "./store.svelte";
+  import { app, compressible, type QueueItem } from "./store.svelte";
   import { api } from "./api";
   import { categoryColor, formatBytes, formatMs } from "./util";
 
@@ -14,6 +14,7 @@
     app.picker = { kind: "row", itemId: item.id, rect: toBtn.getBoundingClientRect() };
   }
   const c = $derived(item.format ? categoryColor[item.format.category] : "#888");
+  const saved = $derived(item.compressing && item.outBytes != null && item.size > 0 ? Math.round((1 - item.outBytes / item.size) * 100) : null);
   const pct = $derived(Math.round(item.progress * 100));
 </script>
 
@@ -40,6 +41,7 @@
         <span class="tabular-nums">{pct}%</span>
       {:else if item.status === "done"}
         <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />Done</span>
+        {#if saved !== null && item.outBytes != null}<span class="tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} ({saved > 0 ? `-${saved}` : `+${-saved}`}%)</span>{/if}
         <button onclick={() => api.openPath(item.outputs[0])} class="flex items-center gap-0.5 hover:text-fg" title="Open" aria-label="Open output"><ExternalLink size={11} />Open</button>
         <button onclick={() => api.revealPath(item.outputs[0])} class="hover:text-fg" title="Show in folder" aria-label="Show in folder"><FolderOpen size={12} /></button>
         <button onclick={() => app.copyFiles(item.outputs)} class="hover:text-fg" title="Copy file" aria-label="Copy file"><Copy size={12} /></button>
@@ -68,6 +70,9 @@
       {#if item.to}{item.to}{:else}Convert to{/if}
       <ChevronDown size={12} class="text-muted" />
     </button>
+    {#if compressible(item.format.id)}
+      <button onclick={() => (app.compressFor = item.id)} disabled={item.busy} title="Compress" aria-label="Compress" class="ico-btn"><Minimize2 size={13} /></button>
+    {/if}
     <button
       onclick={() => (app.optionsFor = item.id)}
       disabled={!item.to || item.busy}

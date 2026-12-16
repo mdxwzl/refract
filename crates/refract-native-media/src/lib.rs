@@ -2,7 +2,7 @@
 
 mod audio;
 mod image_backend;
-mod imgio;
+pub mod imgio;
 mod pdf;
 mod svg;
 mod util;

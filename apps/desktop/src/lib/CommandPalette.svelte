@@ -4,6 +4,7 @@
   import { app } from "./store.svelte";
   import type { TargetInfo } from "./types";
   import { fuzzy } from "./util";
+  import { compressible } from "./store.svelte";
 
   let query = $state("");
   let active = $state(0);
@@ -43,6 +44,9 @@
       run: () => app.setAllTarget(t.format.id),
     }));
     const extra: Cmd[] = app.finishedCount ? [{ id: "copy-all", label: "Copy all results", hint: "Files to clipboard", run: () => app.copyAllResults() }] : [];
+    if (app.items.some((i) => i.format && compressible(i.format.id) && !i.busy)) {
+      extra.push({ id: "compress-all", label: "Compress all", hint: "Smaller files, same format", run: () => app.compressAll() });
+    }
     const all = [...base, ...extra, ...dyn];
     const q = query.trim();
     if (!q) return [...base, ...extra, ...dyn.slice(0, 5)];

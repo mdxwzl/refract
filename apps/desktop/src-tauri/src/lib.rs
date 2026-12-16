@@ -60,6 +60,8 @@ pub fn run() {
             commands::reveal_path,
             commands::copy_files,
             commands::paths_exist,
+            commands::compress_plan,
+            commands::compress_estimate,
             explorer::explorer_menu_enabled,
             explorer::set_explorer_menu,
             commands::thumbnail,

@@ -79,10 +79,33 @@ export interface JobSpec {
   to: string;
   options: Record<string, string>;
   outputDir?: string;
+  compress?: { level: number; gif?: GifOverrides };
+}
+export interface GifOverrides {
+  lossy?: number;
+  colors?: number;
+  keepEvery?: number;
+  scale?: number;
+}
+export interface GifSettings {
+  lossy: number;
+  colors: number;
+  keepEvery: number;
+  scale: number;
+}
+export interface CompressPlan {
+  detail: string;
+  gif: GifSettings | null;
+}
+export interface CompressEstimate {
+  bytes: number;
+  detail: string;
 }
 import type { PaletteId } from "./palettes";
 export interface Settings {
   theme: "system" | "light" | "dark";
+  /** last used compression level (0-100) */
+  compressLevel?: number;
   /** accent palette, default aurora */
   palette?: PaletteId;
   outputMode: "source" | "folder";

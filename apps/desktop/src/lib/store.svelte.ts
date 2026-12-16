@@ -2,7 +2,10 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import type { DownloadItem, FormatRef, HistoryEntry, Settings, Status, TargetInfo } from "./types";
+import type { DownloadItem, FormatRef, GifOverrides, HistoryEntry, Settings, Status, TargetInfo } from "./types";
+
+/** formats the compress feature handles */
+export const compressible = (id: string) => ["jpg", "png", "webp", "avif", "gif", "mp4", "mov", "mkv", "webm"].includes(id);
 
 export type ItemStatus = "idle" | "queued" | "running" | "done" | "error";
 
@@ -24,6 +27,10 @@ export class QueueItem {
   elapsedMs = $state(0);
   options = $state<Record<string, string>>({});
   thumb = $state<string | null>(null);
+  /** set while/after a same-format compression job */
+  compressing = $state(false);
+  /** size of the output file, when known */
+  outBytes = $state<number | null>(null);
 
   constructor(i: { path: string; name: string; size: number; format: FormatRef | null; error: string | null }) {
     this.path = i.path;
@@ -75,6 +82,8 @@ class AppStore {
   paletteOpen = $state(false);
   optionsFor = $state<string | null>(null);
   downloadOpen = $state(false);
+  /** queue item the compress view is open for */
+  compressFor = $state<string | null>(null);
   /** link pasted on the main view, picked up by the download view */
   pendingUrl = $state<string | null>(null);
   downloads = $state<DownloadItem[]>([]);
@@ -225,6 +234,8 @@ class AppStore {
       it.status = "queued";
       it.progress = 0;
       it.message = "";
+      it.compressing = false;
+      it.outBytes = null;
     }
     api
       .convert(
@@ -242,6 +253,40 @@ class AppStore {
         for (const it of run) this.fail(it, String(e), "other");
       });
   }
+  /** Compress files in place of their format: `<name>-compressed.<ext>`. */
+  startCompress(list: QueueItem[], level: number, gif?: GifOverrides) {
+    const run = list.filter((i) => i.format && compressible(i.format.id) && !i.busy);
+    if (!run.length) return;
+    this.batchOk = this.batchFail = 0;
+    for (const it of run) {
+      it.status = "queued";
+      it.progress = 0;
+      it.message = "";
+      it.compressing = true;
+      it.outBytes = null;
+    }
+    this.settings.compressLevel = level;
+    this.persist();
+    api
+      .convert(
+        run.map((it) => ({
+          id: it.id,
+          input: it.path,
+          from: it.format!.id,
+          to: it.format!.id,
+          options: {},
+          outputDir: this.outDir(),
+          compress: { level, gif: it.format!.id === "gif" ? gif : undefined },
+        })),
+        { overwrite: this.settings.overwrite, concurrency: this.settings.concurrency || undefined },
+      )
+      .catch((e) => {
+        for (const it of run) this.fail(it, String(e), "other");
+      });
+  }
+  compressAll() {
+    this.startCompress(this.items, this.settings.compressLevel ?? 50);
+  }
   cancel(item: QueueItem) {
     api.cancelJob(item.id);
   }
@@ -249,7 +294,8 @@ class AppStore {
     api.cancelAll();
   }
   retry(item: QueueItem) {
-    this.start([item]);
+    if (item.compressing) this.startCompress([item], this.settings.compressLevel ?? 50);
+    else this.start([item]);
   }
   remove(item: QueueItem) {
     if (item.busy) api.cancelJob(item.id);
@@ -375,14 +421,15 @@ class AppStore {
         it.progress = e.payload.progress;
       }
     });
-    await listen<{ id: string; outputs: string[]; elapsedMs: number }>("job-done", (e) => {
+    await listen<{ id: string; outputs: string[]; elapsedMs: number; outputBytes: number | null }>("job-done", (e) => {
       const it = this.byId.get(e.payload.id);
       if (!it) return;
       it.status = "done";
       it.progress = 1;
       it.outputs = e.payload.outputs;
+      it.outBytes = e.payload.outputBytes;
       it.elapsedMs = e.payload.elapsedMs;
-      this.addHistory({ kind: "convert", name: it.name, outputs: it.outputs, to: it.to ?? "", bytes: undefined });
+      this.addHistory({ kind: "convert", name: it.name, outputs: it.outputs, to: it.to ?? it.format?.id ?? "", bytes: it.outBytes ?? undefined });
       this.batchOk++;
       this.afterJob();
     });
