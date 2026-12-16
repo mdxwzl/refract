@@ -15,6 +15,7 @@ export const api = {
   installTool: (key: string) => invoke<void>("install_tool", { key }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  copyFiles: (paths: string[]) => invoke<void>("copy_files", { paths }),
   thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
   /** Resize + anchor the window; resolves to the max logical height. */
   fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),

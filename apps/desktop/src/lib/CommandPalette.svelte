@@ -41,9 +41,10 @@
       hint: t.format.name,
       run: () => app.setAllTarget(t.format.id),
     }));
-    const all = [...base, ...dyn];
+    const extra: Cmd[] = app.finishedCount ? [{ id: "copy-all", label: "Copy all results", hint: "Files to clipboard", run: () => app.copyAllResults() }] : [];
+    const all = [...base, ...extra, ...dyn];
     const q = query.trim();
-    if (!q) return [...base, ...dyn.slice(0, 5)];
+    if (!q) return [...base, ...extra, ...dyn.slice(0, 5)];
     return all
       .map((c) => ({ c, s: fuzzy(q, c.label, c.hint ?? "") }))
       .filter((x) => x.s >= 0)

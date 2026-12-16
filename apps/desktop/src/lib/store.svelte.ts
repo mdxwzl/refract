@@ -305,6 +305,20 @@ class AppStore {
     }
   }
 
+  /** Put files on the system clipboard so they can be pasted elsewhere. */
+  async copyFiles(paths: string[]) {
+    if (!paths.length) return;
+    try {
+      await api.copyFiles(paths);
+      this.toast("success", paths.length > 1 ? `Copied ${paths.length} files` : "Copied");
+    } catch (e) {
+      this.toast("error", String(e));
+    }
+  }
+  copyAllResults() {
+    return this.copyFiles(this.items.filter((i) => i.status === "done").flatMap((i) => i.outputs));
+  }
+
   // ---- tools
   async refreshStatus() {
     try {

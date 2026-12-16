@@ -57,6 +57,7 @@ pub fn run() {
             commands::install_tool,
             commands::open_path,
             commands::reveal_path,
+            commands::copy_files,
             commands::thumbnail,
             commands::initial_files,
             downloads::url_info,

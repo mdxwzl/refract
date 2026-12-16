@@ -460,6 +460,30 @@ pub fn reveal_path(handle: AppHandle, path: String) -> CmdResult<()> {
     handle.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+/// Put files on the clipboard so they can be pasted into Explorer, Discord, mail...
+#[tauri::command]
+pub fn copy_files(paths: Vec<String>) -> CmdResult<()> {
+    #[cfg(windows)]
+    {
+        use clipboard_win::{Clipboard, Setter, formats};
+        if paths.is_empty() {
+            return Err("Nothing to copy".into());
+        }
+        let missing = paths.iter().find(|p| !Path::new(p).exists());
+        if let Some(p) = missing {
+            return Err(format!("File no longer exists: {p}"));
+        }
+        let _clip = Clipboard::new_attempts(10).map_err(|e| format!("Clipboard is busy: {e}"))?;
+        clipboard_win::raw::empty().map_err(|e| format!("Could not copy: {e}"))?;
+        formats::FileList.write_clipboard(paths.as_slice()).map_err(|e| format!("Could not copy: {e}"))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = paths;
+        Err("Copying files is only supported on Windows".into())
+    }
+}
+
 #[tauri::command]
 pub async fn thumbnail(path: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {

@@ -26,3 +26,6 @@ serde_json.workspace = true
 which.workspace = true
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+
+[target.'cfg(windows)'.dependencies]
+clipboard-win = "5"
