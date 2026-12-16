@@ -128,7 +128,7 @@
 </script>
 
 <div class="stagger min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
-  <div class="search">
+  <div class="search !pr-0">
     <Link size={14} class="shrink-0 text-muted" />
     <input
       bind:this={inputEl}
@@ -139,7 +139,7 @@
       spellcheck="false"
       class="w-full bg-transparent outline-none placeholder:text-muted"
     />
-    <button onclick={paste} class="chip shrink-0">Paste</button>
+    <button onclick={paste} class="paste-btn" title="Paste from clipboard">Paste</button>
   </div>
 
   {#if ytMissing}
@@ -179,7 +179,7 @@
 
     <section>
       <h3 class="sect">Format</h3>
-      <div class="seg">
+      <div class="seg seg-snug">
         <button onclick={() => (kind = "video")} aria-pressed={kind === "video"}>MP4 · Video</button>
         <button onclick={() => (kind = "audio")} aria-pressed={kind === "audio"}>MP3 · Audio</button>
       </div>
@@ -193,7 +193,7 @@
 
     <section>
       <h3 class="sect">Quality</h3>
-      <div class="seg">
+      <div class="seg seg-compact">
         {#each qualities as [v, label] (v)}
           <button
             onclick={() => (kind === "video" ? (videoQ = v) : (audioQ = v))}
