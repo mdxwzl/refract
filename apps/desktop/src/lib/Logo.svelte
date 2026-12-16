@@ -6,9 +6,9 @@
 
 <svg data-tauri-drag-region class="shrink-0 {glow ? 'logo-glow' : 'logo'}" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
   <defs>
-    <linearGradient id="l{uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b5fd" /><stop offset="1" stop-color="#7c5cff" /></linearGradient>
-    <linearGradient id="r{uid}" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5f3fc" /><stop offset="1" stop-color="#22d3ee" /></linearGradient>
-    <linearGradient id="b{uid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d4cff" /><stop offset="1" stop-color="#2563eb" /></linearGradient>
+    <linearGradient id="l{uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color: var(--sp0)" /><stop offset="1" style="stop-color: var(--accent)" /></linearGradient>
+    <linearGradient id="r{uid}" x1="1" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--sp3l)" /><stop offset="1" style="stop-color: var(--sp3)" /></linearGradient>
+    <linearGradient id="b{uid}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color: var(--base)" /><stop offset="1" style="stop-color: var(--base2)" /></linearGradient>
   </defs>
   <g stroke-linejoin="round" stroke-width="1">
     <polygon points="12,2.5 2.5,21 12,16" fill="url(#l{uid})" stroke="url(#l{uid})" />

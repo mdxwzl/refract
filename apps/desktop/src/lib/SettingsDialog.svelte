@@ -3,6 +3,7 @@
   import { api } from "./api";
   import { app } from "./store.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
+  import { PALETTES } from "./palettes";
 
   $effect(() => {
     if (app.settingsOpen) app.refreshStatus();
@@ -27,6 +28,16 @@
     ["bottom-right", "Bottom right"],
   ] as const;
   const spotLabel = $derived(spots.find(([v]) => v === app.settings.corner)?.[1] ?? "Bottom right");
+  function accentKey(e: KeyboardEvent) {
+    const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = PALETTES.findIndex((p) => p.id === (app.settings.palette ?? "aurora"));
+    app.settings.palette = PALETTES[(i + d + PALETTES.length) % PALETTES.length].id;
+    save();
+    const group = (e.currentTarget as HTMLElement).parentElement!;
+    setTimeout(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
+  }
   const MAX_JOBS = 16;
   const SAFE_JOBS = 6;
   const jobs = $derived(app.settings.concurrency ?? 0);
@@ -45,6 +56,25 @@
               <button onclick={() => { app.settings.theme = v; save(); }} aria-pressed={app.settings.theme === v} title={label} aria-label={label} class="!flex items-center justify-center gap-1.5">
                 <Icon size={13} />{label}
               </button>
+            {/each}
+          </div>
+        </div>
+        <div class="row">
+          <span>Accent</span>
+          <div class="flex gap-2" role="radiogroup" aria-label="Accent">
+            {#each PALETTES as p (p.id)}
+              {@const on = (app.settings.palette ?? "aurora") === p.id}
+              <button
+                role="radio"
+                aria-checked={on}
+                tabindex={on ? 0 : -1}
+                title={p.name}
+                aria-label={p.name}
+                onclick={() => { app.settings.palette = p.id; save(); }}
+                onkeydown={accentKey}
+                class="swatch"
+                style="background: conic-gradient(from 200deg, {p.colors[0]}, {p.colors[1]}, {p.colors[2]}, {p.colors[0]})"
+              ></button>
             {/each}
           </div>
         </div>

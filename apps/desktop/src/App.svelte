@@ -34,6 +34,9 @@
   $effect(() => {
     document.documentElement.classList.toggle("dark", dark);
   });
+  $effect(() => {
+    document.documentElement.dataset.palette = app.settings.palette ?? "aurora";
+  });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
   type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download";

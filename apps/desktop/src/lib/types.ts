@@ -80,8 +80,11 @@ export interface JobSpec {
   options: Record<string, string>;
   outputDir?: string;
 }
+import type { PaletteId } from "./palettes";
 export interface Settings {
   theme: "system" | "light" | "dark";
+  /** accent palette, default aurora */
+  palette?: PaletteId;
   outputMode: "source" | "folder";
   outputDir: string;
   overwrite: boolean;
