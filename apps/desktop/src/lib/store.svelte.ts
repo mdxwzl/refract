@@ -193,6 +193,42 @@ class AppStore {
     }
   }
 
+  // ---- watch folders
+  syncWatch() {
+    api.setWatchRules($state.snapshot(this.settings.watchRules ?? [])).catch((e) => this.toast("error", String(e)));
+  }
+  async addWatchRule(to: string) {
+    const r = await openDialog({ directory: true, title: "Folder to watch" });
+    if (!r || typeof r !== "string") return;
+    this.settings.watchRules = [...(this.settings.watchRules ?? []), { folder: r, to, enabled: true }];
+    this.persist();
+    this.syncWatch();
+  }
+  removeWatchRule(i: number) {
+    this.settings.watchRules = (this.settings.watchRules ?? []).filter((_, k) => k !== i);
+    this.persist();
+    this.syncWatch();
+  }
+  toggleWatchRule(i: number) {
+    const r = this.settings.watchRules?.[i];
+    if (!r) return;
+    r.enabled = !r.enabled;
+    this.persist();
+    this.syncWatch();
+  }
+  private async watchedFile(path: string, to: string) {
+    const added = await this.addPaths([path]);
+    const it = added.find((a) => a.path === path);
+    if (!it?.format || it.busy) return;
+    const ts = await this.targetsFor(it.format.id);
+    if (!ts.some((t) => t.format.id === to && t.ready)) {
+      this.toast("info", `${it.name} cannot be converted to ${to.toUpperCase()}`);
+      return;
+    }
+    this.setTarget(it, to);
+    this.start([it]);
+  }
+
   // ---- targets
   targetsFor(formatId: string): Promise<TargetInfo[]> {
     let p = this.targetCache.get(formatId);
@@ -485,6 +521,8 @@ class AppStore {
         this.addPaths(p.paths);
       }
     });
+    await listen<{ path: string; to: string }>("watch-file", (e) => this.watchedFile(e.payload.path, e.payload.to));
+    if (this.settings.watchRules?.some((r) => r.enabled)) this.syncWatch();
     await listen<string[]>("open-files", (e) => this.addPaths(e.payload));
     if (this.settings.shortcut) api.setShortcut(this.settings.shortcut).catch((e) => this.toast("error", String(e)));
     this.refreshStatus();

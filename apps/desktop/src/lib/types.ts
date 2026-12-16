@@ -102,7 +102,14 @@ export interface CompressEstimate {
   detail: string;
 }
 import type { PaletteId } from "./palettes";
+export interface WatchRule {
+  folder: string;
+  /** target format id */
+  to: string;
+  enabled: boolean;
+}
 export interface Settings {
+  watchRules?: WatchRule[];
   theme: "system" | "light" | "dark";
   /** last used compression level (0-100) */
   compressLevel?: number;

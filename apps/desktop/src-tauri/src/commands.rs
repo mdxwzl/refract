@@ -317,6 +317,7 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
     let input = PathBuf::from(&job.input);
     let out_dir = job.output_dir.as_deref().filter(|s| !s.is_empty()).map(PathBuf::from);
     let output = pool.reserve(&default_output(&input, to, out_dir.as_deref()), overwrite);
+    crate::watch::note_output(&output);
     let from: Option<&'static str> = job.from.as_deref().and_then(format::get).map(|f| f.id);
     let req = ConvertRequest {
         input,
@@ -367,6 +368,7 @@ fn run_compress(pool: &Pool, handle: &AppHandle, job: Job, spec: CompressSpec, o
     let id = job.from.clone().unwrap_or_default();
     let out_dir = job.output_dir.as_deref().filter(|s| !s.is_empty()).map(PathBuf::from);
     let output = pool.reserve(&refract_compress::default_output(&input, out_dir.as_deref()), overwrite);
+    crate::watch::note_output(&output);
     let scratch = std::env::temp_dir().join(format!("refract-job-{}-{}", std::process::id(), job.id));
     let _ = std::fs::create_dir_all(&scratch);
     let started = Instant::now();

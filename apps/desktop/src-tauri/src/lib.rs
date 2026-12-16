@@ -5,6 +5,7 @@ mod downloads;
 mod explorer;
 mod jobs;
 mod tray;
+mod watch;
 mod window;
 
 use refract_core::Engine;
@@ -34,6 +35,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(state)
         .manage(downloads::Downloads::default())
+        .manage(watch::Watcher_::default())
         .setup(|app| {
             tray::init(app.handle())?;
             Ok(())
@@ -62,6 +64,7 @@ pub fn run() {
             commands::paths_exist,
             commands::compress_plan,
             commands::compress_estimate,
+            watch::set_watch_rules,
             explorer::explorer_menu_enabled,
             explorer::set_explorer_menu,
             commands::thumbnail,

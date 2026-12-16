@@ -3,6 +3,7 @@
   import { api } from "./api";
   import { app } from "./store.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
+  import { X } from "@lucide/svelte";
   import { PALETTES } from "./palettes";
 
   $effect(() => {
@@ -38,6 +39,12 @@
     const group = (e.currentTarget as HTMLElement).parentElement!;
     setTimeout(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
   }
+  let watchTo = $state("pdf");
+  let formatGroups = $state<{ label: string; ids: string[] }[]>([]);
+  $effect(() => {
+    if (app.settingsOpen && !formatGroups.length)
+      api.listFormats().then((g) => (formatGroups = g.map((c) => ({ label: c.label, ids: c.formats.map((f) => f.id) })))).catch(() => {});
+  });
   let explorer = $state(false);
   $effect(() => {
     if (app.settingsOpen) api.explorerMenuEnabled().then((v) => (explorer = v)).catch(() => {});
@@ -117,6 +124,33 @@
           <ShortcutInput />
         </div>
       </div>
+    </section>
+
+    <section>
+      <h3 class="sect">Watch folders</h3>
+      <div class="card divide-y divide-line">
+        {#each app.settings.watchRules ?? [] as r, i (r.folder + i)}
+          <div class="row !py-2">
+            <div class="min-w-0 flex-1">
+              <div class="truncate" title={r.folder}>{r.folder}</div>
+              <div class="text-[11px] text-muted">New files become {r.to.toUpperCase()}</div>
+            </div>
+            <button role="switch" aria-checked={r.enabled} aria-label="Watch {r.folder}" onclick={() => app.toggleWatchRule(i)} class="switch shrink-0"><span></span></button>
+            <button onclick={() => app.removeWatchRule(i)} class="ico-btn" title="Remove" aria-label="Remove rule"><X size={13} /></button>
+          </div>
+        {/each}
+        <div class="row">
+          <select bind:value={watchTo} class="field !w-[130px]" aria-label="Convert new files to">
+            {#each formatGroups as g (g.label)}
+              <optgroup label={g.label}>{#each g.ids as id (id)}<option value={id}>{id.toUpperCase()}</option>{/each}</optgroup>
+            {:else}
+              <option value="pdf">PDF</option>
+            {/each}
+          </select>
+          <button onclick={() => app.addWatchRule(watchTo)} class="chip shrink-0">Add folder…</button>
+        </div>
+      </div>
+      <p class="mt-1.5 px-1 text-[11px] leading-snug text-muted">New files that appear in a watched folder are converted automatically.</p>
     </section>
 
     <section>

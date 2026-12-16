@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CategoryGroup, CompressEstimate, CompressPlan, GifOverrides, DownloadExtra, DownloadKind, UrlInfo, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { CategoryGroup, CompressEstimate, CompressPlan, GifOverrides, DownloadExtra, DownloadKind, UrlInfo, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -22,6 +22,7 @@ export const api = {
   compressPlan: (format: string, level: number, gif?: GifOverrides) => invoke<CompressPlan>("compress_plan", { format, level, gif }),
   compressEstimate: (path: string, format: string, level: number, gif?: GifOverrides) =>
     invoke<CompressEstimate>("compress_estimate", { path, format, level, gif }),
+  setWatchRules: (rules: WatchRule[]) => invoke<void>("set_watch_rules", { rules }),
   thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
   /** Resize + anchor the window; resolves to the max logical height. */
   fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),
