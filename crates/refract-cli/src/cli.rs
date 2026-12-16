@@ -11,6 +11,7 @@ Examples:
   refract *.png --to webp -o quality=80       batch with options
   refract scan.png --to pdf -o via=tesseract  force a specific backend (see `refract route`)
   refract docs/ -r --to pdf -O out/           whole folder tree into out/
+  refract talk.mp4 --to srt -o model=small -o language=de   offline speech-to-text subtitles
   cat a.csv | refract - --from csv --to json  stdin to stdout
   refract formats png                         what can a PNG become?
   refract route docx epub                     how would it be converted?
@@ -85,6 +86,7 @@ Examples:
   refract convert 'photos/*.heic' --to jpg -o quality=90 -O out/
   refract convert in/ --recursive --to mp3 -j 4 --dry-run
   refract convert report.docx --to pdf --json
+  refract convert talk.mp4 --to srt -o model=small -o language=de   Whisper subtitles (`refract tools install whisper`)
 
 Exit codes: 0 ok, 1 some failed, 2 usage error, 3 tool missing, 130 cancelled.")]
 pub struct ConvertArgs {
@@ -246,6 +248,9 @@ pub enum ToolsCmd {
         /// Don't ask for confirmation.
         #[arg(short, long)]
         yes: bool,
+        /// For `whisper`: also download this speech model (tiny, base, small, medium). Default: base.
+        #[arg(long, value_name = "NAME")]
+        model: Option<String>,
     },
 }
 

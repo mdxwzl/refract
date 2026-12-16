@@ -19,6 +19,7 @@
   let trimEnd = $state("");
   let allOfPlaylist = $state(false);
   let subtitles = $state(false);
+  let whisper = $state(false);
   let inputEl = $state<HTMLInputElement>();
 
   const VIDEO_Q: [string, string][] = [["best", "Best"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]];
@@ -35,6 +36,7 @@
   const ytdlp = $derived(app.status?.tools.find((t) => t.key === "yt-dlp"));
   const ffmpeg = $derived(app.status?.tools.find((t) => t.key === "ffmpeg"));
   const ytMissing = $derived(!!app.status && (!ytdlp || !ytdlp.path));
+  const whisperTool = $derived(app.status?.tools.find((t) => t.key === "whisper"));
   const ffMissing = $derived(!!app.status && !!ffmpeg && !ffmpeg.path);
 
   onMount(() => {
@@ -108,7 +110,8 @@
       title: pl ? info!.playlist!.title : (info?.title ?? url.trim()),
       kind,
       quality,
-      convertTo: convertTo || null,
+      convertTo: whisper ? null : convertTo || null,
+      whisper: whisper && !!whisperTool?.path,
       extra: {
         start: trimStart.trim() || undefined,
         end: trimEnd.trim() || undefined,
@@ -234,6 +237,16 @@
         </div>
       {/if}
       <div class="row">
+        <div class="min-w-0">
+          <div>Subtitles from speech</div>
+          <div class="truncate text-[11px] text-muted">
+            {#if whisperTool && !whisperTool.path}Whisper is not installed (Settings, Engines){:else}Whisper, offline, saved as .srt{/if}
+          </div>
+        </div>
+        <button role="switch" aria-checked={whisper && !!whisperTool?.path} aria-label="Subtitles from speech" disabled={!whisperTool?.path}
+          onclick={() => (whisper = !whisper)} class="switch shrink-0"><span></span></button>
+      </div>
+      <div class="row">
         <span>Trim</span>
         <div class="flex shrink-0 items-center gap-1.5">
           <input bind:value={trimStart} placeholder="Start" aria-label="Trim start" class="field !w-[72px] text-center {badTime(trimStart) ? '!text-danger' : ''}" />
@@ -243,7 +256,7 @@
       </div>
       <div class="row">
         <span>Then convert to</span>
-        <select bind:value={convertTo} class="field !w-[120px]" aria-label="Then convert to">
+        <select bind:value={convertTo} disabled={whisper && !!whisperTool?.path} class="field !w-[120px]" aria-label="Then convert to">
           <option value="">Keep {keep}</option>
           {#each targets as t (t)}<option value={t}>{t.toUpperCase()}</option>{/each}
         </select>

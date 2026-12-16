@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -33,6 +33,16 @@
     if (item.format && !item.busy) {
       list.push({ label: item.status === "done" ? "Convert again to…" : "Convert to…", icon: Wand2, run: () => pick(r) });
       if (item.status !== "done") list.push({ label: "Options", icon: SlidersHorizontal, disabled: !item.to, run: () => (app.optionsFor = item.id) });
+    }
+    if (item.format && !item.busy && (item.format.category === "audio" || item.format.category === "video")) {
+      list.push({
+        label: "Generate subtitles (SRT)",
+        icon: Captions,
+        run: () => {
+          app.setTarget(item, "srt");
+          app.start([item]);
+        },
+      });
     }
     if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
     const fits = item.format && !item.busy ? app.presets.filter((p) => app.presetFits(p, item.format!.id)) : [];

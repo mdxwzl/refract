@@ -4,7 +4,7 @@ use anyhow::{Result, bail};
 use refract_core::{Availability, Category, Engine, Format, OptionKind, OptionSpec, Options, format, tools};
 use serde_json::json;
 use std::collections::HashSet;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 
 use crate::UsageError;
 use crate::cli::{FormatsArgs, InfoArgs, PresetCmd, RouteArgs, ToolsCmd};
@@ -335,11 +335,17 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
             }
             Ok(0)
         }
-        ToolsCmd::Install { key, yes } => {
+        ToolsCmd::Install { key, yes, model } => {
             let Some(t) = tools::info(key) else {
                 let keys: Vec<_> = tools::TOOLS.iter().map(|t| t.key).collect();
                 return Err(usage(format!("unknown tool '{key}' (known: {})", keys.join(", "))));
             };
+            if let Some(m) = model {
+                if key != "whisper" {
+                    return Err(usage("--model only applies to `whisper`"));
+                }
+                return install_whisper_model_cmd(m);
+            }
             if let Some(p) = tools::find(key) {
                 println!("{} is already installed at {}", t.name, p.display());
                 return Ok(0);
@@ -364,6 +370,43 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                     Ok(1)
                 }
             }
+        }
+    }
+}
+
+/// `refract tools install whisper --model small`: installs whisper first when it is missing.
+fn install_whisper_model_cmd(model: &str) -> Result<i32> {
+    use refract_external::install;
+    let mut last = -1i32;
+    let mut show = |f: f32| {
+        let pct = (f * 100.0) as i32;
+        if pct / 5 != last / 5 && std::io::stderr().is_terminal() {
+            eprint!("\r  downloading {pct:>3}%");
+            last = pct;
+        }
+    };
+    let res = if tools::find("whisper").is_none() {
+        install::install_whisper(&mut show).and_then(|a| {
+            if model == refract_external::whisper::DEFAULT_MODEL {
+                Ok(a)
+            } else {
+                install::install_whisper_model(model, &mut show)
+            }
+        })
+    } else {
+        install::install_whisper_model(model, &mut show)
+    };
+    if last >= 0 {
+        eprintln!();
+    }
+    match res {
+        Ok(msg) => {
+            println!("{} {msg}", green("✓"));
+            Ok(0)
+        }
+        Err(e) => {
+            eprintln!("{} {e}", ui::err_label());
+            Ok(1)
         }
     }
 }

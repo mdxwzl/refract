@@ -1,5 +1,5 @@
 //! Backends that drive external command-line tools (FFmpeg, LibreOffice,
-//! Pandoc, Calibre, Ghostscript, Inkscape, ImageMagick, 7-Zip, Tesseract).
+//! Pandoc, Calibre, Ghostscript, Inkscape, ImageMagick, 7-Zip, Tesseract, Whisper).
 //!
 //! Every backend discovers its tool through [`refract_core::tools`], never spawns a
 //! shell, and builds its argument vector in a pure `build_args` function so the
@@ -21,6 +21,7 @@ mod libreoffice;
 mod pandoc;
 mod sevenzip;
 mod tesseract;
+pub mod whisper;
 
 /// All backends provided by this crate.
 pub fn backends() -> Vec<BackendRef> {
@@ -35,6 +36,7 @@ pub fn backends() -> Vec<BackendRef> {
         Arc::new(imagemagick::ImageMagick),
         Arc::new(sevenzip::SevenZip),
         Arc::new(tesseract::Tesseract),
+        Arc::new(whisper::Whisper),
     ]
 }
 
@@ -141,6 +143,6 @@ mod tests {
             assert!(ids.insert(b.id()), "duplicate id {}", b.id());
             testutil::assert_edges_known(b.as_ref());
         }
-        assert_eq!(bs.len(), 9);
+        assert_eq!(bs.len(), 10);
     }
 }

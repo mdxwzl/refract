@@ -11,7 +11,7 @@ pub fn can_install(key: &str) -> bool {
     match tools::info(key) {
         Some(t) if t.winget_id.is_some() => which_on_path("winget"),
         Some(t) if t.key == "gs" => which_on_path("curl") && which_on_path("powershell"),
-        Some(t) if t.key == "gifsicle" => which_on_path("curl") && which_on_path("tar"),
+        Some(t) if t.key == "gifsicle" || t.key == "whisper" => which_on_path("curl") && which_on_path("tar"),
         _ => false,
     }
 }
@@ -36,6 +36,9 @@ pub fn install_tool(key: &str) -> Result<String> {
     }
     if info.key == "gifsicle" {
         return install_gifsicle();
+    }
+    if info.key == "whisper" {
+        return install_whisper(&mut |_| {});
     }
     let Some(id) = info.winget_id else {
         return Err(Error::Unsupported(format!("install {} from {}", info.name, info.homepage)));
@@ -157,6 +160,137 @@ fn install_gifsicle() -> Result<String> {
     Ok("Installed Gifsicle".into())
 }
 
+const WHISPER_RELEASES: &str = "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=15";
+
+/// The model download URL on Hugging Face.
+fn whisper_model_url(name: &str) -> String {
+    format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{name}.bin")
+}
+
+/// Picks the CPU build (`whisper-bin-x64.zip`) from the newest release that has one. The `latest` release often
+/// has no binaries attached (they are built per-commit), so the list of releases is scanned newest first.
+fn whisper_asset(json: &str) -> Option<String> {
+    json.split("\"browser_download_url\"").skip(1).find_map(|rest| {
+        let start = rest.find('"')? + 1;
+        let end = start + rest[start..].find('"')?;
+        let url = &rest[start..end];
+        url.ends_with("/whisper-bin-x64.zip").then(|| url.to_string())
+    })
+}
+
+fn curl_args(extra: &[&str]) -> std::process::Command {
+    let mut c = tools::command(std::path::Path::new("curl"));
+    c.args(["-sSLf", "--retry", "2", "-H", "User-Agent: refract"]).args(extra).stdin(Stdio::null());
+    c
+}
+
+/// Download the Windows CPU build of whisper.cpp and the default model into refract's tools folder.
+/// `progress` receives 0.0..=1.0 over the whole installation.
+pub fn install_whisper(progress: &mut dyn FnMut(f32)) -> Result<String> {
+    if !cfg!(windows) {
+        return Err(Error::Unsupported("install whisper.cpp from https://github.com/ggml-org/whisper.cpp".into()));
+    }
+    let run = |mut c: std::process::Command| -> Result<Vec<u8>> {
+        let out =
+            c.output().map_err(|e| Error::tool("curl", format!("could not start curl ({e}). Is it installed?")))?;
+        if !out.status.success() {
+            return Err(Error::tool("curl", crate::tail_lines(&String::from_utf8_lossy(&out.stderr), 4)));
+        }
+        Ok(out.stdout)
+    };
+    let json = String::from_utf8_lossy(&run(curl_args(&[WHISPER_RELEASES]))?).into_owned();
+    let url = whisper_asset(&json)
+        .ok_or_else(|| Error::tool("whisper", "no Windows build (whisper-bin-x64.zip) found in the recent releases"))?;
+    let dest = tools::managed_dir().ok_or_else(|| Error::tool("whisper", "no data folder available"))?.join("whisper");
+    let tmp = std::env::temp_dir().join(format!("refract-whisper-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    let result = (|| -> Result<()> {
+        let zip = tmp.join("whisper.zip");
+        progress(0.02);
+        let zip_s = zip.to_string_lossy().into_owned();
+        run(curl_args(&["-o", &zip_s, &url]))?;
+        progress(0.1);
+        let unpacked = tmp.join("x");
+        std::fs::create_dir_all(&unpacked)?;
+        let mut tar = tools::command(std::path::Path::new("tar"));
+        tar.arg("-xf").arg(&zip).arg("-C").arg(&unpacked).stdin(Stdio::null());
+        let out = tar.output().map_err(|e| Error::tool("tar", format!("could not unpack the download ({e})")))?;
+        if !out.status.success() {
+            return Err(Error::tool("tar", crate::tail_lines(&String::from_utf8_lossy(&out.stderr), 4)));
+        }
+        let cli = find_file(&unpacked, "whisper-cli.exe", 3)
+            .ok_or_else(|| Error::tool("whisper", "whisper-cli.exe is missing from the download"))?;
+        // The exe needs the DLLs next to it, so move the whole folder.
+        let src = cli.parent().unwrap_or(&unpacked).to_path_buf();
+        std::fs::create_dir_all(&dest)?;
+        for e in std::fs::read_dir(&src)?.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+            let keep = p.is_file() && (name.ends_with(".dll") || name == "whisper-cli.exe");
+            if keep {
+                std::fs::copy(&p, dest.join(e.file_name()))?;
+            }
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result?;
+    tools::clear_cache();
+    progress(0.15);
+    if !crate::whisper::model_installed(crate::whisper::DEFAULT_MODEL) {
+        install_whisper_model(crate::whisper::DEFAULT_MODEL, &mut |f| progress(0.15 + 0.85 * f))?;
+    }
+    progress(1.0);
+    Ok(format!("Installed Whisper with the {} model", crate::whisper::DEFAULT_MODEL))
+}
+
+/// Download one ggml model (`tiny`, `base`, `small`, `medium`) into `<tools>/whisper/models/`.
+/// `progress` receives 0.0..=1.0 (estimated from the file size on disk).
+pub fn install_whisper_model(name: &str, progress: &mut dyn FnMut(f32)) -> Result<String> {
+    let Some(&(_, expected)) = crate::whisper::MODELS.iter().find(|(n, _)| *n == name) else {
+        return Err(Error::Unsupported(format!("unknown Whisper model '{name}' (tiny, base, small, medium)")));
+    };
+    let dir = crate::whisper::models_dir().ok_or_else(|| Error::tool("whisper", "no data folder available"))?;
+    std::fs::create_dir_all(&dir)?;
+    let target = dir.join(format!("ggml-{name}.bin"));
+    if crate::whisper::model_installed(name) {
+        return Ok(format!("The {name} model is already installed"));
+    }
+    let part = dir.join(format!("ggml-{name}.bin.part"));
+    let _ = std::fs::remove_file(&part);
+    let part_s = part.to_string_lossy().into_owned();
+    let mut cmd = curl_args(&["-o", &part_s, &whisper_model_url(name)]);
+    cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| Error::tool("curl", format!("could not start curl ({e})")))?;
+    let mut stderr = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(e) = stderr.as_mut() {
+            let _ = std::io::Read::read_to_string(e, &mut s);
+        }
+        s
+    });
+    let status = loop {
+        match child.try_wait()? {
+            Some(s) => break s,
+            None => {
+                let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                progress((got as f64 / expected as f64).min(0.99) as f32);
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+    };
+    let err = reader.join().unwrap_or_default();
+    if !status.success() {
+        let _ = std::fs::remove_file(&part);
+        return Err(Error::tool("curl", crate::tail_lines(&err, 4)));
+    }
+    std::fs::rename(&part, &target)?;
+    progress(1.0);
+    Ok(format!("Installed the {name} model"))
+}
+
 fn find_file(dir: &std::path::Path, name: &str, depth: u32) -> Option<std::path::PathBuf> {
     for e in std::fs::read_dir(dir).ok()?.flatten() {
         let p = e.path();
@@ -242,6 +376,17 @@ mod tests {
             Some("https://eternallybored.org/misc/gifsicle/releases/gifsicle-1.97-win64.zip")
         );
         assert_eq!(gifsicle_asset("<a href=\"x.zip\">", GIFSICLE_PAGE), None);
+    }
+
+    #[test]
+    fn picks_the_whisper_cpu_zip_from_the_newest_release_that_has_one() {
+        let json = r#"[{"tag_name":"v1.9.6","assets":[]},{"assets":[
+            {"browser_download_url":"https://github.com/x/b5907/whisper-bin-Win32.zip"},
+            {"browser_download_url":"https://github.com/x/b5907/whisper-bin-x64.zip"}]},
+            {"assets":[{"browser_download_url":"https://github.com/x/b5454/whisper-bin-x64.zip"}]}]"#;
+        assert_eq!(whisper_asset(json).as_deref(), Some("https://github.com/x/b5907/whisper-bin-x64.zip"));
+        assert_eq!(whisper_asset("[]"), None);
+        assert!(whisper_model_url("small").ends_with("/resolve/main/ggml-small.bin"));
     }
 
     #[test]

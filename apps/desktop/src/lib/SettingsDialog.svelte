@@ -12,6 +12,7 @@
   function save() {
     app.persist();
   }
+  const WHISPER_MODELS: [string, string][] = [["tiny", "78 MB"], ["base", "148 MB"], ["small", "488 MB"], ["medium", "1.5 GB"]];
   const themes = [
     ["system", "System", Monitor],
     ["light", "Light", Sun],
@@ -301,6 +302,22 @@
                 <button onclick={() => api.openPath(t.homepage)} class="flex shrink-0 items-center gap-1 text-[11px] text-muted hover:text-fg">Website <ExternalLink size={10} /></button>
               {/if}
             </div>
+            {#if t.key === "whisper" && t.path}
+              <div class="row !py-2 flex-wrap !justify-start gap-1.5">
+                <span class="mr-1 text-[11px] text-muted">Models</span>
+                {#each WHISPER_MODELS as [m, size] (m)}
+                  {@const have = app.status.whisperModels.includes(m)}
+                  {@const key = `whisper-model:${m}`}
+                  {#if have}
+                    <span class="flex h-6 items-center gap-1 rounded-md bg-fg/5 px-2 text-[11px]"><Check size={11} class="text-ok" />{m}</span>
+                  {:else}
+                    <button onclick={() => app.install(key)} disabled={app.installing.includes(key)} class="chip !h-6 !gap-1 !px-2 !text-[11px]" title="Download the {m} model ({size})">
+                      {#if app.installing.includes(key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === key && app.installProgress[key] != null ? Math.round(app.installProgress[key] * 100) + "%" : "Queued"}{:else}<Download size={11} />{m} · {size}{/if}
+                    </button>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
           {/each}
         </div>
         <p class="mt-2 px-1 text-[11px] leading-snug text-muted">

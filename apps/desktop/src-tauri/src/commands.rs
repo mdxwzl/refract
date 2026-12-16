@@ -483,6 +483,8 @@ pub struct Status {
     tools: Vec<ToolStatus>,
     winget: bool,
     cpus: usize,
+    /// Whisper models present on disk (`tiny`, `base`, ...).
+    whisper_models: Vec<&'static str>,
 }
 
 #[tauri::command]
@@ -506,7 +508,13 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
                 }
             })
             .collect();
-        Status { backends, tools, winget, cpus: default_concurrency() }
+        Status {
+            backends,
+            tools,
+            winget,
+            cpus: default_concurrency(),
+            whisper_models: refract_external::whisper::installed_models(),
+        }
     })
     .await
     .map_err(join_err)
@@ -519,11 +527,35 @@ struct Installed {
     message: String,
 }
 
+#[derive(Serialize, Clone)]
+struct InstallProgress {
+    key: String,
+    progress: f32,
+}
+
 #[tauri::command]
 pub fn install_tool(handle: AppHandle, state: State<'_, AppState>, key: String) {
     let engine = state.engine.clone();
     std::thread::spawn(move || {
-        let res = refract_external::install::install_tool(&key).map_err(|e| e.to_string());
+        let report = |f: f32| {
+            let _ = handle.emit("tool-install-progress", InstallProgress { key: key.clone(), progress: f });
+        };
+        let res = match key.strip_prefix("whisper-model:") {
+            // A speech model for an already installed Whisper (installs Whisper first if it is missing).
+            Some(model) => {
+                let model = model.to_string();
+                if tools::find("whisper").is_none() {
+                    refract_external::install::install_whisper(&mut |f| report(f * 0.5)).and_then(|_| {
+                        refract_external::install::install_whisper_model(&model, &mut |f| report(0.5 + f * 0.5))
+                    })
+                } else {
+                    refract_external::install::install_whisper_model(&model, &mut |f| report(f))
+                }
+            }
+            None if key == "whisper" => refract_external::install::install_whisper(&mut |f| report(f)),
+            None => refract_external::install::install_tool(&key),
+        }
+        .map_err(|e| e.to_string());
         if res.is_ok() {
             engine.write().unwrap().refresh();
         }

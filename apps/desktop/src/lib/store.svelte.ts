@@ -104,6 +104,8 @@ class AppStore {
   downloads = $state<DownloadItem[]>([]);
   status = $state.raw<Status | null>(null);
   installing = $state<string[]>([]);
+  /** 0..1 progress of the running install (Whisper and its models report it) */
+  installProgress = $state<Record<string, number>>({});
   /** bumped when tools change so cached targets are reloaded */
   toolsVersion = $state(0);
   /** max logical window height reported by the shell; the list scrolls past it */
@@ -467,7 +469,7 @@ class AppStore {
   }
 
   // ---- downloads
-  startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null; extra?: DownloadExtra }) {
+  startDownload(d: { url: string; title: string; kind: DownloadItem["kind"]; quality: string; convertTo: string | null; whisper?: boolean; extra?: DownloadExtra }) {
     const { extra, ...rest } = d;
     const item: DownloadItem = { id: crypto.randomUUID(), ...rest, progress: 0, status: "running", playlist: !!extra?.playlist };
     this.downloads.unshift(item);
@@ -495,7 +497,11 @@ class AppStore {
     this.addHistory({ kind: "download", name: it.title, outputs: [path], to: path.split(".").pop()?.toLowerCase() ?? "" });
     const added = await this.addPaths([path]);
     const q = added.find((a) => a.path === path) ?? added[0];
-    if (it.convertTo && q && q.format) {
+    if (it.whisper && q && q.format && (q.format.category === "audio" || q.format.category === "video")) {
+      this.setTarget(q, "srt");
+      this.start([q]);
+      this.toast("info", `Downloaded ${it.title}, writing subtitles with Whisper`);
+    } else if (it.convertTo && q && q.format) {
       this.setTarget(q, it.convertTo);
       this.start([q]);
       this.toast("success", `Downloaded ${it.title}, converting to ${it.convertTo.toUpperCase()}`);
@@ -558,6 +564,7 @@ class AppStore {
   }
   private installDone(key: string) {
     this.installing = this.installing.filter((k) => k !== key);
+    delete this.installProgress[key];
     if (this.installing.length) this.runInstall(this.installing[0]);
   }
 
@@ -620,6 +627,9 @@ class AppStore {
       it.status = e.payload.cancelled ? "cancelled" : "error";
       it.message = e.payload.message;
       if (!e.payload.cancelled) this.toast("error", e.payload.message);
+    });
+    await listen<{ key: string; progress: number }>("tool-install-progress", (e) => {
+      this.installProgress[e.payload.key] = e.payload.progress;
     });
     await listen<{ key: string; ok: boolean; message: string }>("tool-installed", (e) => {
       this.installDone(e.payload.key);

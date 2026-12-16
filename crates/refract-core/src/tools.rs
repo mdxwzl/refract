@@ -143,6 +143,15 @@ pub const TOOLS: &[ToolInfo] = &[
         unlocks: "much smaller GIFs (lossy compression, optimisation)",
     },
     ToolInfo {
+        key: "whisper",
+        name: "Whisper (whisper.cpp)",
+        exe_names: &["whisper-cli"],
+        known_paths: &[],
+        homepage: "https://github.com/ggml-org/whisper.cpp",
+        winget_id: None, // refract-external installs the official Windows build plus the base model
+        unlocks: "Subtitles and transcripts from speech, offline",
+    },
+    ToolInfo {
         key: "inkscape",
         name: "Inkscape",
         exe_names: &["inkscape"],
@@ -247,6 +256,12 @@ fn locate(info: &ToolInfo) -> Option<PathBuf> {
             if let Some(p) = find_in_tree(&dir, &exe(name), 4) {
                 return Some(p);
             }
+        }
+        // Older whisper.cpp builds call the CLI `main`; only trust that name inside our own install dir.
+        if info.key == "whisper"
+            && let Some(p) = find_in_tree(&dir, &exe("main"), 4)
+        {
+            return Some(p);
         }
     }
     // 3. sidecar next to current exe (Tauri bundles sidecars as `<name>-<triple>.exe` or `<name>.exe`)
@@ -375,6 +390,9 @@ pub fn command(program: &Path) -> Command {
 /// First line of `<tool> --version` (or `-version` for ffmpeg).
 pub fn version(key: &str) -> Option<String> {
     let path = find(key)?;
+    if key == "whisper" {
+        return None; // whisper-cli has no --version flag
+    }
     if key == "soffice" {
         // `soffice --version` on Windows is a GUI binary that allocates its own console window and waits for
         // Enter, so read the version from `program/bootstrap.ini` instead of running it.
@@ -395,6 +413,10 @@ pub fn version(key: &str) -> Option<String> {
 /// Install hint for an [`Availability::Missing`](crate::Availability).
 pub fn install_hint(key: &str) -> String {
     match info(key) {
+        Some(t) if t.key == "whisper" && cfg!(windows) => {
+            "Install it with `refract tools install whisper` or from Settings (downloads whisper.cpp and a model)"
+                .to_string()
+        }
         Some(t) => match t.winget_id {
             Some(id) if cfg!(windows) => {
                 format!("Install it with `refract tools install {}` (winget {id}) or from {}", t.key, t.homepage)

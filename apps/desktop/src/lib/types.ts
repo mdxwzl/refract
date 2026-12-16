@@ -71,6 +71,7 @@ export interface Status {
   tools: ToolStatus[];
   winget: boolean;
   cpus: number;
+  whisperModels: string[];
 }
 export interface JobSpec {
   id: string;
@@ -178,6 +179,8 @@ export interface DownloadItem {
   kind: DownloadKind;
   quality: string;
   convertTo: string | null;
+  /** generate an SRT with Whisper once the download is done */
+  whisper?: boolean;
   progress: number;
   status: "running" | "done" | "error" | "cancelled";
   path?: string;
