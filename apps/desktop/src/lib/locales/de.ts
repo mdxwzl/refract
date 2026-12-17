@@ -306,7 +306,7 @@ export const de: Record<keyof Dict, string> = {
   "image.background": "Hintergrund",
   "image.remove_bg": "Hintergrund entfernen",
   "image.bg_model_hint": "Braucht ein kleines Modell (4,7 MB), das einmal geladen und lokal auf diesem PC ausgeführt wird.",
-  "image.bg_transparent": "Transparent",
+  "image.bg_transparent": "Ohne",
   "image.bg_white": "Weiß",
   "image.bg_colour": "Farbe",
   "image.bg_colour_aria": "Hintergrundfarbe",
@@ -340,6 +340,8 @@ export const de: Record<keyof Dict, string> = {
   "image.ocr_copy": "Kopieren",
   "image.ocr_copied": "Text kopiert",
   "image.ocr_clear": "Leeren",
+  "image.aspect_free": "Frei",
+  "image.crop_start": "Bild zuschneiden",
   "image.saving": "Speichert…",
 
   // ---- audio ----

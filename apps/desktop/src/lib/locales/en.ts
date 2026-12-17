@@ -305,7 +305,7 @@ export const en = {
   "image.background": "Background",
   "image.remove_bg": "Remove background",
   "image.bg_model_hint": "Needs a small model (4.7 MB), downloaded once and run on this PC.",
-  "image.bg_transparent": "Transparent",
+  "image.bg_transparent": "None",
   "image.bg_white": "White",
   "image.bg_colour": "Colour",
   "image.bg_colour_aria": "Background colour",
@@ -339,6 +339,8 @@ export const en = {
   "image.ocr_copy": "Copy",
   "image.ocr_copied": "Text copied",
   "image.ocr_clear": "Clear",
+  "image.aspect_free": "Free",
+  "image.crop_start": "Crop picture",
   "image.saving": "Saving…",
 
   // ---- audio ----

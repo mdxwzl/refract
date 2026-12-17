@@ -101,10 +101,6 @@
     crop = null;
   }
   function startCrop(id: string) {
-    if (crop && aspect === id) {
-      crop = null; // clicking the active chip turns cropping off
-      return;
-    }
     aspect = id;
     const r = ASPECTS.find((a) => a.id === id)?.r ?? null;
     let w = dispW * 0.8;
@@ -557,18 +553,18 @@
     <section>
       <h3 class="sect">{t("image.crop")}</h3>
       <div class="card space-y-2 px-3 py-2.5">
-        <div class="flex items-center gap-1.5">
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {#each ASPECTS as a (a.id)}
-              <button onclick={() => startCrop(a.id)} disabled={busy} class="chip !h-6 !px-2.5 !text-[11px] {crop && aspect === a.id ? 'is-set' : ''}" aria-pressed={!!crop && aspect === a.id}>{a.id}</button>
-            {/each}
+        {#if crop}
+          <div class="flex items-start gap-1.5">
+            <div class="flex min-w-0 flex-1 flex-wrap gap-1">
+              {#each [FREE, ...ASPECTS] as a (a.id)}
+                <button onclick={() => startCrop(a.id)} disabled={busy} class="chip !h-6 !px-2 !text-[11px] {aspect === a.id ? 'is-set' : ''}" aria-pressed={aspect === a.id}>{a.id === "free" ? t("image.aspect_free") : a.id}</button>
+              {/each}
+            </div>
+            <button onclick={() => (crop = null)} class="ico-btn shrink-0" title={t("image.crop_remove")} aria-label={t("image.crop_remove")}><X size={13} /></button>
           </div>
-          {#if crop}
-            <button onclick={() => (crop = null)} class="chip !h-6 shrink-0 !gap-1 !px-2.5 !text-[11px]" title={t("image.crop_remove")}><X size={12} />{t("image.crop_off")}</button>
-          {:else}
-            <button onclick={() => startCrop(FREE.id)} disabled={busy} class="chip !h-6 shrink-0 !gap-1 !px-2.5 !text-[11px]"><Crop size={12} />{t("image.crop")}</button>
-          {/if}
-        </div>
+        {:else}
+          <button onclick={() => startCrop(FREE.id)} disabled={busy} class="chip w-full justify-center"><Crop size={13} />{t("image.crop_start")}</button>
+        {/if}
         {#if cropPx}<p class="text-[10.5px] text-muted"><span class="tabular-nums">{t("image.crop_info", { w: cropPx.w, h: cropPx.h, x: cropPx.x, y: cropPx.y })}</span> {t("image.crop_drag")}</p>{/if}
       </div>
     </section>
