@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { setLanguage, t, type LanguageSetting, type TKey } from "./i18n.svelte";
   import { tOr } from "./tOr";
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
@@ -157,9 +158,7 @@
         </div>
         <div class="row">
           <span>{t("settings.language")}</span>
-          <select class="field !w-[140px]" aria-label={t("settings.language")} value={app.settings.language ?? "auto"} onchange={(e) => { app.settings.language = e.currentTarget.value as LanguageSetting; save(); }}>
-            {#each LANGUAGES as [v, label] (v)}<option value={v}>{t(label)}</option>{/each}
-          </select>
+          <Select class="!w-[140px]" ariaLabel={t("settings.language")} value={app.settings.language ?? "auto"} onchange={(v) => { app.settings.language = v as LanguageSetting; save(); }} options={LANGUAGES.map(([v, label]) => ({ value: v, label: t(label) }))} />
         </div>
         <div class="row">
           <div class="min-w-0">
@@ -234,13 +233,7 @@
           </div>
         {/each}
         <div class="row">
-          <select bind:value={watchTo} class="field !w-[130px]" aria-label={t("settings.watch_convert_to")}>
-            {#each formatGroups as g (g.label)}
-              <optgroup label={g.label}>{#each g.ids as id (id)}<option value={id}>{id.toUpperCase()}</option>{/each}</optgroup>
-            {:else}
-              <option value="pdf">PDF</option>
-            {/each}
-          </select>
+          <Select bind:value={watchTo} class="!w-[130px]" ariaLabel={t("settings.watch_convert_to")} options={formatGroups.length ? formatGroups.flatMap((g) => g.ids.map((id) => ({ value: id, label: id.toUpperCase() }))) : [{ value: "pdf", label: "PDF" }]} />
           <button onclick={() => app.addWatchRule(watchTo)} class="chip shrink-0">{t("settings.watch_add")}</button>
         </div>
       </div>

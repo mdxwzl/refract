@@ -1,10 +1,12 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { t } from "./i18n.svelte";
   import { friendlyError } from "./errors";
   import { optLabel, optHelp, optChoice } from "./tOr";
   import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import MediaPreview from "./MediaPreview.svelte";
   import FilePick from "./FilePick.svelte";
   import OutputLoc from "./OutputLoc.svelte";
   import PresetSave from "./PresetSave.svelte";
@@ -151,8 +153,16 @@
     const o = $state.snapshot(opts);
     app.settings.compressOpts = { ...(app.settings.compressOpts ?? {}), [fid]: o };
     app.startCompress([item], level, o);
-    app.go("files");
-    app.compressFor = null;
+  }
+  const previewable = $derived(["gif", "jpg", "png", "webp", "avif", "mp4", "webm", "mkv", "mov", "m4v"].includes(fid));
+  const resultSide = $derived(item && item.compressing && item.status === "done" && item.outputs[0] ? { path: item.outputs[0], bytes: item.outBytes } : null);
+  /** Only drops the result from this view; the compressed file stays on disk. */
+  function backToOriginal() {
+    if (!item) return;
+    item.status = "idle";
+    item.outputs = [];
+    item.outBytes = null;
+    item.compressing = false;
   }
   const alternatives: Record<string, [string, string][]> = {
     gif: [["mp4", "MP4"], ["webm", "WebM"]],
@@ -191,9 +201,17 @@
         {#if estimating}<LoaderCircle size={12} class="mr-1 inline animate-spin" />{/if}
         {#if est !== null}{formatBytes(item.size)} → <b class="font-semibold text-fg">{formatBytes(est)}</b>{#if saved !== null} <span class="{saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>{/if}{/if}
       </div>
-      <button onclick={run} class="btn-primary shrink-0"><FoldVertical size={14} />{t("compress.run")}</button>
+      {#if item.busy}
+        <button onclick={() => app.cancel(item)} class="chip shrink-0">{t("common.cancel")}</button>
+      {/if}
+      <button onclick={run} disabled={item.busy} class="btn-primary shrink-0">
+        {#if item.busy}<LoaderCircle size={14} class="animate-spin" />{Math.round(item.progress * 100)}%{:else}<FoldVertical size={14} />{t("compress.run")}{/if}
+      </button>
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
+    {#if previewable}
+      <MediaPreview original={{ path: item.path, bytes: item.size }} result={resultSide} onrevert={backToOriginal} />
+    {/if}
     <div class="card px-3 py-3">
       <div class="flex items-baseline justify-between">
         <span class="text-[12px] font-medium">{t("compress.title")}</span>
@@ -278,7 +296,7 @@
               <div class="col-span-2">
                 <div class="mb-1 flex items-center justify-between">
                   <label for={"c-" + s.key} class="text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</label>
-                  <span class="badge-val tabular-nums">{val(s)}</span>
+                  <span class="badge-val tabular-nums">{val(s) === "0" && /^0 = /.test(s.help ?? "") ? t("common.auto") : val(s)}</span>
                 </div>
                 <input
                   id={"c-" + s.key}
@@ -301,9 +319,7 @@
             {:else if s.kind.type === "choice"}
               <div class="min-w-0">
                 <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</label>
-                <select id={"c-" + s.key} class="field" value={val(s)} onchange={(e) => setOpt(s.key, e.currentTarget.value)}>
-                  {#each s.kind.values as [v, label] (v)}<option value={v}>{optChoice(s.key, v, label)}</option>{/each}
-                </select>
+                <Select id={"c-" + s.key} value={val(s)} onchange={(v) => setOpt(s.key, v)} options={s.kind.values.map(([v, label]) => ({ value: v, label: optChoice(s.key, v, label) }))} />
               </div>
             {:else}
               <div class="min-w-0">

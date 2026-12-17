@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { friendlyError } from "./errors";
   import { listen } from "@tauri-apps/api/event";
   import { open as openDialog } from "@tauri-apps/plugin-dialog";
   import { AudioLines, Captions, Gauge, LoaderCircle, RotateCw, Scissors, VolumeX } from "@lucide/svelte";
   import { api } from "./api";
+  import MediaPreview from "./MediaPreview.svelte";
   import FilePick from "./FilePick.svelte";
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
@@ -25,6 +27,7 @@
     info = null;
     error = "";
     last = [];
+    result = null;
     api
       .videoInfo(p)
       .then((i) => {
@@ -89,6 +92,8 @@
   let progress = $state(0);
   let jobId = "";
   let last = $state<string[]>([]);
+  /** the latest video / GIF result, shown against the original; the file itself is never touched */
+  let result = $state<{ path: string; bytes: number | null } | null>(null);
   $effect(() => {
     let off: (() => void) | undefined;
     let dead = false;
@@ -109,6 +114,7 @@
     try {
       const r = await api.videoRun({ ...req, id: jobId, outputDir: app.outDir(), overwrite: app.settings.overwrite } as VideoRequest);
       last = r.outputs;
+      result = /\.(mp4|webm|mkv|mov|m4v|gif)$/i.test(r.outputs[0] ?? "") ? { path: r.outputs[0], bytes: r.outputBytes ?? null } : null;
       app.addHistory({ kind: "convert", name: basename(path), outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
       app.toast("success", `${t(label)}: ${basename(r.outputs[0])} (${r.summary}${r.outputBytes ? `, ${formatBytes(r.outputBytes)}` : ""})`);
     } catch (e) {
@@ -191,6 +197,7 @@
       {:else if !info}
         <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
       {:else}
+        <MediaPreview original={{ path, bytes: info.sizeBytes }} {result} onrevert={() => (result = null)} />
         <div class="card px-3 py-2.5">
           <div class="flex items-baseline justify-between gap-2">
             <span class="text-[14px] font-medium tabular-nums">{dur(info.duration)}</span>
@@ -255,9 +262,7 @@
             {#if soundOp === "extract"}
               <div class="min-w-0">
                 <label for="v-audio" class="mb-1 block text-[12px] font-medium">{t("video.extract_audio_as")}</label>
-                <select id="v-audio" class="field" bind:value={audioTo} disabled={!!busy}>
-                  {#each ["mp3", "m4a", "wav", "flac", "opus"] as f (f)}<option value={f}>{f.toUpperCase()}</option>{/each}
-                </select>
+                <Select id="v-audio" bind:value={audioTo} disabled={!!busy} options={["mp3", "m4a", "wav", "flac", "opus"].map((f) => ({ value: f, label: f.toUpperCase() }))} />
               </div>
             {:else}
               <p class="text-[11px] text-muted">{t("video.remove_sound_hint")}</p>
@@ -278,11 +283,11 @@
               <div class="flex items-end gap-2">
                 <div class="min-w-0 flex-1">
                   <label for="v-model" class="mb-1 block text-[12px] font-medium">{t("common.model")}</label>
-                  <select id="v-model" class="field" bind:value={model} disabled={!!busy}>{#each models as m (m)}<option value={m}>{m}</option>{/each}</select>
+                  <Select id="v-model" bind:value={model} disabled={!!busy} options={models.map((m) => ({ value: m, label: m }))} />
                 </div>
                 <div class="min-w-0 flex-1">
                   <label for="v-lang" class="mb-1 block text-[12px] font-medium">{t("common.language")}</label>
-                  <select id="v-lang" class="field" bind:value={language} disabled={!!busy}>{#each LANGS as [v, l] (v)}<option value={v}>{v === "auto" ? t("video.detect") : l}</option>{/each}</select>
+                  <Select id="v-lang" bind:value={language} disabled={!!busy} options={LANGS.map(([v, l]) => ({ value: v, label: v === "auto" ? t("video.detect") : l }))} />
                 </div>
               </div>
             {/if}

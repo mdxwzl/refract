@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { locale, t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { Check, Download, FolderOpen, Globe, Link, LoaderCircle, RefreshCw, X } from "@lucide/svelte";
@@ -34,6 +35,19 @@
   const AUDIO_T = ["wav", "flac", "ogg", "m4a", "opus"];
 
   const qualities = $derived(kind === "video" ? VIDEO_Q : AUDIO_Q);
+  /** Options above what the video offers are greyed out; "best" is always available. */
+  const tooHigh = (k: "video" | "audio", v: string) => {
+    const n = Number(v);
+    if (!info || !Number.isFinite(n)) return false;
+    const max = k === "video" ? info.maxHeight : info.maxAbr;
+    // video heights are rarely exact (e.g. 1076 for "1080"), so allow a little slack
+    return max != null && n > (k === "video" ? max * 1.05 : max * 1.1);
+  };
+  const unavailable = (v: string) => tooHigh(kind, v);
+  $effect(() => {
+    if (tooHigh("video", videoQ)) videoQ = "best";
+    if (tooHigh("audio", audioQ)) audioQ = "best";
+  });
   const quality = $derived(kind === "video" ? videoQ : audioQ);
   const targets = $derived((kind === "video" ? VIDEO_T : AUDIO_T).filter((t) => known.size === 0 || known.has(t)));
   const keep = $derived(kind === "video" ? "MP4" : "MP3");
@@ -249,6 +263,8 @@
         {#each qualities as [v, label] (v)}
           <button
             onclick={() => (kind === "video" ? (videoQ = v) : (audioQ = v))}
+            disabled={unavailable(v)}
+            title={unavailable(v) ? t("download.q_unavailable") : undefined}
             aria-pressed={quality === v}>{label}</button>
         {/each}
       </div>
@@ -300,10 +316,7 @@
       </div>
       <div class="row">
         <span>{t("download.then_convert")}</span>
-        <select bind:value={convertTo} disabled={whisper && !!whisperTool?.path} class="field !w-[120px]" aria-label={t("download.then_convert")}>
-          <option value="">{t("download.keep", { format: keep })}</option>
-          {#each targets as tg (tg)}<option value={tg}>{tg.toUpperCase()}</option>{/each}
-        </select>
+        <Select bind:value={convertTo} disabled={whisper && !!whisperTool?.path} class="!w-[120px]" ariaLabel={t("download.then_convert")} options={[{ value: "", label: t("download.keep", { format: keep }) }, ...targets.map((tg) => ({ value: tg, label: tg.toUpperCase() }))]} />
       </div>
     </div>
 

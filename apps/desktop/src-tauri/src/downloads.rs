@@ -21,6 +21,8 @@ pub struct UrlInfo {
     duration_sec: Option<f64>,
     thumbnail: Option<String>,
     playlist: Option<PlaylistInfo>,
+    max_height: Option<u32>,
+    max_abr: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -85,6 +87,8 @@ pub async fn url_info(url: String) -> Result<UrlInfo, String> {
             uploader: i.uploader,
             duration_sec: i.duration_sec,
             thumbnail: i.thumbnail,
+            max_height: i.max_height,
+            max_abr: i.max_abr,
             playlist: i.playlist.map(|p| PlaylistInfo { title: p.title, count: p.count }),
         })
     })

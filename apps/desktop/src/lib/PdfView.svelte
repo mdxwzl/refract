@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { friendlyError } from "./errors";
   import { listen } from "@tauri-apps/api/event";
   import { Combine, Download, LoaderCircle, RotateCw, ScanText, Scissors, Trash2, FileOutput } from "@lucide/svelte";
@@ -247,9 +248,7 @@
             {:else}
               <div class="min-w-0">
                 <label for="pdf-lang" class="mb-1 block text-[12px] font-medium">{t("common.language")}</label>
-                <select id="pdf-lang" class="field" bind:value={lang} disabled={!!busy}>
-                  {#each langs as l (l)}<option value={l}>{l}</option>{/each}
-                </select>
+                <Select id="pdf-lang" bind:value={lang} disabled={!!busy} options={langs.map((l) => ({ value: l, label: l }))} />
               </div>
               <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><ScanText size={11} />{info.hasText ? t("pdf.ocr_has_text") : t("pdf.ocr_note")}</p>
             {/if}

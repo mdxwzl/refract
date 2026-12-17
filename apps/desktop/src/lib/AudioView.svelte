@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { friendlyError } from "./errors";
   import { listen } from "@tauri-apps/api/event";
   import { ArrowDown, ArrowUp, LoaderCircle, Redo2, Undo2 } from "@lucide/svelte";
@@ -491,10 +492,7 @@
           <div class="flex items-end gap-2 border-t border-line pt-2.5">
             <div class="min-w-0 flex-1">
               <label for="a-fmt" class="mb-1 block text-[12px] font-medium">{t("audio.save_as")}</label>
-              <select id="a-fmt" class="field" bind:value={outFormat} disabled={!!busy}>
-                <option value="">{t("audio.keep_format")}</option>
-                {#each FORMATS as f (f)}<option value={f}>{f.toUpperCase()}</option>{/each}
-              </select>
+              <Select id="a-fmt" bind:value={outFormat} disabled={!!busy} options={[{ value: "", label: t("audio.keep_format") }, ...FORMATS.map((f) => ({ value: f, label: f.toUpperCase() }))]} />
             </div>
             <div class="flex-1"></div>
           </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { friendlyError } from "./errors";
   import { t } from "./i18n.svelte";
   import { Captions, Check, Download, LoaderCircle, X } from "@lucide/svelte";
@@ -124,15 +125,11 @@
           <div class="flex items-end gap-2">
             <div class="min-w-0 flex-1">
               <label for="sub-model" class="mb-1 block text-[12px] font-medium">{t("common.model")}</label>
-              <select id="sub-model" class="field" bind:value={model} disabled={!models.length || running.length > 0}>
-                {#each models as m (m)}<option value={m}>{m}</option>{:else}<option value="">{t("subtitles.none_installed")}</option>{/each}
-              </select>
+              <Select id="sub-model" bind:value={model} disabled={!models.length || running.length > 0} options={models.length ? models.map((m) => ({ value: m, label: m })) : [{ value: "", label: t("subtitles.none_installed") }]} />
             </div>
             <div class="min-w-0 flex-1">
               <label for="sub-lang" class="mb-1 block text-[12px] font-medium">{t("subtitles.spoken_language")}</label>
-              <select id="sub-lang" class="field" bind:value={language} disabled={running.length > 0}>
-                {#each LANGS as [v, l] (v)}<option value={v}>{v === "auto" ? t("video.detect") : l}</option>{/each}
-              </select>
+              <Select id="sub-lang" bind:value={language} disabled={running.length > 0} options={LANGS.map(([v, l]) => ({ value: v, label: v === "auto" ? t("video.detect") : l }))} />
             </div>
           </div>
           <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={translate} disabled={running.length > 0} />{t("subtitles.translate")}</label>

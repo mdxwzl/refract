@@ -183,6 +183,8 @@ export interface UrlInfo {
   durationSec: number | null;
   thumbnail: string | null;
   playlist: { title: string; count: number } | null;
+  maxHeight: number | null;
+  maxAbr: number | null;
 }
 export interface DownloadExtra {
   start?: string;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Select from "./Select.svelte";
   import { t } from "./i18n.svelte";
   import { ChevronRight } from "@lucide/svelte";
   import { api } from "./api";
@@ -44,6 +45,15 @@
     if (v !== undefined) return v;
     return String((s.kind as { default: unknown }).default);
   }
+  function pctOf(s: OptionSpec): number {
+    if (s.kind.type !== "int" && s.kind.type !== "float") return 0;
+    const span = s.kind.max - s.kind.min;
+    const v = Number(val(s));
+    return span > 0 && Number.isFinite(v) ? Math.min(1, Math.max(0, (v - s.kind.min) / span)) : 0;
+  }
+  let focusedKey = $state("");
+  const zeroAuto = (s: OptionSpec) => (s.kind.type === "int" || s.kind.type === "float") && s.kind.min === 0 && /^0 = /.test(s.help ?? "");
+  const showAuto = (s: OptionSpec) => zeroAuto(s) && Number(val(s)) === 0 && focusedKey !== s.key;
   function set(key: string, v: string | number | boolean) {
     if (item) item.options[key] = String(v);
   }
@@ -73,11 +83,13 @@
       <label class="text-[12px] font-medium" for={"opt-" + s.key}>{optLabel(s.key, s.label)}</label>
       {#if s.kind.type === "int" || s.kind.type === "float"}
         <input
-          type="number"
+          type={showAuto(s) ? "text" : "number"}
           min={s.kind.min}
           max={s.kind.max}
           step={s.kind.type === "float" ? 0.1 : 1}
-          value={val(s)}
+          value={showAuto(s) ? t("common.auto") : val(s)}
+          onfocus={() => (focusedKey = s.key)}
+          onblur={() => (focusedKey = "")}
           oninput={(e) => set(s.key, e.currentTarget.value)}
           aria-label={t("options.value_of", { name: optLabel(s.key, s.label) })}
           class="field !w-16 text-right tabular-nums"
@@ -104,7 +116,8 @@
         step={s.kind.type === "float" ? (s.kind.max - s.kind.min) / 100 : 1}
         value={val(s)}
         oninput={(e) => set(s.key, e.currentTarget.value)}
-        class="block w-full accent-[var(--accent)]"
+        class="slider"
+        style="--pct:calc(6px + (100% - 12px) * {pctOf(s)}); --safe:100%"
       />
     {:else if s.kind.type === "choice"}
       {#if s.kind.values.length <= 4}
@@ -114,9 +127,7 @@
           {/each}
         </div>
       {:else}
-        <select id={"opt-" + s.key} value={val(s)} onchange={(e) => set(s.key, e.currentTarget.value)} class="field">
-          {#each s.kind.values as [v, label] (v)}<option value={v}>{optChoice(s.key, v, label)}</option>{/each}
-        </select>
+        <Select id={"opt-" + s.key} value={val(s)} onchange={(v) => set(s.key, v)} options={s.kind.values.map(([v, label]) => ({ value: v, label: optChoice(s.key, v, label) }))} />
       {/if}
     {:else if s.kind.type === "text"}
       <input
@@ -151,15 +162,12 @@
         {#if engines.length > 1}
           <div class="py-2.5">
             <label class="mb-1.5 block text-[12px] font-medium" for="opt-via">{t("options.engine")}</label>
-            <select
+            <Select
               id="opt-via"
               value={item.options.via ?? ""}
-              onchange={(e) => (e.currentTarget.value ? set("via", e.currentTarget.value) : delete item.options.via)}
-              class="field"
-            >
-              <option value="">{t("options.engine_auto")}</option>
-              {#each engines as en (en.id)}<option value={en.id}>{en.name}</option>{/each}
-            </select>
+              onchange={(v) => (v ? set("via", v) : delete item.options.via)}
+              options={[{ value: "", label: t("options.engine_auto") }, ...engines.map((en) => ({ value: en.id, label: en.name }))]}
+            />
           </div>
         {/if}
         <div class="divide-y divide-line {engines.length > 1 && basic.length ? 'border-t border-line' : ''}">

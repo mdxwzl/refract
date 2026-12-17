@@ -72,6 +72,9 @@ pub struct UrlInfo {
     pub duration_sec: Option<f64>,
     pub thumbnail: Option<String>,
     pub playlist: Option<PlaylistInfo>,
+    /// Tallest video stream on offer (px) and best audio bitrate (kbit/s); `None` when yt-dlp lists no formats.
+    pub max_height: Option<u32>,
+    pub max_abr: Option<u32>,
 }
 
 /// Something that happened during a download besides plain progress.
@@ -423,6 +426,18 @@ pub fn parse_playlist(json: &str) -> Option<PlaylistInfo> {
     (count > 1).then(|| PlaylistInfo { title: title.to_string(), count })
 }
 
+/// Largest `field` among formats that really carry the stream named by `codec_key` (not "none").
+fn formats_max(v: &serde_json::Value, codec_key: &str, field: &str) -> Option<u32> {
+    v.get("formats")?
+        .as_array()?
+        .iter()
+        .filter(|f| f.get(codec_key).and_then(|c| c.as_str()).is_some_and(|c| c != "none"))
+        .filter_map(|f| f.get(field).and_then(|x| x.as_f64()))
+        .map(|x| x.round() as u32)
+        .filter(|x| *x > 0)
+        .max()
+}
+
 pub fn parse_info(json: &str) -> Result<UrlInfo> {
     let v: serde_json::Value =
         serde_json::from_str(json).map_err(|e| Error::tool(TOOL, format!("unreadable response: {e}")))?;
@@ -434,6 +449,8 @@ pub fn parse_info(json: &str) -> Result<UrlInfo> {
         duration_sec: v.get("duration").and_then(|d| d.as_f64()).filter(|d| *d >= 0.0),
         thumbnail: s("thumbnail"),
         playlist: None,
+        max_height: formats_max(&v, "vcodec", "height"),
+        max_abr: formats_max(&v, "acodec", "abr"),
     })
 }
 
