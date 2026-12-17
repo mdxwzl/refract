@@ -1357,6 +1357,15 @@ button:disabled {
     pointer-events: auto;
     background: none;
   }
+  .row-actions {
+    flex-shrink: 0;
+  }
+  .row-main > .min-w-0 {
+    min-width: 120px;
+  }
+}
+/* labels only when there is really room for them next to the file name */
+@container queue (min-width: 1150px) {
   .row-actions .lbl {
     display: inline;
   }
