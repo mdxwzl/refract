@@ -5828,7 +5828,6 @@ version = "0.3.0"
 dependencies = [
  "chrono",
  "crc32fast",
- "filetime",
  "image",
  "kamadak-exif",
  "little_exif",

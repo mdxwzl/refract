@@ -71,15 +71,19 @@ pub fn set(path: &Path, t: &Times) -> io::Result<()> {
 
 #[cfg(not(windows))]
 pub fn set(path: &Path, t: &Times) -> io::Result<()> {
-    use filetime::FileTime;
     if t.created.is_some() {
         return Err(io::Error::new(io::ErrorKind::Unsupported, "the creation time cannot be changed on this system"));
     }
     if t.modified.is_none() && t.accessed.is_none() {
         return Ok(());
     }
-    let cur = std::fs::metadata(path)?;
-    let a = t.accessed.map(FileTime::from_system_time).unwrap_or_else(|| FileTime::from_last_access_time(&cur));
-    let m = t.modified.map(FileTime::from_system_time).unwrap_or_else(|| FileTime::from_last_modification_time(&cur));
-    filetime::set_file_times(path, a, m)
+    // only the times given change; the other one is left as it is
+    let mut times = std::fs::FileTimes::new();
+    if let Some(a) = t.accessed {
+        times = times.set_accessed(a);
+    }
+    if let Some(m) = t.modified {
+        times = times.set_modified(m);
+    }
+    std::fs::File::open(path)?.set_times(times)
 }
