@@ -15,6 +15,11 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Debug info makes the test binaries (tract, image codecs) huge; the linker then
+  # runs out of space/memory on hosted runners (ld: Bus error). Not needed in CI.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_TEST_DEBUG: 0
+  CARGO_INCREMENTAL: 0
   CRATES: -p refract-core -p refract-native-media -p refract-native-data -p refract-external -p refract-backends -p refract-compress -p refract-pdf -p refract-meta -p refract-cli
 
 jobs:
