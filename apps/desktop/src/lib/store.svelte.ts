@@ -112,6 +112,8 @@ class AppStore {
   checkingUpdate = $state(false);
   /** queue item the compress view is open for */
   compressFor = $state<string | null>(null);
+  /** image path the Edit image view is open for */
+  editFor = $state<string | null>(null);
   /** PDF path the PDF tools view is open for */
   pdfFor = $state<string | null>(null);
   /** a merge into one PDF is running */
@@ -603,6 +605,17 @@ class AppStore {
     }
   }
 
+  /** Open the Edit image view for an image file. */
+  openImageEdit(path: string) {
+    this.picker = null;
+    this.editFor = path;
+  }
+  /** Swap a queue file for an edited copy (the edited file takes its place at the end of the queue). */
+  async replaceInQueue(oldPath: string, newPath: string) {
+    const old = this.items.find((i) => i.path === oldPath && !i.busy);
+    if (old) this.remove(old);
+    await this.addPaths([newPath]);
+  }
   /** Open the PDF tools view for a PDF. */
   openPdfTools(path: string) {
     this.picker = null;

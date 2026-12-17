@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -8,6 +8,8 @@
   import { categoryColor, formatBytes, formatMs, isPhotoPath } from "./util";
 
   let { item }: { item: QueueItem } = $props();
+  /** Formats the editor can decode and write back (vector and exotic formats are left out). */
+  const editableImage = (id: string) => ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "tif", "avif", "heic", "qoi", "tga", "ico"].includes(id);
   let toBtn = $state<HTMLButtonElement>();
 
   let rowEl = $state<HTMLDivElement>();
@@ -48,6 +50,10 @@
     if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
     if (item.format?.id === "pdf" && !item.busy) {
       list.push({ label: "PDF tools…", icon: FileText, run: () => app.openPdfTools(item.status === "done" && out && out.toLowerCase().endsWith(".pdf") ? out : item.path) });
+    }
+    if (item.format?.category === "image" && !item.busy && editableImage(item.format.id)) {
+      const target = item.status === "done" && out && editableImage(out.split(".").pop()?.toLowerCase() ?? "") ? out : item.path;
+      list.push({ label: "Edit image…", icon: Crop, run: () => app.openImageEdit(target) });
     }
     const merge = app.mergeable;
     if (merge.length > 1 && !item.busy && (item.format?.id === "pdf" || item.format?.category === "image")) {

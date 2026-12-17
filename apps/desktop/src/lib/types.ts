@@ -281,3 +281,33 @@ export interface PdfDone {
   elapsedMs: number;
   summary: string;
 }
+
+export interface EditPreview {
+  dataUrl: string;
+  width: number;
+  height: number;
+  bytes: number;
+}
+export type EditResize =
+  | { mode: "width"; w: number }
+  | { mode: "height"; h: number }
+  | { mode: "percent"; percent: number }
+  | { mode: "fit" | "exact"; w: number; h: number };
+export interface EditRequest {
+  input: string;
+  rotate: number;
+  flipH: boolean;
+  flipV: boolean;
+  crop?: { x: number; y: number; w: number; h: number };
+  resize?: EditResize;
+  removeBg?: { color?: string; feather: number };
+  outputDir?: string;
+  overwrite?: boolean;
+}
+export interface EditDone {
+  output: string;
+  width: number;
+  height: number;
+  bytes: number;
+  elapsedMs: number;
+}

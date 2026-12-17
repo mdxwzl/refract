@@ -421,6 +421,9 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                     return Ok(1);
                 }
             }
+            if key == "bg-model" {
+                return run_bg_model_install();
+            }
             match crate::install::install_tool(key) {
                 Ok(msg) => {
                     println!("{} {msg}", green("✓"));
@@ -431,6 +434,31 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                     Ok(1)
                 }
             }
+        }
+    }
+}
+
+fn run_bg_model_install() -> Result<i32> {
+    let mut last = -1i32;
+    let mut show = |f: f32| {
+        let pct = (f * 100.0) as i32;
+        if pct / 5 != last / 5 && std::io::stderr().is_terminal() {
+            eprint!("\r  downloading {pct:>3}%");
+            last = pct;
+        }
+    };
+    let res = refract_external::install::install_bg_model(&mut show);
+    if last >= 0 {
+        eprintln!();
+    }
+    match res {
+        Ok(msg) => {
+            println!("{} {msg}", green("✓"));
+            Ok(0)
+        }
+        Err(e) => {
+            eprintln!("{} {e}", ui::err_label());
+            Ok(1)
         }
     }
 }

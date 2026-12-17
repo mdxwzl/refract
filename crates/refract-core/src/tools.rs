@@ -152,6 +152,15 @@ pub const TOOLS: &[ToolInfo] = &[
         unlocks: "Subtitles and transcripts from speech, offline",
     },
     ToolInfo {
+        key: "bg-model",
+        name: "Background removal model",
+        exe_names: &["u2netp.onnx"], // a model file, not an executable
+        known_paths: &[],
+        homepage: "https://github.com/danielgatis/rembg/releases/tag/v0.0.0",
+        winget_id: None, // refract-external downloads the u2netp model (4.7 MB) into the tools folder
+        unlocks: "removing image backgrounds, offline",
+    },
+    ToolInfo {
         key: "inkscape",
         name: "Inkscape",
         exe_names: &["inkscape"],
@@ -238,6 +247,9 @@ pub fn find(key: &str) -> Option<PathBuf> {
 }
 
 fn exe(name: &str) -> String {
+    if name.ends_with(".onnx") {
+        return name.to_string();
+    }
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
@@ -390,8 +402,8 @@ pub fn command(program: &Path) -> Command {
 /// First line of `<tool> --version` (or `-version` for ffmpeg).
 pub fn version(key: &str) -> Option<String> {
     let path = find(key)?;
-    if key == "whisper" {
-        return None; // whisper-cli has no --version flag
+    if key == "whisper" || key == "bg-model" {
+        return None; // whisper-cli has no --version flag; the model is a data file
     }
     if key == "soffice" {
         // `soffice --version` on Windows is a GUI binary that allocates its own console window and waits for
@@ -420,6 +432,10 @@ pub fn version(key: &str) -> Option<String> {
 /// Install hint for an [`Availability::Missing`](crate::Availability).
 pub fn install_hint(key: &str) -> String {
     match info(key) {
+        Some(t) if t.key == "bg-model" => {
+            "Install it with `refract tools install bg-model` or from the Edit image view (downloads a 4.7 MB model)"
+                .to_string()
+        }
         Some(t) if t.key == "whisper" && cfg!(windows) => {
             "Install it with `refract tools install whisper` or from Settings (downloads whisper.cpp and a model)"
                 .to_string()

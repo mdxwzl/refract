@@ -1,6 +1,7 @@
 //! In-process image, vector, PDF and audio backends for refract.
 
 mod audio;
+pub mod edit;
 mod image_backend;
 pub mod imgio;
 mod pdf;

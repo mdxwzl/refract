@@ -5,6 +5,9 @@ use std::process::Stdio;
 
 /// Whether [`install_tool`] can install `key` on this machine without the user visiting a website.
 pub fn can_install(key: &str) -> bool {
+    if key == "bg-model" {
+        return which_on_path("curl");
+    }
     if !cfg!(windows) {
         return false;
     }
@@ -28,6 +31,9 @@ fn which_on_path(name: &str) -> bool {
 /// The caller is responsible for getting the user's approval first.
 pub fn install_tool(key: &str) -> Result<String> {
     let info = tools::info(key).ok_or_else(|| Error::Unsupported(format!("unknown tool '{key}'")))?;
+    if key == "bg-model" {
+        return install_bg_model(&mut |_| {});
+    }
     if !cfg!(windows) {
         return Err(Error::Unsupported(format!("install {} from {}", info.name, info.homepage)));
     }
@@ -158,6 +164,54 @@ fn install_gifsicle() -> Result<String> {
     result?;
     tools::clear_cache();
     Ok("Installed Gifsicle".into())
+}
+
+/// The u2netp salient-object model (4.7 MB, MIT licensed code, Apache-2.0 weights) from the rembg releases.
+pub const BG_MODEL_URL: &str = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx";
+const BG_MODEL_SIZE: u64 = 4_574_861;
+
+/// Download the background removal model into `<tools>/bg-model/u2netp.onnx`. `progress` receives 0.0..=1.0.
+pub fn install_bg_model(progress: &mut dyn FnMut(f32)) -> Result<String> {
+    if tools::find("bg-model").is_some() {
+        return Ok("The background removal model is already installed".into());
+    }
+    let dir = tools::managed_dir().ok_or_else(|| Error::tool("bg-model", "no data folder available"))?.join("bg-model");
+    std::fs::create_dir_all(&dir)?;
+    let target = dir.join("u2netp.onnx");
+    let part = dir.join("u2netp.onnx.part");
+    let _ = std::fs::remove_file(&part);
+    let part_s = part.to_string_lossy().into_owned();
+    let mut cmd = curl_args(&["-o", &part_s, BG_MODEL_URL]);
+    cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(|e| Error::tool("curl", format!("could not start curl ({e})")))?;
+    let mut stderr = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(e) = stderr.as_mut() {
+            let _ = std::io::Read::read_to_string(e, &mut s);
+        }
+        s
+    });
+    let status = loop {
+        match child.try_wait()? {
+            Some(s) => break s,
+            None => {
+                let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                progress((got as f64 / BG_MODEL_SIZE as f64).min(0.99) as f32);
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+        }
+    };
+    let err = reader.join().unwrap_or_default();
+    let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    if !status.success() || size < 1_000_000 {
+        let _ = std::fs::remove_file(&part);
+        return Err(Error::tool("curl", crate::tail_lines(&err, 4)));
+    }
+    std::fs::rename(&part, &target)?;
+    tools::clear_cache();
+    progress(1.0);
+    Ok("Installed the background removal model".into())
 }
 
 const WHISPER_RELEASES: &str = "https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=15";

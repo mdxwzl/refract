@@ -2,6 +2,7 @@
 
 mod commands;
 mod downloads;
+mod edit;
 mod explorer;
 mod extras;
 mod jobs;
@@ -75,6 +76,8 @@ pub fn run() {
             explorer::explorer_menu_enabled,
             explorer::set_explorer_menu,
             commands::thumbnail,
+            edit::edit_preview,
+            edit::edit_run,
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,

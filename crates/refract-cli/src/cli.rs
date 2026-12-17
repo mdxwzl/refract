@@ -53,6 +53,8 @@ pub enum Command {
     Compress(CompressArgs),
     /// PDF tools: merge, split, extract, delete or rotate pages, OCR, info.
     Pdf(PdfArgs),
+    /// Light image editing: crop, rotate, flip, resize, remove the background.
+    Image(ImageArgs),
     /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
     Download(DownloadArgs),
     /// Show, edit or remove a file's metadata: dates, EXIF/GPS, audio tags, video and PDF info.
@@ -98,6 +100,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "convert",
     "compress",
     "pdf",
+    "image",
     "download",
     "meta",
     "sites",
@@ -710,4 +713,126 @@ mod tests {
     fn overwrite_conflicts_with_skip() {
         assert!(Cli::try_parse_from(["refract", "convert", "a", "--overwrite", "--skip-existing"]).is_err());
     }
+}
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract image crop photo.jpg --aspect 16:9          centered crop       -> photo-cropped.jpg
+  refract image crop photo.jpg --rect 100,50,800,600  x,y,width,height in pixels
+  refract image rotate photo.jpg --angle 90           clockwise           -> photo-rotated.jpg
+  refract image flip photo.jpg --horizontal           mirror left-right
+  refract image resize photo.jpg --width 800          height follows
+  refract image resize photo.jpg --fit 1920x1080      fit inside a box
+  refract image resize photo.jpg --percent 50
+  refract image remove-bg portrait.jpg                transparent PNG     -> portrait-nobg.png
+  refract image remove-bg portrait.jpg --color '#ffffff' --feather 2
+
+Outputs go next to the input (-o FILE, -O DIR to choose); existing files are never overwritten. --in-place
+replaces the input instead. Background removal runs a small model locally; install it once with
+`refract tools install bg-model` (4.7 MB).")]
+pub struct ImageArgs {
+    #[command(subcommand)]
+    pub sub: ImageSub,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ImageSub {
+    /// Crop to a pixel rectangle or a centered aspect ratio.
+    Crop(ImageCropArgs),
+    /// Rotate clockwise by 90, 180 or 270 degrees.
+    Rotate(ImageRotateArgs),
+    /// Mirror horizontally or vertically.
+    Flip(ImageFlipArgs),
+    /// Resize by width, height, percent or to fit a box (Lanczos3).
+    Resize(ImageResizeArgs),
+    /// Remove the background with a local AI model (transparent PNG/WebP, or a solid colour).
+    RemoveBg(ImageRemoveBgArgs),
+}
+
+/// Where the edited file goes.
+#[derive(Args, Debug)]
+pub struct ImageOut {
+    /// Output file (default: <name>-<suffix>.<ext> next to the input).
+    #[arg(short, long, value_name = "FILE", conflicts_with_all = ["out_dir", "in_place"])]
+    pub out: Option<std::path::PathBuf>,
+    /// Output folder.
+    #[arg(short = 'O', long = "out-dir", value_name = "DIR", conflicts_with = "in_place")]
+    pub out_dir: Option<std::path::PathBuf>,
+    /// Replace the input file.
+    #[arg(long)]
+    pub in_place: bool,
+}
+
+#[derive(Args, Debug)]
+pub struct ImageCropArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Pixel rectangle x,y,width,height.
+    #[arg(long, value_name = "X,Y,W,H", conflicts_with = "aspect", required_unless_present = "aspect")]
+    pub rect: Option<String>,
+    /// Centered crop to this ratio: 1:1, 4:3, 16:9, 9:16, 3:2 ...
+    #[arg(long, value_name = "W:H")]
+    pub aspect: Option<String>,
+    #[command(flatten)]
+    pub out: ImageOut,
+}
+
+#[derive(Args, Debug)]
+pub struct ImageRotateArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Degrees clockwise.
+    #[arg(long, required = true, value_parser = ["90", "180", "270"], value_name = "DEGREES")]
+    pub angle: String,
+    #[command(flatten)]
+    pub out: ImageOut,
+}
+
+#[derive(Args, Debug)]
+pub struct ImageFlipArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Mirror left-right.
+    #[arg(long, conflicts_with = "vertical", required_unless_present = "vertical")]
+    pub horizontal: bool,
+    /// Mirror top-bottom.
+    #[arg(long)]
+    pub vertical: bool,
+    #[command(flatten)]
+    pub out: ImageOut,
+}
+
+#[derive(Args, Debug)]
+pub struct ImageResizeArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// New width in pixels (height follows).
+    #[arg(long, conflicts_with_all = ["height", "percent", "fit"])]
+    pub width: Option<u32>,
+    /// New height in pixels (width follows).
+    #[arg(long, conflicts_with_all = ["percent", "fit"])]
+    pub height: Option<u32>,
+    /// Scale both sides, e.g. 50.
+    #[arg(long, conflicts_with = "fit")]
+    pub percent: Option<f64>,
+    /// Fit inside WxH (e.g. 1920x1080), keeping the aspect ratio.
+    #[arg(long, value_name = "WxH")]
+    pub fit: Option<String>,
+    #[command(flatten)]
+    pub out: ImageOut,
+}
+
+#[derive(Args, Debug)]
+pub struct ImageRemoveBgArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Fill with a colour (#rrggbb) instead of making the background transparent.
+    #[arg(long, value_name = "COLOR")]
+    pub color: Option<String>,
+    /// Soften the cut-out edge by this many pixels (0 = off).
+    #[arg(long, value_name = "PX", default_value_t = 1.0)]
+    pub feather: f32,
+    #[command(flatten)]
+    pub out: ImageOut,
 }

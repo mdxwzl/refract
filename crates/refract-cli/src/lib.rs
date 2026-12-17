@@ -5,6 +5,7 @@ pub mod commands;
 pub mod compress;
 pub mod convert;
 mod download;
+mod image;
 pub mod install;
 mod meta;
 mod paste;
@@ -54,6 +55,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
         Convert(a) => Ok(convert::run_convert(engine, a, cancel)?.exit_code()),
         Compress(a) => compress::run(engine, a, cancel),
         Pdf(a) => pdf::run(a, cancel),
+        Image(a) => image::run(a),
         Download(a) => download::run(engine, a, cancel),
         Meta(a) => meta::run(a),
         Sites(a) => sites::run(a, cancel),

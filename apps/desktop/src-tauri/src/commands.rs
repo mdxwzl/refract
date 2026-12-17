@@ -554,6 +554,7 @@ pub fn install_tool(handle: AppHandle, state: State<'_, AppState>, key: String) 
                     refract_external::install::install_whisper_model(&model, &mut |f| report(f))
                 }
             }
+            None if key == "bg-model" => refract_external::install::install_bg_model(&mut |f| report(f)),
             None if key == "whisper" => refract_external::install::install_whisper(&mut |f| report(f)),
             None => refract_external::install::install_tool(&key),
         }
