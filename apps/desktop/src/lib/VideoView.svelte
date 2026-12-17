@@ -199,12 +199,11 @@
 {:else}
   {#snippet hdr()}
     <div class="mx-auto max-w-[640px] space-y-2">
-      <MediaPreview compact bind:video={pvVideo} original={{ path, bytes: info?.sizeBytes }} {result} onrevert={() => (result = null)} />
-      {#if mode === "clip" && info && !result && info.duration > 0}
-        <div class="card px-3 py-2.5">
-          <Trimline {path} duration={info.duration} video={pvVideo} start={trimS} end={trimE} disabled={!!busy} onchange={trimChange} />
-        </div>
-      {/if}
+      <MediaPreview compact bind:video={pvVideo} original={{ path, bytes: info?.sizeBytes }} {result} onrevert={() => (result = null)} range={mode === "clip" && info && info.duration > 0 ? { start: trimS, end: trimE } : null}>
+        {#snippet trim()}
+          {#if info}<Trimline {path} duration={info.duration} video={pvVideo} start={trimS} end={trimE} disabled={!!busy} onchange={trimChange} />{/if}
+        {/snippet}
+      </MediaPreview>
     </div>
   {/snippet}
   <ToolLayout header={info && !error ? hdr : undefined}>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GripVertical, Pause, Play } from "@lucide/svelte";
+  import { GripVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
 
@@ -27,7 +27,6 @@
   let width = $state(0);
   let thumbs = $state<string[]>([]);
   let drag = $state<"s" | "e" | "p" | null>(null);
-  let playing = $state(false);
   let cur = $state(0);
 
   const usable = $derived(Math.max(1, width - HW * 2));
@@ -64,7 +63,7 @@
     if (disabled) return;
     ev.preventDefault();
     ev.stopPropagation();
-    stop();
+    video?.pause();
     drag = which;
     move(ev);
     const mv = (e: PointerEvent) => move(e);
@@ -106,56 +105,36 @@
     }
   }
 
-  // playback of the selected range only
+  // the playhead follows the video (play / pause live in the preview overlay)
   let raf = 0;
   function tick() {
-    if (!video || !playing) return;
+    if (!video || video.paused) return;
     cur = video.currentTime;
-    if (video.currentTime >= end - 0.02 || video.ended) {
-      stop();
-      seek(end);
-      return;
-    }
-    raf = requestAnimationFrame(tick);
-  }
-  function stop() {
-    playing = false;
-    cancelAnimationFrame(raf);
-    video?.pause();
-  }
-  function toggle() {
-    if (!video || disabled) return;
-    if (playing) return stop();
-    if (video.currentTime < start || video.currentTime >= end - 0.05) video.currentTime = start;
-    void video.play();
-    playing = true;
     raf = requestAnimationFrame(tick);
   }
   $effect(() => {
     const v = video;
     if (!v) return;
     const upd = () => {
-      if (!playing) cur = v.currentTime;
+      if (v.paused) cur = v.currentTime;
+    };
+    const onPlay = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(tick);
     };
     v.addEventListener("seeked", upd);
     v.addEventListener("timeupdate", upd);
+    v.addEventListener("play", onPlay);
     return () => {
       v.removeEventListener("seeked", upd);
       v.removeEventListener("timeupdate", upd);
+      v.removeEventListener("play", onPlay);
       cancelAnimationFrame(raf);
     };
   });
 </script>
 
 <div class="tl">
-  <div class="tl-bar">
-    <button class="tl-play" onclick={toggle} disabled={disabled || !video} aria-label={playing ? t("video.trim.pause") : t("video.trim.play")}>
-      {#if playing}<Pause size={14} />{:else}<Play size={14} />{/if}
-    </button>
-    <span class="tl-time tabular-nums">{fmt(cur)}</span>
-    <span class="flex-1"></span>
-    <span class="tl-sel tabular-nums">{t("video.trim.selected", { time: fmt(Math.max(0, end - start)) })}</span>
-  </div>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="tl-box" bind:this={box} bind:clientWidth={width} onpointerdown={(e) => begin("p", e)} class:off={disabled}>
     <div class="tl-strip" style="left:{HW}px;right:{HW}px">
@@ -190,36 +169,10 @@
 </div>
 
 <style>
-  .tl-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 8px;
-    font-size: 12px;
-  }
-  .tl-play {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: #fff;
-  }
-  .tl-play:disabled {
-    opacity: 0.4;
-  }
-  .tl-time {
-    color: var(--muted);
-  }
-  .tl-sel {
-    color: var(--acc-hi, var(--accent));
-    font-weight: 600;
-  }
   .tl-box {
     position: relative;
-    height: 58px;
-    margin-top: 18px;
+    height: 44px;
+    margin-top: 16px;
     cursor: pointer;
     touch-action: none;
     user-select: none;
