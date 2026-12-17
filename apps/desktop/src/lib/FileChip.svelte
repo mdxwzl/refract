@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { Check, ChevronDown, FolderOpen } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import { app, type ToolId } from "./store.svelte";
@@ -14,11 +15,11 @@
   const path = $derived(app.toolPath(tool));
   const label = $derived(
     multi && app.subsFor.length > 1
-      ? `${app.subsFor.length} files`
+      ? t("common.file_count", { count: app.subsFor.length })
       : path
         ? basename(path)
         : tool === "convert" && app.items.length
-          ? app.items.length > 1 ? `All ${app.items.length} files` : "All files"
+          ? app.items.length > 1 ? t("tool.all_files_n", { count: app.items.length }) : t("tool.all_files")
           : "",
   );
   const selected = (id: string) =>
@@ -52,7 +53,7 @@
       <div class="toast pop-in absolute left-0 top-full z-40 mt-1.5 max-h-[300px] w-[280px] overflow-y-auto rounded-[10px] p-1" role="menu">
         {#if tool === "convert" && cands.length > 1}
           <button role="menuitem" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] hover:bg-surface-2" onclick={() => { open = false; app.openConvertAll(); }}>
-            <span class="flex-1">All {cands.length} files</span>
+            <span class="flex-1">{t("tool.all_files_n", { count: cands.length })}</span>
             {#if !path}<Check size={13} class="shrink-0 text-accent" />{/if}
           </button>
         {/if}
@@ -69,11 +70,11 @@
             {#if selected(it.id)}<Check size={13} class="shrink-0 text-accent" />{/if}
           </button>
         {:else}
-          <div class="px-3 py-2 text-[12px] text-muted">No other matching files in Files</div>
+          <div class="px-3 py-2 text-[12px] text-muted">{t("tool.no_more")}</div>
         {/each}
         <div class="my-1 h-px bg-line"></div>
         <button role="menuitem" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] hover:bg-surface-2" onclick={browse}>
-          <FolderOpen size={13} class="text-muted" />Browse…
+          <FolderOpen size={13} class="text-muted" />{t("tool.browse")}
         </button>
       </div>
     {/if}

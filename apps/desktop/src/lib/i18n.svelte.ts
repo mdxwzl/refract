@@ -14,7 +14,7 @@
  *
  * Language: the setting is "auto" | "en" | "de". Call `setLanguage(app.settings.language)` when settings load or
  * change; "auto" follows navigator.language (de* -> German, else English). `locale.value` is the resolved locale.
- * Also tell the backend (tray + Explorer entry): `setLocaleBackend(locale.value)` from api-extra.ts.
+ * Also tell the backend (tray + Explorer entry): `api.setLocaleBackend(locale.value)`.
  *
  * Adding a string: add the key to locales/en.ts, then to locales/de.ts (the compiler fails if they differ).
  * Tool, engine and format names are not translated.

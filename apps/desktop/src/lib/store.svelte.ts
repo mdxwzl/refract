@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
+import { t, type TKey } from "./i18n.svelte";
 import { basename, editableImage } from "./util";
 import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
@@ -240,7 +241,7 @@ class AppStore {
     if (this.toolPath(tool) && tool !== "subtitles") return;
     const fit = added.filter((a) => this.toolItems(tool).includes(a));
     if (!fit.length) {
-      if (added.length) this.toast("info", "None of those files fit this tool");
+      if (added.length) this.toast("info", t("toast.none_fit"));
       return;
     }
     if (tool === "subtitles") this.subsFor = [...new Set([...this.subsFor, ...fit.map((f) => f.id)])];
@@ -251,7 +252,7 @@ class AppStore {
   }
   /** Open the file dialog and select the result in a tool. */
   async browseFor(tool: ToolId, filters?: { name: string; extensions: string[] }[]) {
-    const r = await openDialog({ multiple: tool === "subtitles", title: "Choose a file", filters });
+    const r = await openDialog({ multiple: tool === "subtitles", title: t("toast.dialog_file"), filters });
     if (!r) return;
     await this.addAndSelect(Array.isArray(r) ? r : [r]);
   }
@@ -333,9 +334,9 @@ class AppStore {
           api.thumbnail(f.path).then((t) => (it.thumb = t ? `data:image/png;base64,${t}` : null)).catch(() => {});
         }
       }
-      if (!added && found.length) this.toast("info", "Those files are already in the queue");
+      if (!added && found.length) this.toast("info", t("toast.already_queued"));
       const bad = found.filter((f) => !f.format).length;
-      if (bad) this.toast("error", `${bad} file${bad > 1 ? "s" : ""} could not be recognised`);
+      if (bad) this.toast("error", t("toast.unrecognised", { count: bad }));
       // If every file shares one format, preselect the last used target when possible.
     } catch (e) {
       this.toast("error", String(e));
@@ -345,20 +346,20 @@ class AppStore {
     return result;
   }
   async browseFiles(opts: { compress?: boolean } = {}) {
-    const r = await openDialog({ multiple: true, title: opts.compress ? "Choose files to compress" : "Add files" });
+    const r = await openDialog({ multiple: true, title: opts.compress ? t("compress.choose_files") : t("toast.dialog_add") });
     if (!r) return;
     const added = await this.addPaths(Array.isArray(r) ? r : [r]);
     if (!opts.compress) return;
     const first = added[0];
     if (first?.format && compressible(first.format.id)) this.openTool("compress", first);
-    else if (first) this.toast("info", "This file type can't be compressed");
+    else if (first) this.toast("info", t("toast.cannot_compress"));
   }
   async browseFolder() {
-    const r = await openDialog({ directory: true, title: "Add folder" });
+    const r = await openDialog({ directory: true, title: t("toast.dialog_folder") });
     if (r) await this.addPaths([r as string]);
   }
   async chooseOutputDir() {
-    const r = await openDialog({ directory: true, title: "Output folder" });
+    const r = await openDialog({ directory: true, title: t("toast.dialog_output") });
     if (r) {
       this.settings.outputDir = r as string;
       this.settings.outputMode = "folder";
@@ -371,7 +372,7 @@ class AppStore {
     api.setWatchRules($state.snapshot(this.settings.watchRules ?? [])).catch((e) => this.toast("error", String(e)));
   }
   async addWatchRule(to: string) {
-    const r = await openDialog({ directory: true, title: "Folder to watch" });
+    const r = await openDialog({ directory: true, title: t("settings.watch_pick") });
     if (!r || typeof r !== "string") return;
     this.settings.watchRules = [...(this.settings.watchRules ?? []), { folder: r, to, enabled: true }];
     this.persist();
@@ -395,7 +396,7 @@ class AppStore {
     if (!it?.format || it.busy) return;
     const ts = await this.targetsFor(it.format.id);
     if (!ts.some((t) => t.format.id === to && t.ready)) {
-      this.toast("info", `${it.name} cannot be converted to ${to.toUpperCase()}`);
+      this.toast("info", t("toast.cannot_convert", { name: it.name, format: to.toUpperCase() }));
       return;
     }
     this.setTarget(it, to);
@@ -422,7 +423,7 @@ class AppStore {
     if (!name) return;
     this.settings.presets = [...this.presets, { ...p, name, id: `p-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` }];
     this.persist();
-    this.toast("success", `Preset "${name}" saved`);
+    this.toast("success", t("toast.preset_saved", { name }));
   }
   renamePreset(id: string, name: string) {
     const n = name.trim();
@@ -435,7 +436,7 @@ class AppStore {
     this.persist();
   }
   describePreset(p: Preset): string {
-    if (p.kind === "compress") return `${(p.formatId ?? "").toUpperCase()} · compress ${p.level ?? 50}`;
+    if (p.kind === "compress") return t("preset.compress", { format: (p.formatId ?? "").toUpperCase(), level: p.level ?? 50 });
     const o = Object.entries(p.options ?? {}).map(([k, v]) => `${k.replace(/-/g, " ")} ${v}`);
     return [`${p.from ? p.from.toUpperCase() + " → " : "→ "}${(p.to ?? "").toUpperCase()}`, ...o].join(" · ");
   }
@@ -469,7 +470,7 @@ class AppStore {
       await this.targetsFor(it.format.id);
       if (this.applyPreset(p, it)) n++;
     }
-    this.toast(n ? "success" : "info", n ? `"${p.name}" applied to ${n} file${n > 1 ? "s" : ""}` : `No queued file fits "${p.name}"`);
+    this.toast(n ? "success" : "info", n ? t("toast.preset_applied", { name: p.name, count: n }) : t("toast.preset_none", { name: p.name }));
   }
 
   setTarget(item: QueueItem, to: string) {
@@ -614,8 +615,8 @@ class AppStore {
     const ok = this.batchOk;
     const bad = this.batchFail;
     this.batchOk = this.batchFail = 0;
-    if (ok && !bad) this.toast("success", ok === 1 ? "1 file converted" : `${ok} files converted`);
-    else if (ok || bad) this.toast(bad ? "error" : "success", `${ok} converted, ${bad} failed`);
+    if (ok && !bad) this.toast("success", t("toast.converted", { count: ok }));
+    else if (ok || bad) this.toast(bad ? "error" : "success", t("toast.converted_failed", { ok, bad }));
   }
 
   // ---- downloads
@@ -650,13 +651,13 @@ class AppStore {
     if (it.whisper && q && q.format && (q.format.category === "audio" || q.format.category === "video")) {
       this.setTarget(q, "srt");
       this.start([q]);
-      this.toast("info", `Downloaded ${it.title}, writing subtitles with Whisper`);
+      this.toast("info", t("download.done_whisper", { title: it.title }));
     } else if (it.convertTo && q && q.format) {
       this.setTarget(q, it.convertTo);
       this.start([q]);
-      this.toast("success", `Downloaded ${it.title}, converting to ${it.convertTo.toUpperCase()}`);
+      this.toast("success", t("download.done_convert", { title: it.title, format: it.convertTo.toUpperCase() }));
     } else {
-      if (!it.playlist) this.toast("success", `Downloaded ${it.title}`);
+      if (!it.playlist) this.toast("success", t("download.done", { title: it.title }));
     }
   }
 
@@ -665,7 +666,7 @@ class AppStore {
     if (this.updatingYtdlp) return;
     this.updatingYtdlp = true;
     try {
-      this.toast("info", "Updating yt-dlp…");
+      this.toast("info", t("download.updating_ytdlp"));
       const msg = await api.updateYtdlp();
       this.toast("success", msg);
       this.toolsVersion++;
@@ -693,9 +694,9 @@ class AppStore {
       this.persist();
       this.appUpdate = u;
       if (u) this.updateBannerHidden = false;
-      if (manual) this.toast(u ? "info" : "success", u ? `Refract ${u.version} is available` : "Refract is up to date");
+      if (manual) this.toast(u ? "info" : "success", u ? t("toast.update_available", { version: u.version }) : t("toast.up_to_date"));
     } catch (e) {
-      if (manual) this.toast("error", `Could not check for updates: ${e}`);
+      if (manual) this.toast("error", t("toast.update_failed", { error: String(e) }));
     } finally {
       this.checkingUpdate = false;
     }
@@ -730,7 +731,7 @@ class AppStore {
       const path = await api.saveClipboardImage(new Uint8Array(await blob.arrayBuffer()), name);
       await this.addAndSelect([path]);
     } catch (e) {
-      this.toast("error", `Could not paste: ${e}`);
+      this.toast("error", t("toast.paste_failed", { error: String(e) }));
     }
   }
 
@@ -761,8 +762,8 @@ class AppStore {
     this.joining = true;
     try {
       const r = await api.videoRun({ id: `join-${Date.now()}`, op: "join", inputs: list.map((i) => i.path), outputDir: this.outDir(), overwrite: this.settings.overwrite });
-      this.addHistory({ kind: "convert", name: `${list.length} videos`, outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
-      this.toast("success", `Joined ${list.length} videos into ${basename(r.outputs[0])}`);
+      this.addHistory({ kind: "convert", name: t("common.video_count", { count: list.length }), outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
+      this.toast("success", t("video.joined", { count: list.length, name: basename(r.outputs[0]) }));
     } catch (e) {
       const m = String(e);
       if (!/cancel/i.test(m)) this.toast("error", m);
@@ -771,11 +772,11 @@ class AppStore {
     }
   }
   /** One-click video action (mute, extract audio) with a toast and a history entry. */
-  async videoQuick(label: string, name: string, req: import("./types").VideoOp) {
+  async videoQuick(label: TKey, name: string, req: import("./types").VideoOp) {
     try {
       const r = await api.videoRun({ ...req, id: `video-${Date.now()}`, outputDir: this.outDir(), overwrite: this.settings.overwrite });
       this.addHistory({ kind: "convert", name, outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
-      this.toast("success", `${label}: ${basename(r.outputs[0])}`);
+      this.toast("success", `${t(label)}: ${basename(r.outputs[0])}`);
     } catch (e) {
       const m = String(e);
       if (!/cancel/i.test(m)) this.toast("error", m);
@@ -798,8 +799,8 @@ class AppStore {
     const id = `merge-${Date.now()}`;
     try {
       const r = await api.pdfRun({ id, op: "merge", inputs: list.map((i) => i.path), a4, outputDir: this.outDir(), overwrite: this.settings.overwrite });
-      this.addHistory({ kind: "convert", name: `${list.length} files`, outputs: r.outputs, to: "pdf", bytes: r.outputBytes ?? undefined });
-      this.toast("success", `Merged ${list.length} files into ${basename(r.outputs[0])} (${r.summary})`);
+      this.addHistory({ kind: "convert", name: t("common.file_count", { count: list.length }), outputs: r.outputs, to: "pdf", bytes: r.outputBytes ?? undefined });
+      this.toast("success", t("pdf.merged", { count: list.length, name: basename(r.outputs[0]), summary: r.summary }));
     } catch (e) {
       this.toast("error", String(e));
     } finally {
@@ -821,8 +822,8 @@ class AppStore {
         this.toast("error", `${name}: ${r.error}`);
         return null;
       }
-      if (r.removed.length) this.toast("success", `Removed ${r.removed.join(", ")} from ${name}`);
-      else this.toast("info", gpsOnly ? `${name} has no location` : `${name} has no metadata to remove`);
+      if (r.removed.length) this.toast("success", t("meta.removed", { list: r.removed.join(", "), name }));
+      else this.toast("info", gpsOnly ? t("meta.no_location", { name }) : t("meta.none", { name }));
       return r.removed;
     } catch (e) {
       this.toast("error", String(e));
@@ -835,7 +836,7 @@ class AppStore {
     if (!paths.length) return;
     try {
       await api.copyFiles(paths);
-      this.toast("success", paths.length > 1 ? `Copied ${paths.length} files` : "Copied");
+      this.toast("success", t("toast.copied", { count: paths.length }));
     } catch (e) {
       this.toast("error", String(e));
     }
@@ -850,7 +851,7 @@ class AppStore {
     if (!paths.length) return;
     try {
       await api.sharexUpload(paths);
-      this.toast("success", "Sent to ShareX");
+      this.toast("success", t("toast.sent_sharex"));
     } catch (e) {
       this.toast("error", String(e));
     }
@@ -927,7 +928,7 @@ class AppStore {
       it.progress = 1;
       if (it.playlist) {
         it.path = e.payload.path;
-        this.toast("success", `Downloaded playlist ${it.title}`);
+        this.toast("success", t("download.playlist_done", { title: it.title }));
       } else this.downloadFinished(it, e.payload.path);
     });
     await listen<{ id: string; index: number; total: number }>("download-item", (e) => {

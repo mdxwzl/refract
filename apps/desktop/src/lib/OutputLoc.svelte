@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { Folder } from "@lucide/svelte";
   import { app } from "./store.svelte";
   import { basename } from "./util";
@@ -6,14 +7,14 @@
   /** where results go: the label of the output folder, a menu to change it */
   let { compact = false }: { compact?: boolean } = $props();
   let open = $state(false);
-  const label = $derived(app.settings.outputMode === "folder" && app.settings.outputDir ? basename(app.settings.outputDir) : "Same folder");
+  const label = $derived(app.settings.outputMode === "folder" && app.settings.outputDir ? basename(app.settings.outputDir) : t("common.same_folder_short"));
 </script>
 
 <div class="relative min-w-0 {compact ? 'shrink-0' : ''}" style="max-width:190px">
   <button
     onclick={() => (open = !open)}
     class="chip max-w-full !bg-transparent !px-2 text-muted hover:text-fg"
-    title={app.settings.outputMode === "folder" && app.settings.outputDir ? app.settings.outputDir : "Results are saved next to the original"}
+    title={app.settings.outputMode === "folder" && app.settings.outputDir ? app.settings.outputDir : t("files.saved_next_to")}
     aria-haspopup="menu"
     aria-expanded={open}
   >
@@ -26,12 +27,12 @@
       <button
         role="menuitem"
         class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-surface-2 {app.settings.outputMode === 'source' ? 'text-accent' : ''}"
-        onclick={() => { app.settings.outputMode = "source"; app.persist(); open = false; }}>Same folder as source</button
+        onclick={() => { app.settings.outputMode = "source"; app.persist(); open = false; }}>{t("common.same_folder")}</button
       >
       <button
         role="menuitem"
         class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-surface-2 {app.settings.outputMode === 'folder' ? 'text-accent' : ''}"
-        onclick={() => { open = false; app.chooseOutputDir(); }}>Choose folder…</button
+        onclick={() => { open = false; app.chooseOutputDir(); }}>{t("common.choose_folder")}</button
       >
     </div>
   {/if}

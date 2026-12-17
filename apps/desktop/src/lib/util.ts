@@ -1,3 +1,4 @@
+import { locale, t } from "./i18n.svelte";
 import type { Category } from "./types";
 
 export function formatBytes(n: number): string {
@@ -54,11 +55,8 @@ export function formatColor(id: string): string {
   return "var(--muted)";
 }
 
-export const categoryLabel: Record<Category, string> = {
-  image: "Image", vector: "Vector", audio: "Audio", video: "Video", document: "Document",
-  spreadsheet: "Spreadsheet", presentation: "Presentation", ebook: "Ebook", archive: "Archive",
-  data: "Data", subtitle: "Subtitle", font: "Font", model3d: "3D model",
-};
+/** Localised category name. */
+export const categoryName = (c: Category): string => t(`category.${c}`);
 
 /** Subsequence fuzzy score; higher is better, -1 = no match. */
 export function fuzzy(query: string, ...fields: string[]): number {
@@ -102,14 +100,19 @@ export function basename(p: string): string {
 
 export function relativeTime(at: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 45) return "just now";
+  if (s < 45) return t("time.just_now");
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} min ago`;
+  if (m < 60) return t("time.minutes_ago", { count: m });
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return t("time.hours_ago", { count: h });
   const d = Math.round(h / 24);
-  if (d < 30) return `${d} d ago`;
-  return new Date(at).toLocaleDateString();
+  if (d < 30) return t("time.days_ago", { count: d });
+  return formatDate(at);
+}
+
+/** Date in the UI language. */
+export function formatDate(at: number | Date): string {
+  return new Intl.DateTimeFormat(locale.value, { dateStyle: "medium" }).format(at);
 }
 
 /** Formats the image editor can decode and write back (vector and exotic formats are left out). */

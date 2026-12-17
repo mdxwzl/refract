@@ -39,7 +39,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 /// Sets the UI language (`"en"` or `"de"`): rebuilds the tray menu and updates the Explorer entry's label.
 #[tauri::command]
 pub fn set_locale(app: AppHandle, locale: String) -> Result<(), String> {
-    *LOCALE.write().unwrap_or_else(|e| e.into_inner()) = normalize(&locale);
+    let new = normalize(&locale);
+    let changed = current_locale() != new;
+    *LOCALE.write().unwrap_or_else(|e| e.into_inner()) = new;
+    // the menus already use this language (e.g. the frontend repeats the OS language at startup): nothing to rewrite
+    if !changed {
+        return Ok(());
+    }
     if let Some(t) = app.tray_by_id("main") {
         t.set_menu(Some(build_menu(&app).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
     }

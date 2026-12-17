@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { setLanguage, t, type LanguageSetting, type TKey } from "./i18n.svelte";
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -15,15 +16,15 @@
     app.persist();
   }
   // Output file name pattern
-  const NAME_TOKENS: [string, string][] = [
-    ["{name}", "original file name"],
-    ["{n}", "counter in the batch ({n:3} pads to 001)"],
-    ["{date}", "today, YYYY-MM-DD"],
-    ["{time}", "now, HH-MM-SS"],
-    ["{created}", "date of the original file"],
-    ["{width}", "width in pixels (images and videos)"],
-    ["{height}", "height in pixels (images and videos)"],
-    ["{format}", "target format"],
+  const NAME_TOKENS: [string, TKey][] = [
+    ["{name}", "settings.token.name"],
+    ["{n}", "settings.token.n"],
+    ["{date}", "settings.token.date"],
+    ["{time}", "settings.token.time"],
+    ["{created}", "settings.token.created"],
+    ["{width}", "settings.token.width"],
+    ["{height}", "settings.token.height"],
+    ["{format}", "settings.token.format"],
   ];
   let nameInput = $state<HTMLInputElement>();
   let nameExample = $state("");
@@ -31,13 +32,13 @@
     const p = app.settings.namePattern ?? "";
     api.nameExample(p, "photo.jpg", "webp").then((x) => (nameExample = x)).catch(() => (nameExample = ""));
   });
-  function addToken(t: string) {
+  function addToken(tok: string) {
     const cur = app.settings.namePattern ?? "";
     const a = nameInput?.selectionStart ?? cur.length;
     const b = nameInput?.selectionEnd ?? cur.length;
-    app.settings.namePattern = cur.slice(0, a) + t + cur.slice(b);
+    app.settings.namePattern = cur.slice(0, a) + tok + cur.slice(b);
     save();
-    const pos = a + t.length;
+    const pos = a + tok.length;
     queueMicrotask(() => {
       nameInput?.focus();
       nameInput?.setSelectionRange(pos, pos);
@@ -45,22 +46,23 @@
   }
   const WHISPER_MODELS: [string, string][] = [["tiny", "78 MB"], ["base", "148 MB"], ["small", "488 MB"], ["medium", "1.5 GB"]];
   const themes = [
-    ["system", "System", Monitor],
-    ["light", "Light", Sun],
-    ["dark", "Dark", Moon],
+    ["system", "settings.theme.system", Monitor],
+    ["light", "settings.theme.light", Sun],
+    ["dark", "settings.theme.dark", Moon],
   ] as const;
   const spots = [
-    ["top-left", "Top left"],
-    ["top-center", "Top"],
-    ["top-right", "Top right"],
-    ["middle-left", "Left"],
-    ["center", "Center"],
-    ["middle-right", "Right"],
-    ["bottom-left", "Bottom left"],
-    ["bottom-center", "Bottom"],
-    ["bottom-right", "Bottom right"],
+    ["top-left", "settings.pos.top-left"],
+    ["top-center", "settings.pos.top-center"],
+    ["top-right", "settings.pos.top-right"],
+    ["middle-left", "settings.pos.middle-left"],
+    ["center", "settings.pos.center"],
+    ["middle-right", "settings.pos.middle-right"],
+    ["bottom-left", "settings.pos.bottom-left"],
+    ["bottom-center", "settings.pos.bottom-center"],
+    ["bottom-right", "settings.pos.bottom-right"],
   ] as const;
-  const spotLabel = $derived(spots.find(([v]) => v === app.settings.corner)?.[1] ?? "Bottom right");
+  const spotLabel = $derived(t(spots.find(([v]) => v === app.settings.corner)?.[1] ?? "settings.pos.bottom-right"));
+  const LANGUAGES: [LanguageSetting, TKey][] = [["auto", "settings.language.auto"], ["en", "settings.language.en"], ["de", "settings.language.de"]];
   function accentKey(e: KeyboardEvent) {
     const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!d) return;
@@ -111,42 +113,42 @@
   {#snippet footer()}
     <OutputLoc />
     <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">
-      Refract {app.status?.version ?? ""}{#if app.appUpdate} · {app.appUpdate.version} is available{/if}
+      Refract {app.status?.version ?? ""}{#if app.appUpdate} · {t("settings.update_available", { version: app.appUpdate.version })}{/if}
     </div>
-    {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip shrink-0">View release</button>{/if}
+    {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip shrink-0">{t("common.view_release")}</button>{/if}
     <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="btn-primary shrink-0">
-      {#if app.checkingUpdate}<LoaderCircle size={13} class="animate-spin" />Checking…{:else}<RefreshCw size={13} />Check for updates{/if}
+      {#if app.checkingUpdate}<LoaderCircle size={13} class="animate-spin" />{t("settings.checking")}{:else}<RefreshCw size={13} />{t("settings.check_updates")}{/if}
     </button>
   {/snippet}
   <div class="stagger mx-auto max-w-[680px] space-y-3">
     <section>
-      <h3 class="sect">Appearance</h3>
+      <h3 class="sect">{t("settings.appearance")}</h3>
       <div class="card divide-y divide-line">
         <div class="row">
-          <span>Theme</span>
+          <span>{t("settings.theme")}</span>
           <div class="seg w-[232px]">
             {#each themes as [v, label, Icon] (v)}
-              <button onclick={() => { app.settings.theme = v; save(); }} aria-pressed={app.settings.theme === v} title={label} aria-label={label} class="!flex items-center justify-center gap-1.5">
-                <Icon size={13} />{label}
+              <button onclick={() => { app.settings.theme = v; save(); }} aria-pressed={app.settings.theme === v} title={t(label)} aria-label={t(label)} class="!flex items-center justify-center gap-1.5">
+                <Icon size={13} />{t(label)}
               </button>
             {/each}
           </div>
         </div>
         <div class="row">
           <div class="min-w-0">
-            <div>Translucent window</div>
-            <div class="text-[11px] text-muted">Lets the desktop shine through (Windows 11 Mica)</div>
+            <div>{t("settings.translucent")}</div>
+            <div class="text-[11px] text-muted">{t("settings.translucent_sub")}</div>
           </div>
           <button
             role="switch"
             aria-checked={app.settings.translucent !== false}
-            aria-label="Translucent window"
+            aria-label={t("settings.translucent")}
             onclick={() => { app.settings.translucent = app.settings.translucent === false; save(); }}
             class="switch shrink-0"><span></span></button>
         </div>
         <div class="row">
-          <span>Accent</span>
-          <div class="flex gap-2" role="radiogroup" aria-label="Accent">
+          <span>{t("settings.accent")}</span>
+          <div class="flex gap-2" role="radiogroup" aria-label={t("settings.accent")}>
             {#each PALETTES as p (p.id)}
               {@const on = (app.settings.palette ?? "aurora") === p.id}
               <button
@@ -164,18 +166,24 @@
           </div>
         </div>
         <div class="row">
+          <span>{t("settings.language")}</span>
+          <select class="field !w-[140px]" aria-label={t("settings.language")} value={app.settings.language ?? "auto"} onchange={(e) => { app.settings.language = e.currentTarget.value as LanguageSetting; save(); }}>
+            {#each LANGUAGES as [v, label] (v)}<option value={v}>{t(label)}</option>{/each}
+          </select>
+        </div>
+        <div class="row">
           <div class="min-w-0">
-            <div>Window position</div>
+            <div>{t("settings.window_position")}</div>
             <div class="text-[11px] text-muted">{spotLabel}</div>
           </div>
-          <div class="screen" role="radiogroup" aria-label="Window position">
-            {#each spots as [v, label] (v)}
+          <div class="screen" role="radiogroup" aria-label={t("settings.window_position")}>
+            {#each spots as [v, key] (v)}
               <button
                 role="radio"
                 aria-checked={app.settings.corner === v}
                 onclick={() => { app.settings.corner = v; save(); }}
-                title={label}
-                aria-label={label}
+                title={t(key)}
+                aria-label={t(key)}
                 class="spot-{v}"
               ><i></i></button>
             {/each}
@@ -183,8 +191,8 @@
         </div>
         <div class="row">
           <div class="min-w-0">
-            <div>Open shortcut</div>
-            <div class="text-[11px] text-muted">Shows refract from anywhere</div>
+            <div>{t("settings.shortcut")}</div>
+            <div class="text-[11px] text-muted">{t("settings.shortcut_sub")}</div>
           </div>
           <ShortcutInput />
         </div>
@@ -192,7 +200,7 @@
     </section>
 
     <section>
-      <h3 class="sect">Presets</h3>
+      <h3 class="sect">{t("settings.presets")}</h3>
       {#if app.presets.length}
         <div class="card divide-y divide-line">
           {#each app.presets as p (p.id)}
@@ -203,117 +211,117 @@
                     id="preset-rename"
                     bind:value={renameVal}
                     maxlength="40"
-                    aria-label="Preset name"
+                    aria-label={t("settings.preset_name")}
                     onblur={() => endRename(true)}
                     onkeydown={(e) => { if (e.key === "Enter") endRename(true); else if (e.key === "Escape") { e.stopPropagation(); endRename(false); } }}
                     class="field !h-6 w-full"
                   />
                 {:else}
-                  <button onclick={() => startRename(p.id, p.name)} class="block max-w-full truncate text-left font-medium hover:underline" title="Rename">{p.name}</button>
+                  <button onclick={() => startRename(p.id, p.name)} class="block max-w-full truncate text-left font-medium hover:underline" title={t("common.rename")}>{p.name}</button>
                 {/if}
                 <div class="truncate text-[11px] text-muted" title={app.describePreset(p)}>{app.describePreset(p)}</div>
               </div>
-              <button onclick={() => app.deletePreset(p.id)} class="ico-btn" title="Delete" aria-label="Delete preset {p.name}"><Trash2 size={13} /></button>
+              <button onclick={() => app.deletePreset(p.id)} class="ico-btn" title={t("common.delete")} aria-label={t("settings.delete_preset", { name: p.name })}><Trash2 size={13} /></button>
             </div>
           {/each}
         </div>
       {:else}
-        <div class="card px-3 py-3 text-[12px] text-muted">No presets yet. Save one from the Options or Compress view.</div>
+        <div class="card px-3 py-3 text-[12px] text-muted">{t("settings.presets_empty")}</div>
       {/if}
     </section>
 
     <section>
-      <h3 class="sect">Watch folders</h3>
+      <h3 class="sect">{t("settings.watch")}</h3>
       <div class="card divide-y divide-line">
         {#each app.settings.watchRules ?? [] as r, i (r.folder + i)}
           <div class="row !py-2">
             <div class="min-w-0 flex-1">
               <div class="truncate" title={r.folder}>{r.folder}</div>
-              <div class="text-[11px] text-muted">New files become {r.to.toUpperCase()}</div>
+              <div class="text-[11px] text-muted">{t("settings.watch_becomes", { format: r.to.toUpperCase() })}</div>
             </div>
-            <button role="switch" aria-checked={r.enabled} aria-label="Watch {r.folder}" onclick={() => app.toggleWatchRule(i)} class="switch shrink-0"><span></span></button>
-            <button onclick={() => app.removeWatchRule(i)} class="ico-btn" title="Remove" aria-label="Remove rule"><X size={13} /></button>
+            <button role="switch" aria-checked={r.enabled} aria-label={t("settings.watch_aria", { folder: r.folder })} onclick={() => app.toggleWatchRule(i)} class="switch shrink-0"><span></span></button>
+            <button onclick={() => app.removeWatchRule(i)} class="ico-btn" title={t("common.remove")} aria-label={t("settings.watch_remove")}><X size={13} /></button>
           </div>
         {/each}
         <div class="row">
-          <select bind:value={watchTo} class="field !w-[130px]" aria-label="Convert new files to">
+          <select bind:value={watchTo} class="field !w-[130px]" aria-label={t("settings.watch_convert_to")}>
             {#each formatGroups as g (g.label)}
               <optgroup label={g.label}>{#each g.ids as id (id)}<option value={id}>{id.toUpperCase()}</option>{/each}</optgroup>
             {:else}
               <option value="pdf">PDF</option>
             {/each}
           </select>
-          <button onclick={() => app.addWatchRule(watchTo)} class="chip shrink-0">Add folder…</button>
+          <button onclick={() => app.addWatchRule(watchTo)} class="chip shrink-0">{t("settings.watch_add")}</button>
         </div>
       </div>
-      <p class="mt-1.5 px-1 text-[11px] leading-snug text-muted">New files that appear in a watched folder are converted automatically.</p>
+      <p class="mt-1.5 px-1 text-[11px] leading-snug text-muted">{t("settings.watch_hint")}</p>
     </section>
 
     <section>
-      <h3 class="sect">Output</h3>
+      <h3 class="sect">{t("settings.output")}</h3>
       <div class="card divide-y divide-line">
         <div class="row">
           <div class="min-w-0">
-            <div>Save to</div>
-            <div class="truncate text-[11px] text-muted" title={app.settings.outputDir}>{app.settings.outputMode === "folder" && app.settings.outputDir ? app.settings.outputDir : "Same folder as the source"}</div>
+            <div>{t("settings.save_to")}</div>
+            <div class="truncate text-[11px] text-muted" title={app.settings.outputDir}>{app.settings.outputMode === "folder" && app.settings.outputDir ? app.settings.outputDir : t("common.same_folder")}</div>
           </div>
           <div class="flex shrink-0 gap-1">
-            {#if app.settings.outputMode === "folder"}<button onclick={() => { app.settings.outputMode = "source"; save(); }} class="chip">Reset</button>{/if}
-            <button onclick={() => app.chooseOutputDir()} class="chip">Choose…</button>
+            {#if app.settings.outputMode === "folder"}<button onclick={() => { app.settings.outputMode = "source"; save(); }} class="chip">{t("common.reset")}</button>{/if}
+            <button onclick={() => app.chooseOutputDir()} class="chip">{t("common.choose")}</button>
           </div>
         </div>
         <div class="px-3 py-2.5">
           <div class="flex items-center justify-between gap-2">
-            <label for="name-pattern">File name</label>
-            <input id="name-pattern" bind:this={nameInput} class="field !w-[200px]" placeholder="Same as the original" spellcheck="false" autocomplete="off"
+            <label for="name-pattern">{t("settings.file_name")}</label>
+            <input id="name-pattern" bind:this={nameInput} class="field !w-[200px]" placeholder={t("settings.same_as_original")} spellcheck="false" autocomplete="off"
               bind:value={app.settings.namePattern} oninput={save} />
           </div>
           <div class="mt-1.5 flex flex-wrap gap-1">
-            {#each NAME_TOKENS as [t, tip] (t)}
-              <button class="chip" style="height:22px;padding:0 7px;font-size:11px" title={tip} onclick={() => addToken(t)}>{t}</button>
+            {#each NAME_TOKENS as [tok, tip] (tok)}
+              <button class="chip" style="height:22px;padding:0 7px;font-size:11px" title={t(tip)} onclick={() => addToken(tok)}>{tok}</button>
             {/each}
           </div>
-          <div class="mt-1.5 truncate text-[11px] text-muted" title="Applies to conversions and compression">
-            {#if (app.settings.namePattern ?? "").trim()}photo.jpg &rarr; <span class="text-fg">{nameExample}</span>{:else}Empty keeps the original name (compressed files get -compressed){/if}
+          <div class="mt-1.5 truncate text-[11px] text-muted" title={t("settings.output_applies")}>
+            {#if (app.settings.namePattern ?? "").trim()}photo.jpg &rarr; <span class="text-fg">{nameExample}</span>{:else}{t("settings.name_empty")}{/if}
           </div>
         </div>
         <div class="row">
           <div class="min-w-0">
-            <div>History</div>
-            <div class="text-[11px] text-muted">{app.history.length} finished {app.history.length === 1 ? "file" : "files"}</div>
+            <div>{t("settings.history")}</div>
+            <div class="text-[11px] text-muted">{t("history.count", { count: app.history.length })}</div>
           </div>
-          <button onclick={() => app.go("history")} class="chip shrink-0">Open</button>
+          <button onclick={() => app.go("history")} class="chip shrink-0">{t("common.open")}</button>
         </div>
         <div class="row">
           <div class="min-w-0">
-            <div>Explorer menu</div>
-            <div class="text-[11px] text-muted">Adds Convert with Refract to the right-click menu</div>
+            <div>{t("settings.explorer")}</div>
+            <div class="text-[11px] text-muted">{t("settings.explorer_sub")}</div>
           </div>
-          <button role="switch" aria-checked={explorer} aria-label="Explorer menu" onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
+          <button role="switch" aria-checked={explorer} aria-label={t("settings.explorer")} onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
         </div>
         {#if app.sharexFound}
           <div class="row">
             <div class="min-w-0">
-              <div>ShareX upload</div>
-              <div class="text-[11px] text-muted">Shows an upload button on finished files</div>
+              <div>{t("settings.sharex")}</div>
+              <div class="text-[11px] text-muted">{t("settings.sharex_sub")}</div>
             </div>
             <button
               role="switch"
               aria-checked={app.settings.sharex !== false}
-              aria-label="ShareX upload"
+              aria-label={t("settings.sharex")}
               onclick={() => { app.settings.sharex = app.settings.sharex === false; save(); }}
               class="switch shrink-0"><span></span></button>
           </div>
         {/if}
         <div class="row">
           <div class="min-w-0">
-            <div>Overwrite existing</div>
-            <div class="text-[11px] text-muted">{app.settings.overwrite ? "Replace files with the same name" : "Keep both, add (1), (2)…"}</div>
+            <div>{t("settings.overwrite")}</div>
+            <div class="text-[11px] text-muted">{app.settings.overwrite ? t("settings.overwrite_on") : t("settings.overwrite_off")}</div>
           </div>
           <button
             role="switch"
             aria-checked={app.settings.overwrite}
-            aria-label="Overwrite existing files"
+            aria-label={t("settings.overwrite_aria")}
             onclick={() => { app.settings.overwrite = !app.settings.overwrite; save(); }}
             class="switch shrink-0"
           >
@@ -322,8 +330,8 @@
         </div>
         <div class="block px-3 pt-2.5 pb-3">
           <div class="flex items-baseline justify-between">
-            <span>Parallel jobs</span>
-            <span class="badge-val {risky ? 'is-risky' : ''}">{jobs || `Auto · ${app.status?.cpus ?? 4}`}</span>
+            <span>{t("settings.parallel")}</span>
+            <span class="badge-val {risky ? 'is-risky' : ''}">{jobs || `${t("common.auto")} · ${app.status?.cpus ?? 4}`}</span>
           </div>
           <input
             type="range"
@@ -334,13 +342,13 @@
             onchange={save}
             class="slider mt-2.5 {risky ? 'is-risky' : ''}"
             style="--pct:{(jobs / MAX_JOBS) * 100}%; --safe:{(SAFE_JOBS / MAX_JOBS) * 100}%"
-            aria-label="Parallel conversions"
+            aria-label={t("settings.parallel_aria")}
           />
-          <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>Auto</span><span>{SAFE_JOBS}</span><span>{MAX_JOBS}</span></div>
+          <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("common.auto")}</span><span>{SAFE_JOBS}</span><span>{MAX_JOBS}</span></div>
           {#if risky}
             <div class="warn mt-2.5 flex items-start gap-2">
               <TriangleAlert size={13} class="mt-px shrink-0" />
-              <span>More than {SAFE_JOBS} jobs at once can make your PC slow and use a lot of memory, especially with video and office files.</span>
+              <span>{t("settings.parallel_warn", { n: SAFE_JOBS })}</span>
             </div>
           {/if}
         </div>
@@ -348,27 +356,27 @@
     </section>
 
     <section>
-      <h3 class="sect">Updates</h3>
+      <h3 class="sect">{t("settings.updates")}</h3>
       <div class="card divide-y divide-line">
         <div class="row">
           <div class="min-w-0">
-            <div>Check for updates</div>
-            <div class="text-[11px] text-muted">Looks at GitHub once a day for a new Refract</div>
+            <div>{t("settings.check_updates")}</div>
+            <div class="text-[11px] text-muted">{t("settings.check_updates_sub")}</div>
           </div>
-          <button role="switch" aria-checked={app.settings.checkUpdates !== false} aria-label="Check for updates"
+          <button role="switch" aria-checked={app.settings.checkUpdates !== false} aria-label={t("settings.check_updates")}
             onclick={() => { app.settings.checkUpdates = app.settings.checkUpdates === false; save(); }} class="switch shrink-0"><span></span></button>
         </div>
         <div class="row">
           <div class="min-w-0">
             <div>Refract {app.status?.version ?? ""}</div>
             <div class="truncate text-[11px] text-muted">
-              {#if app.appUpdate}{app.appUpdate.version} is available{:else}Up to date as of the last check{/if}
+              {#if app.appUpdate}{t("settings.update_available", { version: app.appUpdate.version })}{:else}{t("settings.up_to_date")}{/if}
             </div>
           </div>
           <div class="flex shrink-0 gap-1">
-            {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip">View release</button>{/if}
+            {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip">{t("common.view_release")}</button>{/if}
             <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="chip !gap-1">
-              {#if app.checkingUpdate}<LoaderCircle size={11} class="animate-spin" />Checking…{:else}Check now{/if}
+              {#if app.checkingUpdate}<LoaderCircle size={11} class="animate-spin" />{t("settings.checking")}{:else}{t("settings.check_now")}{/if}
             </button>
           </div>
         </div>
@@ -376,44 +384,44 @@
     </section>
 
     <section>
-      <h3 class="sect">Engines</h3>
+      <h3 class="sect">{t("settings.engines")}</h3>
       {#if !app.status}
-        <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />Checking tools…</div>
+        <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />{t("settings.engines_checking")}</div>
       {:else}
         <div class="card divide-y divide-line">
-          {#each app.status.tools as t (t.key)}
+          {#each app.status.tools as tl (tl.key)}
             <div class="row !py-2">
-              <span class="size-1.5 shrink-0 rounded-full {t.path ? 'bg-ok' : 'bg-muted/40'}"></span>
+              <span class="size-1.5 shrink-0 rounded-full {tl.path ? 'bg-ok' : 'bg-muted/40'}"></span>
               <div class="min-w-0 flex-1">
-                <div class="font-medium">{t.name}</div>
-                <div class="truncate text-[11px] text-muted" title={t.path ?? ""}>{t.path ? (t.version ?? "Installed") : t.unlocks}</div>
+                <div class="font-medium">{tl.name}</div>
+                <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>{tl.path ? (tl.version ?? t("welcome.installed")) : tl.unlocks}</div>
               </div>
-              {#if t.path}
-                {#if t.key === "yt-dlp"}
-                  <button onclick={() => app.updateYtdlp()} disabled={app.updatingYtdlp} class="chip shrink-0 !h-6 !gap-1 !px-2 !text-[11px]" title="Update yt-dlp (fixes most download errors)">
-                    {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />Updating…{:else}<RefreshCw size={11} />Update{/if}
+              {#if tl.path}
+                {#if tl.key === "yt-dlp"}
+                  <button onclick={() => app.updateYtdlp()} disabled={app.updatingYtdlp} class="chip shrink-0 !h-6 !gap-1 !px-2 !text-[11px]" title={t("download.update_ytdlp")}>
+                    {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />{t("download.updating")}{:else}<RefreshCw size={11} />{t("settings.update")}{/if}
                   </button>
                 {/if}
                 <Check size={13} class="shrink-0 text-ok" />
-              {:else if t.canInstall}
-                <button onclick={() => app.install(t.key)} disabled={app.installing.includes(t.key)} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
-                  {#if app.installing.includes(t.key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === t.key ? "Installing…" : "Queued"}{:else}<Download size={11} />Install{/if}
+              {:else if tl.canInstall}
+                <button onclick={() => app.install(tl.key)} disabled={app.installing.includes(tl.key)} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
+                  {#if app.installing.includes(tl.key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === tl.key ? t("welcome.installing") : t("welcome.queued")}{:else}<Download size={11} />{t("picker.install")}{/if}
                 </button>
               {:else}
-                <button onclick={() => api.openPath(t.homepage)} class="flex shrink-0 items-center gap-1 text-[11px] text-muted hover:text-fg">Website <ExternalLink size={10} /></button>
+                <button onclick={() => api.openPath(tl.homepage)} class="flex shrink-0 items-center gap-1 text-[11px] text-muted hover:text-fg">{t("common.website")} <ExternalLink size={10} /></button>
               {/if}
             </div>
-            {#if t.key === "whisper" && t.path}
+            {#if tl.key === "whisper" && tl.path}
               <div class="row !py-2 flex-wrap !justify-start gap-1.5">
-                <span class="mr-1 text-[11px] text-muted">Models</span>
+                <span class="mr-1 text-[11px] text-muted">{t("settings.models")}</span>
                 {#each WHISPER_MODELS as [m, size] (m)}
                   {@const have = app.status.whisperModels.includes(m)}
                   {@const key = `whisper-model:${m}`}
                   {#if have}
                     <span class="flex h-6 items-center gap-1 rounded-md bg-fg/5 px-2 text-[11px]"><Check size={11} class="text-ok" />{m}</span>
                   {:else}
-                    <button onclick={() => app.install(key)} disabled={app.installing.includes(key)} class="chip !h-6 !gap-1 !px-2 !text-[11px]" title="Download the {m} model ({size})">
-                      {#if app.installing.includes(key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === key && app.installProgress[key] != null ? Math.round(app.installProgress[key] * 100) + "%" : "Queued"}{:else}<Download size={11} />{m} · {size}{/if}
+                    <button onclick={() => app.install(key)} disabled={app.installing.includes(key)} class="chip !h-6 !gap-1 !px-2 !text-[11px]" title={t("settings.model_download", { name: m, size })}>
+                      {#if app.installing.includes(key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === key && app.installProgress[key] != null ? Math.round(app.installProgress[key] * 100) + "%" : t("welcome.queued")}{:else}<Download size={11} />{m} · {size}{/if}
                     </button>
                   {/if}
                 {/each}
@@ -422,8 +430,8 @@
           {/each}
         </div>
         <p class="mt-2 px-1 text-[11px] leading-snug text-muted">
-          Built in: {app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => b.name.replace(/^Built-in /, "")).join(", ") || "none"}.
-          {#if !app.status.winget}One-click install needs winget.{/if}
+          {t("settings.built_in", { list: app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => b.name.replace(/^Built-in /, "")).join(", ") || t("common.none") })}
+          {#if !app.status.winget}{t("settings.needs_winget")}{/if}
         </p>
       {/if}
     </section>

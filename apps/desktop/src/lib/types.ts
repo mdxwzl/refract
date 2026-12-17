@@ -155,6 +155,8 @@ export interface Settings {
   checkUpdates?: boolean;
   /** epoch ms of the last update check */
   lastUpdateCheck?: number;
+  /** UI language; auto follows the system */
+  language?: "auto" | "en" | "de";
   /** Mica / Acrylic window background (default on) */
   translucent?: boolean;
   /** remembered window size (logical px) */

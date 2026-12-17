@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { ChevronRight } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -47,7 +48,7 @@
   function applyToSimilar() {
     if (!item) return;
     for (const s of siblings) s.options = { ...item.options };
-    app.toast("success", `Options applied to ${siblings.length} file${siblings.length > 1 ? "s" : ""}`);
+    app.toast("success", t("options.applied", { count: siblings.length }));
   }
   function savePreset(name: string) {
     if (!item?.format || !item.to) return;
@@ -71,7 +72,7 @@
           step={s.kind.type === "float" ? 0.1 : 1}
           value={val(s)}
           oninput={(e) => set(s.key, e.currentTarget.value)}
-          aria-label="{s.label} value"
+          aria-label={t("options.value_of", { name: s.label })}
           class="field !w-16 text-right tabular-nums"
         />
       {:else if s.kind.type === "bool"}
@@ -128,12 +129,12 @@
     {#snippet footer()}
       <OutputLoc />
       <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">{item.name} → {item.to?.toUpperCase()}</div>
-      <button class="btn-primary shrink-0" onclick={() => (app.optionsFor = null)}>Done</button>
+      <button class="btn-primary shrink-0" onclick={() => (app.optionsFor = null)}>{t("common.done")}</button>
     {/snippet}
     <div class="mx-auto max-w-[640px]">
     {#if hasQuality}
       <div class="seg mb-2">
-        {#each [[null, "Balanced"], [60, "Small file"], [95, "Max quality"]] as [q, label] (label)}
+        {#each [[null, t("options.balanced")], [60, t("options.small")], [95, t("options.max")]] as [q, label] (label)}
           <button onclick={() => preset(q as number | null)} aria-pressed={isPreset(q as number | null)}>{label}</button>
         {/each}
       </div>
@@ -142,14 +143,14 @@
       <div class="card px-3">
         {#if engines.length > 1}
           <div class="py-2.5">
-            <label class="mb-1.5 block text-[12px] font-medium" for="opt-via">Engine</label>
+            <label class="mb-1.5 block text-[12px] font-medium" for="opt-via">{t("options.engine")}</label>
             <select
               id="opt-via"
               value={item.options.via ?? ""}
               onchange={(e) => (e.currentTarget.value ? set("via", e.currentTarget.value) : delete item.options.via)}
               class="field"
             >
-              <option value="">Auto (best available)</option>
+              <option value="">{t("options.engine_auto")}</option>
               {#each engines as en (en.id)}<option value={en.id}>{en.name}</option>{/each}
             </select>
           </div>
@@ -159,7 +160,7 @@
         </div>
         {#if advanced.length}
           <button onclick={() => (showAdvanced = !showAdvanced)} class="flex w-full items-center gap-1 border-t border-line py-2.5 text-[12px] font-medium text-muted hover:text-fg" aria-expanded={showAdvanced}>
-            <ChevronRight size={13} class="transition-transform {showAdvanced ? 'rotate-90' : ''}" /> Advanced
+            <ChevronRight size={13} class="transition-transform {showAdvanced ? 'rotate-90' : ''}" /> {t("options.advanced")}
           </button>
           {#if showAdvanced}
             <div class="divide-y divide-line border-t border-line">
@@ -169,11 +170,11 @@
         {/if}
       </div>
     {:else}
-      <p class="py-8 text-center text-muted">No options for this conversion. Defaults are used.</p>
+      <p class="py-8 text-center text-muted">{t("options.none")}</p>
     {/if}
     {#if siblings.length}
       <button onclick={applyToSimilar} class="chip mt-2 w-full justify-center">
-        Apply to {siblings.length} other {item.format?.id.toUpperCase()} → {item.to?.toUpperCase()} file{siblings.length > 1 ? "s" : ""}
+        {t("options.apply_similar", { count: siblings.length, from: item.format?.id.toUpperCase() ?? "", to: item.to?.toUpperCase() ?? "" })}
       </button>
     {/if}
     <div class="mt-2"><PresetSave suggest="{item.format?.id.toUpperCase()} → {item.to?.toUpperCase()}" onsave={savePreset} /></div>

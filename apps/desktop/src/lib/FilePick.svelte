@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { FolderOpen, Upload } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import { app, type ToolId } from "./store.svelte";
@@ -18,12 +19,12 @@
     <span class="beam mt-4" aria-hidden="true"></span>
     <span class="mt-3.5 text-[16px] font-semibold tracking-[-0.02em]">{def.dropTitle}</span>
     <span class="mt-1 max-w-[380px] text-[12px] text-muted">{def.dropHint}</span>
-    <span class="chip is-set mt-4 !gap-1.5"><Upload size={13} />Choose file{tool === "subtitles" ? "s" : ""}…</span>
+    <span class="chip is-set mt-4 !gap-1.5"><Upload size={13} />{tool === "subtitles" ? t("tool.choose_files") : t("tool.choose_file")}</span>
   </button>
 
   {#if cands.length}
     <section>
-      <h3 class="sect">Pick from Files</h3>
+      <h3 class="sect">{t("tool.pick_from_files")}</h3>
       <div class="card divide-y divide-line overflow-hidden">
         {#each cands.slice(0, 8) as it (it.id)}
           {@const c = it.format ? categoryColor[it.format.category] : "#888"}
@@ -41,6 +42,6 @@
       </div>
     </section>
   {:else if app.items.length}
-    <p class="px-1 text-center text-[11.5px] text-muted">None of the files in Files fit this tool.</p>
+    <p class="px-1 text-center text-[11.5px] text-muted">{t("tool.none_fit")}</p>
   {/if}
 </div>

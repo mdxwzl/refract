@@ -4,6 +4,7 @@
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
   import { api } from "./api";
+  import { t } from "./i18n.svelte";
   import { dragOut } from "./dragout";
   import { categoryColor, editableImage, formatBytes, formatMs, isPhotoPath } from "./util";
 
@@ -22,17 +23,17 @@
   const chips = $derived.by(() => {
     const f = item.format;
     if (!f || item.busy) return [];
-    const list: { label: string; icon: any; run: () => void }[] = [{ label: "Convert", icon: Wand2, run: pick }];
-    if (compressible(f.id)) list.push({ label: "Compress", icon: FoldVertical, run: () => app.openTool("compress", item) });
+    const list: { label: string; icon: any; run: () => void }[] = [{ label: t("files.chip.convert"), icon: Wand2, run: pick }];
+    if (compressible(f.id)) list.push({ label: t("files.chip.compress"), icon: FoldVertical, run: () => app.openTool("compress", item) });
     const cat = f.category;
     if (cat === "image" && editableImage(f.id)) {
-      const t = item.status === "done" && editableImage(workPath.split(".").pop()?.toLowerCase() ?? "") ? workPath : item.path;
-      list.push({ label: "Edit", icon: Crop, run: () => app.openImageEdit(t) });
+      const target = item.status === "done" && editableImage(workPath.split(".").pop()?.toLowerCase() ?? "") ? workPath : item.path;
+      list.push({ label: t("files.chip.edit"), icon: Crop, run: () => app.openImageEdit(target) });
     }
-    if (cat === "video") list.push({ label: "Clip", icon: Clapperboard, run: () => app.openVideoTools(item.path) });
-    if (f.id === "pdf") list.push({ label: "PDF tools", icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
-    if (cat === "video" || cat === "audio") list.push({ label: "Subtitles", icon: Captions, run: () => app.openTool("subtitles", item) });
-    if (list.length < 4) list.push({ label: "Metadata", icon: Tags, run: () => app.openMetadata(workPath) });
+    if (cat === "video") list.push({ label: t("files.chip.clip"), icon: Clapperboard, run: () => app.openVideoTools(item.path) });
+    if (f.id === "pdf") list.push({ label: t("files.chip.pdf_tools"), icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
+    if (cat === "video" || cat === "audio") list.push({ label: t("files.chip.subtitles"), icon: Captions, run: () => app.openTool("subtitles", item) });
+    if (list.length < 4) list.push({ label: t("files.chip.metadata"), icon: Tags, run: () => app.openMetadata(workPath) });
     return list.slice(0, 4);
   });
 
@@ -47,35 +48,35 @@
 
     // 1. open
     groups.push([
-      { label: "Open", icon: ExternalLink, run: () => api.openPath(src).catch(fail) },
-      { label: "Show in folder", icon: FolderOpen, run: () => api.revealPath(src).catch(fail) },
+      { label: t("menu.open"), icon: ExternalLink, run: () => api.openPath(src).catch(fail) },
+      { label: t("menu.show_in_folder"), icon: FolderOpen, run: () => api.revealPath(src).catch(fail) },
     ]);
 
     // 2. tools for this file
     const tools: MenuItem[] = [];
     if (idle) {
-      tools.push({ label: item.status === "done" ? "Convert again to…" : "Convert to…", icon: Wand2, run: pick });
-      if (item.status !== "done" && item.to) tools.push({ label: "Options", icon: SlidersHorizontal, run: () => (app.optionsFor = item.id) });
-      if (compressible(f.id)) tools.push({ label: "Compress…", icon: FoldVertical, run: () => app.openTool("compress", item) });
-      if (f.id === "pdf") tools.push({ label: "PDF tools…", icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
+      tools.push({ label: item.status === "done" ? t("files.convert_again") : t("menu.convert_to"), icon: Wand2, run: pick });
+      if (item.status !== "done" && item.to) tools.push({ label: t("files.options"), icon: SlidersHorizontal, run: () => (app.optionsFor = item.id) });
+      if (compressible(f.id)) tools.push({ label: t("menu.compress"), icon: FoldVertical, run: () => app.openTool("compress", item) });
+      if (f.id === "pdf") tools.push({ label: t("menu.pdf_tools"), icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
       if (f.category === "image" && editableImage(f.id)) {
-        const t = item.status === "done" && editableImage(out?.split(".").pop()?.toLowerCase() ?? "") ? out! : item.path;
-        tools.push({ label: "Edit image…", icon: Crop, run: () => app.openImageEdit(t) });
+        const target = item.status === "done" && editableImage(out?.split(".").pop()?.toLowerCase() ?? "") ? out! : item.path;
+        tools.push({ label: t("menu.edit_image"), icon: Crop, run: () => app.openImageEdit(target) });
       }
       if (f.category === "video") {
         tools.push(
-          { label: "Video tools…", icon: Clapperboard, run: () => app.openVideoTools(item.path) },
-          { label: "Mute video", icon: VolumeX, run: () => void app.videoQuick("Muted", item.name, { op: "mute", input: item.path }) },
-          { label: "Extract audio (MP3)", icon: AudioLines, run: () => void app.videoQuick("Audio saved", item.name, { op: "audio", input: item.path, to: "mp3" }) },
+          { label: t("menu.video_tools"), icon: Clapperboard, run: () => app.openVideoTools(item.path) },
+          { label: t("files.mute_video"), icon: VolumeX, run: () => void app.videoQuick("video.done.muted", item.name, { op: "mute", input: item.path }) },
+          { label: t("files.extract_audio"), icon: AudioLines, run: () => void app.videoQuick("video.done.audio", item.name, { op: "audio", input: item.path, to: "mp3" }) },
         );
         const join = app.joinable;
-        if (join.length > 1) tools.push({ label: `Join videos (${join.length})`, icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
+        if (join.length > 1) tools.push({ label: t("files.join_videos", { count: join.length }), icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
       }
-      if (f.category === "audio" || f.category === "video") tools.push({ label: "Generate subtitles…", icon: Captions, run: () => app.openTool("subtitles", item) });
-      tools.push({ label: "Edit metadata…", icon: Tags, run: () => app.openMetadata(workPath) });
+      if (f.category === "audio" || f.category === "video") tools.push({ label: t("menu.generate_subtitles"), icon: Captions, run: () => app.openTool("subtitles", item) });
+      tools.push({ label: t("menu.edit_metadata"), icon: Tags, run: () => app.openMetadata(workPath) });
       const merge = app.mergeable;
       if (merge.length > 1 && (f.id === "pdf" || f.category === "image")) {
-        tools.push({ label: `Merge all PDFs & images (${merge.length})`, icon: Combine, disabled: app.merging, run: () => void app.mergeQueue() });
+        tools.push({ label: t("files.merge_all", { count: merge.length }), icon: Combine, disabled: app.merging, run: () => void app.mergeQueue() });
       }
     }
     groups.push(tools);
@@ -84,31 +85,31 @@
     const fits = idle ? app.presets.filter((p) => app.presetFits(p, f.id)) : [];
     groups.push(
       fits.length
-        ? [{ label: "Presets", icon: Bookmark, run: () => {}, submenu: fits.map((p) => ({ label: p.name, icon: Bookmark, run: () => app.applyPreset(p, item) })) }]
+        ? [{ label: t("picker.presets"), icon: Bookmark, run: () => {}, submenu: fits.map((p) => ({ label: p.name, icon: Bookmark, run: () => app.applyPreset(p, item) })) }]
         : [],
     );
 
     // 4. copy and upload
     const files = item.status === "done" && item.outputs.length ? item.outputs : [item.path];
-    const share: MenuItem[] = [{ label: "Copy file", icon: Copy, run: () => app.copyFiles(files) }];
-    if (app.sharex) share.push({ label: "Upload with ShareX", icon: Upload, run: () => app.uploadSharex(files) });
+    const share: MenuItem[] = [{ label: t("menu.copy_file"), icon: Copy, run: () => app.copyFiles(files) }];
+    if (app.sharex) share.push({ label: t("menu.upload_sharex"), icon: Upload, run: () => app.uploadSharex(files) });
     groups.push(share);
 
     // 5. metadata clean-up
     const clean: MenuItem[] = [];
     if (idle) {
-      clean.push({ label: "Remove metadata", icon: Eraser, run: () => void app.stripMetadata(workPath) });
-      if (isPhotoPath(workPath)) clean.push({ label: "Remove location", icon: MapPinOff, run: () => void app.stripMetadata(workPath, true) });
+      clean.push({ label: t("menu.remove_metadata"), icon: Eraser, run: () => void app.stripMetadata(workPath) });
+      if (isPhotoPath(workPath)) clean.push({ label: t("menu.remove_location"), icon: MapPinOff, run: () => void app.stripMetadata(workPath, true) });
     }
     groups.push(clean);
 
     // 6. remove
     const last: MenuItem[] = [];
-    if (item.status === "error") last.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
+    if (item.status === "error") last.push({ label: t("common.retry"), icon: RotateCcw, run: () => app.retry(item) });
     last.push(
       item.busy
-        ? { label: "Cancel", icon: X, danger: true, run: () => app.cancel(item) }
-        : { label: "Remove from list", icon: Trash2, danger: true, run: () => app.remove(item) },
+        ? { label: t("common.cancel"), icon: X, danger: true, run: () => app.cancel(item) }
+        : { label: t("menu.remove_from_list"), icon: Trash2, danger: true, run: () => app.remove(item) },
     );
     groups.push(last);
 
@@ -148,19 +149,19 @@
     <div class="truncate text-[13px] font-medium" title={item.path}>{item.name}</div>
     <div class="mt-px flex h-4 items-center gap-1.5 text-[11.5px] text-muted">
       {#if item.status === "queued"}
-        <span>Queued…</span>
+        <span>{t("common.queued")}</span>
       {:else if item.status === "running"}
         <span class="tabular-nums">{pct}%</span>
       {:else if item.status === "done"}
-        <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />Done</span>
-        {#if saved !== null && item.outBytes != null}<span class="shrink-0 whitespace-nowrap tabular-nums" title="Original → compressed">{formatBytes(item.size)} → {formatBytes(item.outBytes)} <b class="font-semibold {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</b></span>{/if}
-        {#if item.note}<span class="flex min-w-0 items-center gap-0.5 truncate text-warn" title={item.note}><TriangleAlert size={11} class="shrink-0" /><span class="truncate">{item.note.match(/smallest was (.+)$/i)?.[1] ? `Smallest ${item.note.match(/smallest was (.+)$/i)?.[1]}` : item.note}</span></span>{/if}
+        <span class="pop-check flex items-center gap-0.5 text-ok" title={formatMs(item.elapsedMs)}><Check size={12} />{t("common.done")}</span>
+        {#if saved !== null && item.outBytes != null}<span class="shrink-0 whitespace-nowrap tabular-nums" title={t("files.original_compressed")}>{formatBytes(item.size)} → {formatBytes(item.outBytes)} <b class="font-semibold {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</b></span>{/if}
+        {#if item.note}<span class="flex min-w-0 items-center gap-0.5 truncate text-warn" title={item.note}><TriangleAlert size={11} class="shrink-0" /><span class="truncate">{item.note.match(/smallest was (.+)$/i)?.[1] ? t("files.smallest", { size: item.note.match(/smallest was (.+)$/i)?.[1] ?? "" }) : item.note}</span></span>{/if}
       {:else if item.status === "error"}
         <CircleAlert size={12} class="shrink-0 text-danger" />
         <span class="min-w-0 truncate text-danger" title={item.message}>{item.message}</span>
-        <button onclick={() => app.retry(item)} class="shrink-0 hover:text-fg" title="Retry" aria-label="Retry"><RotateCcw size={11} /></button>
+        <button onclick={() => app.retry(item)} class="shrink-0 hover:text-fg" title={t("common.retry")} aria-label={t("common.retry")}><RotateCcw size={11} /></button>
       {:else if !item.format}
-        <span class="truncate text-danger" title={item.detectError ?? ""}>{item.detectError ?? "Unrecognised format"}</span>
+        <span class="truncate text-danger" title={item.detectError ?? ""}>{item.detectError ?? t("files.unrecognised")}</span>
       {:else}
         <FormatBadge id={item.format.id} category={item.format.category} />
         <span>{formatBytes(item.size)}</span>
@@ -178,12 +179,12 @@
   </div>
 
   {#if item.status === "done" && item.outputs[0]}
-    <button onclick={() => api.openPath(item.outputs[0]).catch((e) => app.toast("error", String(e)))} class="chip shrink-0 !gap-1" title="Open" aria-label="Open output"><ExternalLink size={12} />Open</button>
+    <button onclick={() => api.openPath(item.outputs[0]).catch((e) => app.toast("error", String(e)))} class="chip shrink-0 !gap-1" title={t("common.open")} aria-label={t("files.open_output")}><ExternalLink size={12} />{t("common.open")}</button>
     <button
       onclick={(e) => app.openMenu(e, menuItems())}
       class="ico-btn"
-      title="More"
-      aria-label="More actions"
+      title={t("common.more")}
+      aria-label={t("common.more")}
       aria-haspopup="menu"><Ellipsis size={14} /></button
     >
   {/if}
@@ -193,26 +194,26 @@
       onclick={pick}
       disabled={item.busy}
       class="chip shrink-0 !gap-1 !pr-1.5 !pl-2.5 {item.to ? 'is-set font-mono !text-[11.5px] !font-semibold uppercase' : 'text-muted'}"
-      aria-label="Choose target format"
+      aria-label={t("files.choose_target")}
       aria-haspopup="listbox"
     >
-      {#if item.to}{item.to}{:else}Convert to{/if}
+      {#if item.to}{item.to}{:else}{t("app.convert_to")}{/if}
       <ChevronDown size={12} class="text-muted" />
     </button>
     <button
       onclick={() => (app.optionsFor = item.id)}
       disabled={!item.to || item.busy}
-      title="Options"
-      aria-label="Options"
+      title={t("files.options")}
+      aria-label={t("files.options")}
       class="ico-btn"
     >
       <SlidersHorizontal size={13} />
     </button>
   {/if}
   {#if item.busy}
-    <button onclick={() => app.cancel(item)} class="ico-btn" title="Cancel" aria-label="Cancel"><X size={13} /></button>
+    <button onclick={() => app.cancel(item)} class="ico-btn" title={t("common.cancel")} aria-label={t("common.cancel")}><X size={13} /></button>
   {:else}
-    <button onclick={() => app.remove(item)} class="ico-btn" title="Remove" aria-label="Remove"><X size={13} /></button>
+    <button onclick={() => app.remove(item)} class="ico-btn" title={t("common.remove")} aria-label={t("common.remove")}><X size={13} /></button>
   {/if}
 
   {#if item.status === "running" || item.status === "queued"}

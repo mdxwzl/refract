@@ -6,6 +6,7 @@
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
   import ToolLayout from "./ToolLayout.svelte";
+  import { t, type TKey } from "./i18n.svelte";
   import { app } from "./store.svelte";
   import type { PdfInfo, PdfOp, PdfRequest } from "./types";
   import { basename, formatBytes } from "./util";
@@ -77,7 +78,7 @@
     };
   });
 
-  async function run(label: string, req: PdfOp) {
+  async function run(label: TKey, req: PdfOp) {
     if (busy || !path) return;
     busy = label;
     progress = 0;
@@ -86,7 +87,7 @@
       const r = await api.pdfRun({ ...req, id: jobId, outputDir: app.outDir(), overwrite: app.settings.overwrite } as PdfRequest);
       last = r.outputs;
       app.addHistory({ kind: "convert", name: basename(path), outputs: r.outputs, to: "pdf", bytes: r.outputBytes ?? undefined });
-      app.toast("success", `${label}: ${r.summary}${r.outputs.length === 1 ? ` (${basename(r.outputs[0])})` : ""}`);
+      app.toast("success", `${t(label)}: ${r.summary}${r.outputs.length === 1 ? ` (${basename(r.outputs[0])})` : ""}`);
     } catch (e) {
       const m = String(e);
       if (!/cancel/i.test(m)) app.toast("error", m);
@@ -94,14 +95,14 @@
       busy = null;
     }
   }
-  const rotate = (angle: number) => run("Rotated", { op: "rotate", input: path, angle, pages: rotatePages.trim() || undefined });
-  const extract = () => run("Extracted", { op: "extract", input: path, pages });
-  const remove = () => run("Deleted", { op: "delete", input: path, pages });
-  const split = () => run("Split", { op: "split", input: path, ranges: splitMode === "ranges" ? ranges : undefined });
+  const rotate = (angle: number) => run("pdf.done.rotated", { op: "rotate", input: path, angle, pages: rotatePages.trim() || undefined });
+  const extract = () => run("pdf.done.extracted", { op: "extract", input: path, pages });
+  const remove = () => run("pdf.done.deleted", { op: "delete", input: path, pages });
+  const split = () => run("pdf.done.split", { op: "split", input: path, ranges: splitMode === "ranges" ? ranges : undefined });
   function ocr() {
     app.settings.ocrLang = lang;
     app.persist();
-    return run("Recognised", { op: "ocr", input: path, lang });
+    return run("pdf.done.ocr", { op: "ocr", input: path, lang });
   }
 
   const mm = (pt: number) => Math.round((pt * 25.4) / 72);
@@ -117,10 +118,10 @@
   let angle = $state(90);
   let pagesOp = $state<"extract" | "delete">("extract");
   let a4 = $state(false);
-  const MODES: [Mode, string][] = [["rotate", "Rotate"], ["pages", "Pages"], ["split", "Split"], ["ocr", "OCR"], ["merge", "Merge"]];
+  const MODES: [Mode, TKey][] = [["rotate", "pdf.mode.rotate"], ["pages", "pdf.mode.pages"], ["split", "pdf.mode.split"], ["ocr", "pdf.mode.ocr"], ["merge", "pdf.mode.merge"]];
   const mergeList = $derived(app.mergeable);
   const primary = $derived(
-    mode === "rotate" ? `Rotate ${angle}°` : mode === "pages" ? (pagesOp === "extract" ? "Extract pages" : "Delete pages") : mode === "split" ? "Split" : mode === "ocr" ? "Make searchable" : `Merge ${mergeList.length}`,
+    mode === "rotate" ? t("video.rotate_n", { n: angle }) : mode === "pages" ? (pagesOp === "extract" ? t("pdf.extract") : t("pdf.delete")) : mode === "split" ? t("pdf.split") : mode === "ocr" ? t("pdf.ocr_run") : t("pdf.merge_n", { count: mergeList.length }),
   );
   const canRun = $derived(
     !busy && !app.merging && (mode === "rotate" ? true : mode === "pages" ? !!pages.trim() : mode === "split" ? splitMode === "every" || !!ranges.trim() : mode === "ocr" ? !!langs.length && !langError : mergeList.length > 1),
@@ -149,15 +150,15 @@
   <ToolLayout>
     {#snippet footer()}
       <OutputLoc />
-      <div class="min-w-0 flex-1 text-right text-[12px] text-muted">{mergeList.length} files in Files</div>
+      <div class="min-w-0 flex-1 text-right text-[12px] text-muted">{t("pdf.files_in_files", { count: mergeList.length })}</div>
       <button onclick={() => app.mergeQueue(a4)} disabled={mergeList.length < 2 || app.merging} class="btn-primary shrink-0">
-        {#if app.merging}<LoaderCircle size={14} class="animate-spin" />Merging…{:else}<Combine size={14} />Merge {mergeList.length}{/if}
+        {#if app.merging}<LoaderCircle size={14} class="animate-spin" />{t("pdf.merging")}{:else}<Combine size={14} />{t("pdf.merge_n", { count: mergeList.length })}{/if}
       </button>
     {/snippet}
     <div class="mx-auto max-w-[560px] space-y-3">
       <FilePick tool="pdf" />
       {#if mergeList.length > 1}
-        <label class="flex items-center gap-2 px-1 text-[12px]"><input type="checkbox" bind:checked={a4} />Fit images onto A4 pages when merging</label>
+        <label class="flex items-center gap-2 px-1 text-[12px]"><input type="checkbox" bind:checked={a4} />{t("pdf.fit_a4")}</label>
       {/if}
     </div>
   </ToolLayout>
@@ -166,12 +167,12 @@
     {#snippet footer()}
       <OutputLoc />
       {#if app.merging}
-        <RunStatus busy="Merging" progress={-1} label="Merging…" />
+        <RunStatus busy="merge" progress={-1} label={t("pdf.merging")} />
       {:else}
-        <RunStatus {busy} {progress} label={busy === "Recognised" ? "Recognising text…" : "Working…"} {last} oncancel={() => api.cancelJob(jobId)} />
+        <RunStatus {busy} {progress} label={busy === "pdf.done.ocr" ? t("pdf.recognising") : t("common.working")} {last} oncancel={() => api.cancelJob(jobId)} />
       {/if}
       <button onclick={go} disabled={!canRun} class="btn-primary shrink-0">
-        {#if busy || app.merging}<LoaderCircle size={14} class="animate-spin" />Working…{:else}{primary}{/if}
+        {#if busy || app.merging}<LoaderCircle size={14} class="animate-spin" />{t("common.working")}{:else}{primary}{/if}
       </button>
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
@@ -182,30 +183,30 @@
       {:else}
         <div class="card px-3 py-2.5">
           <div class="flex items-baseline justify-between gap-2">
-            <span class="text-[14px] font-medium tabular-nums">{info.pages} page{info.pages === 1 ? "" : "s"}</span>
+            <span class="text-[14px] font-medium tabular-nums">{t("pdf.pages_n", { count: info.pages })}</span>
             <span class="truncate text-[11.5px] text-muted">
               {mm(info.widthPt)} × {mm(info.heightPt)} mm{paper(info.widthPt, info.heightPt) ? ` (${paper(info.widthPt, info.heightPt)})` : ""} · {formatBytes(info.sizeBytes)}
             </span>
           </div>
           <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span class="badge-val">{info.hasText ? "Has text" : "No text layer"}</span>
+            <span class="badge-val">{info.hasText ? t("pdf.has_text") : t("pdf.no_text")}</span>
             <span class="badge-val">PDF {info.version}</span>
-            {#if info.encrypted}<span class="badge-val is-risky">Was protected</span>{/if}
+            {#if info.encrypted}<span class="badge-val is-risky">{t("pdf.was_protected")}</span>{/if}
           </div>
         </div>
 
         <div class="seg seg-compact">
           {#each MODES as [m, label] (m)}
-            <button aria-pressed={mode === m} onclick={() => (mode = m)} disabled={!!busy}>{label}{m === "merge" && mergeList.length > 1 ? ` (${mergeList.length})` : ""}</button>
+            <button aria-pressed={mode === m} onclick={() => (mode = m)} disabled={!!busy}>{t(label)}{m === "merge" && mergeList.length > 1 ? ` (${mergeList.length})` : ""}</button>
           {/each}
         </div>
 
         {#if mode === "rotate"}
           <div class="card space-y-2.5 px-3 py-3">
-            {@render field("pdf-rot-pages", "Page numbers", "All pages", rotatePages, (v) => (rotatePages = v))}
+            {@render field("pdf-rot-pages", t("pdf.page_numbers"), t("pdf.all_pages"), rotatePages, (v) => (rotatePages = v))}
             <div class="seg seg-compact">
               {#each [90, 180, 270] as a (a)}
-                <button onclick={() => (angle = a)} disabled={!!busy} aria-pressed={angle === a} title="Rotate {a} degrees clockwise" class="flex items-center justify-center gap-1.5">
+                <button onclick={() => (angle = a)} disabled={!!busy} aria-pressed={angle === a} title={t("video.rotate_title", { n: a })} class="flex items-center justify-center gap-1.5">
                   <RotateCw size={12} />{a}°
                 </button>
               {/each}
@@ -213,62 +214,62 @@
           </div>
         {:else if mode === "pages"}
           <div class="card space-y-2.5 px-3 py-3">
-            {@render field("pdf-pages", "Page numbers", "1-3, 5, 7-", pages, (v) => (pages = v))}
+            {@render field("pdf-pages", t("pdf.page_numbers"), "1-3, 5, 7-", pages, (v) => (pages = v))}
             <div class="seg seg-compact">
-              <button onclick={() => (pagesOp = "extract")} disabled={!!busy} aria-pressed={pagesOp === "extract"} class="flex items-center justify-center gap-1.5"><FileOutput size={12} />Extract pages</button>
-              <button onclick={() => (pagesOp = "delete")} disabled={!!busy} aria-pressed={pagesOp === "delete"} class="flex items-center justify-center gap-1.5"><Trash2 size={12} />Delete pages</button>
+              <button onclick={() => (pagesOp = "extract")} disabled={!!busy} aria-pressed={pagesOp === "extract"} class="flex items-center justify-center gap-1.5"><FileOutput size={12} />{t("pdf.extract")}</button>
+              <button onclick={() => (pagesOp = "delete")} disabled={!!busy} aria-pressed={pagesOp === "delete"} class="flex items-center justify-center gap-1.5"><Trash2 size={12} />{t("pdf.delete")}</button>
             </div>
-            <p class="text-[10.5px] text-muted">A trailing dash runs to the last page (7- = page 7 to the end). Extract keeps the order you type.</p>
+            <p class="text-[10.5px] text-muted">{t("pdf.pages_hint")}</p>
           </div>
         {:else if mode === "split"}
           <div class="card space-y-2.5 px-3 py-3">
             <div class="seg seg-compact">
-              <button aria-pressed={splitMode === "every"} onclick={() => (splitMode = "every")} disabled={!!busy}>Every page</button>
-              <button aria-pressed={splitMode === "ranges"} onclick={() => (splitMode = "ranges")} disabled={!!busy}>By ranges</button>
+              <button aria-pressed={splitMode === "every"} onclick={() => (splitMode = "every")} disabled={!!busy}>{t("pdf.split_every")}</button>
+              <button aria-pressed={splitMode === "ranges"} onclick={() => (splitMode = "ranges")} disabled={!!busy}>{t("pdf.split_ranges")}</button>
             </div>
             {#if splitMode === "ranges"}
-              {@render field("pdf-ranges", "Ranges (one file each)", "1-3, 4-6, 7-", ranges, (v) => (ranges = v))}
+              {@render field("pdf-ranges", t("pdf.ranges_label"), "1-3, 4-6, 7-", ranges, (v) => (ranges = v))}
             {/if}
-            <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><Scissors size={11} />Splits into a folder next to the original.</p>
+            <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><Scissors size={11} />{t("pdf.split_folder")}</p>
           </div>
         {:else if mode === "ocr"}
           <div class="card space-y-2.5 px-3 py-3">
             {#if langError}
               <div class="warn flex items-center gap-2">
-                <span class="min-w-0 flex-1 text-[11.5px]">Tesseract is needed for OCR.</span>
+                <span class="min-w-0 flex-1 text-[11.5px]">{t("pdf.ocr_needs")}</span>
                 {#if tess?.canInstall}
                   <button onclick={() => app.install("tesseract")} disabled={app.installing.includes("tesseract")} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
-                    {#if app.installing.includes("tesseract")}<LoaderCircle size={11} class="animate-spin" />Installing…{:else}<Download size={11} />Install{/if}
+                    {#if app.installing.includes("tesseract")}<LoaderCircle size={11} class="animate-spin" />{t("picker.installing")}{:else}<Download size={11} />{t("picker.install")}{/if}
                   </button>
                 {/if}
               </div>
             {:else}
               <div class="min-w-0">
-                <label for="pdf-lang" class="mb-1 block text-[12px] font-medium">Language</label>
+                <label for="pdf-lang" class="mb-1 block text-[12px] font-medium">{t("common.language")}</label>
                 <select id="pdf-lang" class="field" bind:value={lang} disabled={!!busy}>
                   {#each langs as l (l)}<option value={l}>{l}</option>{/each}
                 </select>
               </div>
-              <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><ScanText size={11} />{info.hasText ? "This PDF already has text; OCR re-reads every page as an image." : "Pages are rendered at 300 dpi and read page by page."}</p>
+              <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><ScanText size={11} />{info.hasText ? t("pdf.ocr_has_text") : t("pdf.ocr_note")}</p>
             {/if}
           </div>
         {:else}
           <div class="card px-3 py-3">
             {#if mergeList.length > 1}
-              <div class="mb-2 text-[12px]">Merges the PDFs and images in Files, in this order:</div>
+              <div class="mb-2 text-[12px]">{t("pdf.merge_intro")}</div>
               <ol class="space-y-1">
                 {#each mergeList as m, k (m.id)}
                   <li class="flex items-center gap-2 text-[12px]"><span class="badge-val w-6 text-center">{k + 1}</span><span class="min-w-0 flex-1 truncate">{m.name}</span></li>
                 {/each}
               </ol>
-              <label class="mt-3 flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={a4} />Fit images onto A4 pages</label>
+              <label class="mt-3 flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={a4} />{t("pdf.fit_a4_short")}</label>
             {:else}
-              <p class="text-[12px] text-muted">Add at least two PDFs or images to Files to merge them into one PDF.</p>
+              <p class="text-[12px] text-muted">{t("pdf.merge_need")}</p>
             {/if}
           </div>
         {/if}
 
-        <p class="px-1 text-[11px] text-muted">Results are saved next to the original{app.settings.outputMode === "folder" && app.settings.outputDir ? " (in your output folder)" : ""}; the file itself is never changed.</p>
+        <p class="px-1 text-[11px] text-muted">{app.settings.outputMode === "folder" && app.settings.outputDir ? t("pdf.saved_note_folder") : t("pdf.saved_note")}</p>
       {/if}
     </div>
   </ToolLayout>

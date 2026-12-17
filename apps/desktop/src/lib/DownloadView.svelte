@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { Check, Download, FolderOpen, Globe, Link, LoaderCircle, RefreshCw, X } from "@lucide/svelte";
   import { api } from "./api";
@@ -85,7 +86,7 @@
     }
     loading = true;
     let stale = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .urlInfo(u)
         .then((r) => {
@@ -100,14 +101,14 @@
     }, 400);
     return () => {
       stale = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   });
 
   async function paste() {
     try {
-      const t = await navigator.clipboard.readText();
-      if (t) url = t.trim();
+      const text = await navigator.clipboard.readText();
+      if (text) url = text.trim();
     } catch {
       /* clipboard unavailable */
     }
@@ -148,7 +149,7 @@
       go();
     }
   }
-  const statusText = (s: string) => (s === "done" ? "Done" : s === "error" ? "Failed" : s === "cancelled" ? "Cancelled" : "");
+  const statusText = (s: string) => (s === "done" ? t("common.done") : s === "error" ? t("download.failed") : s === "cancelled" ? t("download.cancelled") : "");
 </script>
 
 <ToolLayout>
@@ -156,10 +157,10 @@
   <OutputLoc />
   <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">
     {#if app.downloads.some((d) => d.status === "running")}
-      <LoaderCircle size={12} class="mr-1 inline animate-spin text-accent" />{app.downloads.filter((d) => d.status === "running").length} downloading
+      <LoaderCircle size={12} class="mr-1 inline animate-spin text-accent" />{t("download.running", { count: app.downloads.filter((d) => d.status === "running").length })}
     {/if}
   </div>
-  <button onclick={go} disabled={!canGo} class="btn-primary shrink-0"><Download size={14} />Download</button>
+  <button onclick={go} disabled={!canGo} class="btn-primary shrink-0"><Download size={14} />{t("download.start")}</button>
 {/snippet}
 <div class="stagger mx-auto max-w-[640px] space-y-2.5">
   <div class="search !pr-0">
@@ -168,18 +169,18 @@
       bind:this={inputEl}
       bind:value={url}
       onkeydown={onkey}
-      placeholder="Paste a video link…"
-      aria-label="Video URL"
+      placeholder={t("download.placeholder")}
+      aria-label={t("download.url_aria")}
       spellcheck="false"
       class="w-full bg-transparent outline-none placeholder:text-muted"
     />
-    <button onclick={paste} class="paste-btn" title="Paste from clipboard">Paste</button>
+    <button onclick={paste} class="paste-btn" title={t("download.paste_clipboard")}>{t("common.paste")}</button>
   </div>
   {#if !url.trim()}
     <div class="px-1 text-[11px] leading-snug text-muted">
-      Works with YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud and 1000+ other sites. Save as video or audio.
+      {t("download.works_with")}
       {#if siteCount}
-        <button class="inline-flex items-center gap-1 text-accent hover:underline" onclick={() => (app.sitesOpen = true)}><Globe size={10} />{siteCount.toLocaleString()} supported sites</button>
+        <button class="inline-flex items-center gap-1 text-accent hover:underline" onclick={() => (app.sitesOpen = true)}><Globe size={10} />{t("download.sites_count", { count: siteCount.toLocaleString(locale.value) })}</button>
       {/if}
     </div>
   {:else if validUrl && matched !== undefined}
@@ -187,8 +188,8 @@
       {#if matched}
         <Check size={12} />{matched.name}
       {:else}
-        Not a known site <span class="text-muted/80">· it may still work</span>
-        <button class="text-accent hover:underline" onclick={() => (app.sitesOpen = true)}>Browse sites</button>
+        {t("download.not_known")} <span class="text-muted/80">{t("download.may_work")}</span>
+        <button class="text-accent hover:underline" onclick={() => (app.sitesOpen = true)}>{t("download.browse_sites")}</button>
       {/if}
     </div>
   {/if}
@@ -196,20 +197,20 @@
   {#if ytMissing}
     <div class="card space-y-2 px-3 py-3">
       <div>
-        <div class="font-medium">yt-dlp is needed to download videos</div>
-        <div class="text-[11px] text-muted">{ytdlp?.unlocks ?? "Downloads from YouTube and many other sites."}</div>
+        <div class="font-medium">{t("download.ytdlp_needed")}</div>
+        <div class="text-[11px] text-muted">{ytdlp?.unlocks ?? t("download.ytdlp_unlocks")}</div>
       </div>
       {#if ytdlp?.canInstall}
         {@render installBtn("yt-dlp")}
       {:else if ytdlp}
-        <button onclick={() => api.openPath(ytdlp.homepage)} class="chip">Website</button>
+        <button onclick={() => api.openPath(ytdlp.homepage)} class="chip">{t("common.website")}</button>
       {/if}
     </div>
   {:else}
     {#if validUrl}
       <div class="card px-3 py-2.5">
         {#if loading}
-          <div class="flex items-center gap-2 text-muted"><LoaderCircle size={13} class="animate-spin" />Fetching details…</div>
+          <div class="flex items-center gap-2 text-muted"><LoaderCircle size={13} class="animate-spin" />{t("download.fetching")}</div>
         {:else if infoError}
           <div class="line-clamp-3 text-[11.5px] text-danger/80">{infoError}</div>
         {:else if info}
@@ -229,21 +230,21 @@
     {/if}
 
     <section>
-      <h3 class="sect">Format</h3>
+      <h3 class="sect">{t("download.format")}</h3>
       <div class="seg seg-snug">
-        <button onclick={() => (kind = "video")} aria-pressed={kind === "video"}>MP4 · Video</button>
-        <button onclick={() => (kind = "audio")} aria-pressed={kind === "audio"}>MP3 · Audio</button>
+        <button onclick={() => (kind = "video")} aria-pressed={kind === "video"}>{t("download.mp4")}</button>
+        <button onclick={() => (kind = "audio")} aria-pressed={kind === "audio"}>{t("download.mp3")}</button>
       </div>
       {#if kind === "audio" && ffMissing}
         <div class="card mt-2 flex items-center justify-between gap-2 px-3 py-2">
-          <span class="text-[11.5px] text-muted">MP3 needs FFmpeg.</span>
+          <span class="text-[11.5px] text-muted">{t("download.mp3_ffmpeg")}</span>
           {#if ffmpeg?.canInstall}{@render installBtn("ffmpeg")}{/if}
         </div>
       {/if}
     </section>
 
     <section>
-      <h3 class="sect">Quality</h3>
+      <h3 class="sect">{t("download.quality")}</h3>
       <div class="seg seg-compact">
         {#each qualities as [v, label] (v)}
           <button
@@ -254,8 +255,8 @@
       {#if kind === "video"}
         <p class="mt-1.5 px-1 text-[11px] leading-snug text-muted">
           {quality === "2160"
-            ? "4K comes as AV1/VP9 and may not play on every device."
-            : "H.264, plays everywhere (YouTube offers it up to 1080p)."}
+            ? t("download.4k_note")
+            : t("download.h264_note")}
         </p>
       {/if}
     </section>
@@ -264,44 +265,44 @@
       {#if info?.playlist}
         <div class="row">
           <div class="min-w-0">
-            <div>Playlist · {info.playlist.count} videos</div>
+            <div>{t("download.playlist", { count: info.playlist.count })}</div>
             <div class="truncate text-[11px] text-muted" title={info.playlist.title}>{info.playlist.title}</div>
           </div>
           <div class="flex shrink-0 items-center gap-2">
-            <span class="text-[11px] text-muted">Download all</span>
-            <button role="switch" aria-checked={allOfPlaylist} aria-label="Download all" onclick={() => (allOfPlaylist = !allOfPlaylist)} class="switch"><span></span></button>
+            <span class="text-[11px] text-muted">{t("download.all")}</span>
+            <button role="switch" aria-checked={allOfPlaylist} aria-label={t("download.all")} onclick={() => (allOfPlaylist = !allOfPlaylist)} class="switch"><span></span></button>
           </div>
         </div>
       {/if}
       {#if kind === "video"}
         <div class="row">
-          <span>Subtitles</span>
-          <button role="switch" aria-checked={subtitles} aria-label="Subtitles" onclick={() => (subtitles = !subtitles)} class="switch shrink-0"><span></span></button>
+          <span>{t("download.subtitles")}</span>
+          <button role="switch" aria-checked={subtitles} aria-label={t("download.subtitles")} onclick={() => (subtitles = !subtitles)} class="switch shrink-0"><span></span></button>
         </div>
       {/if}
       <div class="row">
         <div class="min-w-0">
-          <div>Subtitles from speech</div>
+          <div>{t("download.subtitles_speech")}</div>
           <div class="truncate text-[11px] text-muted">
-            {#if whisperTool && !whisperTool.path}Whisper is not installed (Settings, Engines){:else}Whisper, offline, saved as .srt{/if}
+            {#if whisperTool && !whisperTool.path}{t("download.whisper_missing")}{:else}{t("download.whisper_hint")}{/if}
           </div>
         </div>
-        <button role="switch" aria-checked={whisper && !!whisperTool?.path} aria-label="Subtitles from speech" disabled={!whisperTool?.path}
+        <button role="switch" aria-checked={whisper && !!whisperTool?.path} aria-label={t("download.subtitles_speech")} disabled={!whisperTool?.path}
           onclick={() => (whisper = !whisper)} class="switch shrink-0"><span></span></button>
       </div>
       <div class="row">
-        <span>Trim</span>
+        <span>{t("download.trim")}</span>
         <div class="flex shrink-0 items-center gap-1.5">
-          <input bind:value={trimStart} placeholder="Start" aria-label="Trim start" class="field !w-[72px] text-center {badTime(trimStart) ? '!text-danger' : ''}" />
+          <input bind:value={trimStart} placeholder={t("common.start")} aria-label={t("download.trim_start")} class="field !w-[72px] text-center {badTime(trimStart) ? '!text-danger' : ''}" />
           <span class="text-muted">-</span>
-          <input bind:value={trimEnd} placeholder="End" aria-label="Trim end" class="field !w-[72px] text-center {badTime(trimEnd) ? '!text-danger' : ''}" />
+          <input bind:value={trimEnd} placeholder={t("common.end")} aria-label={t("download.trim_end")} class="field !w-[72px] text-center {badTime(trimEnd) ? '!text-danger' : ''}" />
         </div>
       </div>
       <div class="row">
-        <span>Then convert to</span>
-        <select bind:value={convertTo} disabled={whisper && !!whisperTool?.path} class="field !w-[120px]" aria-label="Then convert to">
-          <option value="">Keep {keep}</option>
-          {#each targets as t (t)}<option value={t}>{t.toUpperCase()}</option>{/each}
+        <span>{t("download.then_convert")}</span>
+        <select bind:value={convertTo} disabled={whisper && !!whisperTool?.path} class="field !w-[120px]" aria-label={t("download.then_convert")}>
+          <option value="">{t("download.keep", { format: keep })}</option>
+          {#each targets as tg (tg)}<option value={tg}>{tg.toUpperCase()}</option>{/each}
         </select>
       </div>
     </div>
@@ -310,7 +311,7 @@
 
   {#if app.downloads.length}
     <section>
-      <h3 class="sect">Downloads</h3>
+      <h3 class="sect">{t("download.list")}</h3>
       <div class="card divide-y divide-line">
         {#each app.downloads as d (d.id)}
           <div class="px-3 py-2">
@@ -321,27 +322,27 @@
                   <span class="badge-val">{d.kind === "video" ? "MP4" : "MP3"}</span>
                   {#if d.status === "running"}
                     <span>{Math.round(d.progress * 100)}%</span>
-                    {#if d.itemTotal && d.itemTotal > 1}<span>Item {d.itemIndex} of {d.itemTotal}</span>{/if}
+                    {#if d.itemTotal && d.itemTotal > 1}<span>{t("download.item_of", { index: d.itemIndex ?? 0, total: d.itemTotal })}</span>{/if}
                   {:else}
                     <span class={d.status === "error" ? "text-danger/80" : ""} title={d.message ?? ""}>{statusText(d.status)}</span>
                   {/if}
-                  {#if d.convertTo}<span>then {d.convertTo.toUpperCase()}</span>{/if}
+                  {#if d.convertTo}<span>{t("download.then", { format: d.convertTo.toUpperCase() })}</span>{/if}
                 </div>
               </div>
               {#if d.status === "running"}
-                <button class="ico-btn" onclick={() => app.cancelDownload(d)} title="Cancel" aria-label="Cancel download"><X size={14} /></button>
+                <button class="ico-btn" onclick={() => app.cancelDownload(d)} title={t("common.cancel")} aria-label={t("download.cancel")}><X size={14} /></button>
               {:else}
                 {#if d.status === "done" && d.path}
-                  <button class="chip shrink-0" onclick={() => api.revealPath(d.path!).catch(() => {})}><FolderOpen size={11} />Open folder</button>
+                  <button class="chip shrink-0" onclick={() => api.revealPath(d.path!).catch(() => {})}><FolderOpen size={11} />{t("common.open_folder")}</button>
                 {/if}
-                <button class="ico-btn" onclick={() => app.removeDownload(d)} title="Remove" aria-label="Remove from list"><X size={14} /></button>
+                <button class="ico-btn" onclick={() => app.removeDownload(d)} title={t("common.remove")} aria-label={t("download.remove")}><X size={14} /></button>
               {/if}
             </div>
             {#if d.status === "error" && d.message}
               <div class="mt-1 line-clamp-2 text-[11px] leading-snug text-danger/80" title={d.message}>{d.message}</div>
               {#if isExtractorError(d.message)}
                 <button class="chip mt-1.5 !gap-1" disabled={app.updatingYtdlp} onclick={() => app.updateYtdlp(d)}>
-                  {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />Updating…{:else}<RefreshCw size={11} />Update yt-dlp and retry{/if}
+                  {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />{t("download.updating")}{:else}<RefreshCw size={11} />{t("download.update_retry")}{/if}
                 </button>
               {/if}
             {/if}
@@ -354,12 +355,12 @@
     </section>
   {/if}
 
-  <p class="px-1 text-[10.5px] text-muted">Only download content you have the rights to.</p>
+  <p class="px-1 text-[10.5px] text-muted">{t("download.rights")}</p>
 </div>
 </ToolLayout>
 
 {#snippet installBtn(key: string)}
   <button onclick={() => app.install(key)} disabled={app.installing.includes(key)} class="btn-primary !h-7 !gap-1 !px-2.5 !text-[11.5px]">
-    {#if app.installing.includes(key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === key ? "Installing…" : "Queued"}{:else}<Download size={11} />Install{/if}
+    {#if app.installing.includes(key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === key ? t("welcome.installing") : t("welcome.queued")}{:else}<Download size={11} />{t("picker.install")}{/if}
   </button>
 {/snippet}

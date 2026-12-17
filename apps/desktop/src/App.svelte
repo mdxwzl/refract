@@ -24,10 +24,17 @@
   import VideoView from "./lib/VideoView.svelte";
   import Welcome from "./lib/Welcome.svelte";
   import { api } from "./lib/api";
+  import { locale, setLanguage, t } from "./lib/i18n.svelte";
   import { app, TOOL_IDS, type ToolId } from "./lib/store.svelte";
   import { toolDef } from "./lib/tools";
   import { basename } from "./lib/util";
 
+  // Language: set before the first render, follow the setting afterwards (and tell the tray / Explorer entry)
+  setLanguage(app.settings.language);
+  $effect(() => {
+    setLanguage(app.settings.language);
+    api.setLocaleBackend(locale.value).catch(() => {});
+  });
   onMount(() => {
     app.init();
   });
@@ -106,19 +113,19 @@
   const optionsItem = $derived(app.items.find((i) => i.id === app.optionsFor));
   const rowPicker = $derived(app.view === "convert" && app.picker?.kind === "row");
   const header = $derived.by((): { t: string; s: string; back: boolean } => {
-    if (app.view === "files" && app.optionsFor) return { t: "Options", s: optionsItem ? `${optionsItem.name} → ${optionsItem.to?.toUpperCase()}` : "", back: true };
-    if (app.view === "download" && app.sitesOpen) return { t: "Supported sites", s: "Where downloads work", back: true };
+    if (app.view === "files" && app.optionsFor) return { t: t("files.options"), s: optionsItem ? `${optionsItem.name} → ${optionsItem.to?.toUpperCase()}` : "", back: true };
+    if (app.view === "download" && app.sitesOpen) return { t: t("app.sites_title"), s: t("app.sites_sub"), back: true };
     switch (app.view) {
       case "files":
-        return { t: "Files", s: app.items.length ? `${app.items.length} file${app.items.length === 1 ? "" : "s"}` : "Drop anything to start", back: false };
+        return { t: t("nav.files"), s: app.items.length ? t("common.file_count", { count: app.items.length }) : t("files.header_empty"), back: false };
       case "download":
-        return { t: "Download", s: "YouTube, TikTok, Instagram, X and 1000+ sites", back: false };
+        return { t: t("nav.download"), s: t("download.sub"), back: false };
       case "history":
-        return { t: "History", s: "", back: false };
+        return { t: t("nav.history"), s: "", back: false };
       case "settings":
-        return { t: "Settings", s: "", back: false };
+        return { t: t("nav.settings"), s: "", back: false };
       case "convert":
-        return { t: "Convert", s: "", back: rowPicker };
+        return { t: t("nav.convert"), s: "", back: rowPicker };
       default:
         return { t: toolDef(app.view as ToolId).label, s: "", back: false };
     }
@@ -192,9 +199,9 @@
         </div>
       {:else}
         {#if header.back}
-          <button class="ico-btn -ml-1.5 mr-1" onclick={back} title="Back (Esc)" aria-label="Back"><ChevronLeft size={17} /></button>
+          <button class="ico-btn -ml-1.5 mr-1" onclick={back} title={t("common.back_esc")} aria-label={t("common.back")}><ChevronLeft size={17} /></button>
         {/if}
-        {#key app.view + (header.t === "Options" ? "o" : "") + (app.sitesOpen ? "s" : "")}
+        {#key app.view + (app.optionsFor ? "o" : "") + (app.sitesOpen ? "s" : "")}
           <div data-tauri-drag-region class="title-in min-w-0 shrink {isTool ? '' : 'flex-1'}">
             <div data-tauri-drag-region class="truncate text-[14.5px] leading-[1.2] font-semibold tracking-[-0.015em]">{header.t}</div>
             {#if header.s}<div data-tauri-drag-region class="mt-[3px] truncate text-[11.5px] leading-[1.2] text-muted">{header.s}</div>{/if}
@@ -204,23 +211,23 @@
           <div class="ml-3 flex min-w-0 flex-1 items-center"><FileChip tool={app.view as ToolId} /></div>
         {/if}
         {#if app.view === "files" && !app.optionsFor}
-          <button class="ico-btn" onclick={() => app.browseFiles()} title="Add files (Ctrl+O)" aria-label="Add files"><FilePlus2 size={15} /></button>
-          <button class="ico-btn" onclick={() => app.browseFolder()} title="Add folder" aria-label="Add folder"><FolderPlus size={15} /></button>
+          <button class="ico-btn" onclick={() => app.browseFiles()} title={t("app.add_files_hint")} aria-label={t("app.add_files")}><FilePlus2 size={15} /></button>
+          <button class="ico-btn" onclick={() => app.browseFolder()} title={t("app.add_folder")} aria-label={t("app.add_folder")}><FolderPlus size={15} /></button>
         {:else if app.view === "download" && !app.sitesOpen}
-          <button class="ico-btn" onclick={() => (app.sitesOpen = true)} title="Supported sites" aria-label="Supported sites"><Globe size={15} /></button>
+          <button class="ico-btn" onclick={() => (app.sitesOpen = true)} title={t("app.sites_title")} aria-label={t("app.sites_title")}><Globe size={15} /></button>
         {/if}
-        <button class="ico-btn" onclick={() => (app.paletteOpen = true)} title="Commands (Ctrl+K)" aria-label="Command palette"><Command size={15} /></button>
+        <button class="ico-btn" onclick={() => (app.paletteOpen = true)} title={t("app.commands_hint")} aria-label={t("app.command_palette")}><Command size={15} /></button>
         <span class="mx-1 h-4 w-px bg-line"></span>
       {/if}
-      <button class="ico-btn hover:!bg-danger/15 hover:!text-danger" onclick={() => api.hideWindow().catch(() => {})} title="Close to tray" aria-label="Close to tray"><X size={15} /></button>
+      <button class="ico-btn hover:!bg-danger/15 hover:!text-danger" onclick={() => api.hideWindow().catch(() => {})} title={t("app.close_to_tray")} aria-label={t("app.close_to_tray")}><X size={15} /></button>
     </header>
 
     {#if app.appUpdate && !app.updateBannerHidden && onboarded}
       <div class="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-line bg-surface-2/60 py-1.5 pr-1 pl-2.5 text-[12px]" transition:slide={{ duration: 180 }}>
         <Sparkles size={13} class="shrink-0 text-accent" />
-        <span class="min-w-0 flex-1 truncate">Refract {app.appUpdate.version} is available</span>
-        <button class="chip shrink-0" onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})}>View release</button>
-        <button class="ico-btn" onclick={() => (app.updateBannerHidden = true)} title="Dismiss" aria-label="Dismiss"><X size={13} /></button>
+        <span class="min-w-0 flex-1 truncate">{t("app.update_available", { version: app.appUpdate.version })}</span>
+        <button class="chip shrink-0" onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})}>{t("common.view_release")}</button>
+        <button class="ico-btn" onclick={() => (app.updateBannerHidden = true)} title={t("common.dismiss")} aria-label={t("common.dismiss")}><X size={13} /></button>
       </div>
     {/if}
 
@@ -268,7 +275,7 @@
 
 {#if app.dragging}
   <div class="fade-in drop-pulse pointer-events-none fixed inset-1.5 z-[70] flex items-center justify-center rounded-xl bg-[#05070c]/80 shadow-[inset_0_0_0_1.5px_var(--accent)] backdrop-blur-sm">
-    <div class="flex items-center gap-2 text-[13px] font-medium"><Upload size={16} class="text-accent" />Drop to add</div>
+    <div class="flex items-center gap-2 text-[13px] font-medium"><Upload size={16} class="text-accent" />{t("app.drop_to_add")}</div>
   </div>
 {/if}
 

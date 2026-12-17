@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { X } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -95,16 +96,16 @@
     onblur={() => recording && stop(true)}
     {onkeydown}
     {onkeyup}
-    aria-label={recording ? "Press the new shortcut" : app.settings.shortcut ? `Shortcut ${app.settings.shortcut}, click to change` : "Record a shortcut"}
+    aria-label={recording ? t("settings.shortcut_press") : app.settings.shortcut ? t("settings.shortcut_change", { keys: app.settings.shortcut }) : t("settings.shortcut_record")}
   >
     {#if parts.length}
       {#each parts as p, i (i)}<span class="kbd">{PRETTY[p] ?? p}</span>{/each}
       {#if recording}<span class="text-muted">…</span>{/if}
     {:else}
-      <span class={recording ? "text-accent" : "text-muted"}>{recording ? "Press keys…" : "Click to set"}</span>
+      <span class={recording ? "text-accent" : "text-muted"}>{recording ? t("settings.shortcut_keys") : t("settings.shortcut_set")}</span>
     {/if}
   </button>
   {#if app.settings.shortcut && !recording}
-    <button class="ico-btn !size-6" onclick={() => apply(null)} title="Remove shortcut" aria-label="Remove shortcut"><X size={12} /></button>
+    <button class="ico-btn !size-6" onclick={() => apply(null)} title={t("settings.shortcut_remove")} aria-label={t("settings.shortcut_remove")}><X size={12} /></button>
   {/if}
 </div>

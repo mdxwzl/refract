@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { CalendarClock, Eraser, LoaderCircle, Save, Undo2, X } from "@lucide/svelte";
   import { api } from "./api";
   import FilePick from "./FilePick.svelte";
@@ -70,7 +71,7 @@
     try {
       await api.metaWrite(path, { set });
       await load(path);
-      app.toast("success", "Saved");
+      app.toast("success", t("common.saved"));
     } catch (e) {
       app.toast("error", String(e));
     } finally {
@@ -128,9 +129,9 @@
 {:else}
   <ToolLayout>
     {#snippet footer()}
-      <div class="min-w-0 flex-1 truncate text-[12px] text-muted">Changes are written to the file itself.</div>
+      <div class="min-w-0 flex-1 truncate text-[12px] text-muted">{t("meta.footer")}</div>
       <button onclick={save} disabled={!meta || !changed.length || saving} class="btn-primary shrink-0">
-        {#if saving}<LoaderCircle size={13} class="animate-spin" />{:else}<Save size={13} />{/if}Save{changed.length ? ` (${changed.length})` : ""}
+        {#if saving}<LoaderCircle size={13} class="animate-spin" />{:else}<Save size={13} />{/if}{t("common.save")}{changed.length ? ` (${changed.length})` : ""}
       </button>
     {/snippet}
     <div class="mx-auto max-w-[680px]">
@@ -140,20 +141,20 @@
       <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
     {:else}
       <div class="flex flex-wrap items-center gap-1.5 pb-2">
-        <button onclick={openAll} aria-pressed={allOpen} disabled={!dateFields.length} class="chip {allOpen ? 'is-set' : ''}"><CalendarClock size={13} />Set all dates…</button>
+        <button onclick={openAll} aria-pressed={allOpen} disabled={!dateFields.length} class="chip {allOpen ? 'is-set' : ''}"><CalendarClock size={13} />{t("meta.set_dates")}</button>
         <button
           onclick={removeAll}
           disabled={!canStrip || removing}
           class="chip {confirming ? '!bg-danger/15 !text-danger' : ''}"
-          title={canStrip ? "Remove EXIF, GPS, tags and info from the file" : "Nothing to remove from this kind of file"}
+          title={canStrip ? t("meta.remove_all_hint") : t("meta.remove_all_none")}
         >
-          {#if removing}<LoaderCircle size={13} class="animate-spin" />{:else}<Eraser size={13} />{/if}{confirming ? "Really remove?" : "Remove all"}
+          {#if removing}<LoaderCircle size={13} class="animate-spin" />{:else}<Eraser size={13} />{/if}{confirming ? t("meta.really") : t("meta.remove_all")}
         </button>
       </div>
       {#if allOpen}
         <div class="mb-2.5 flex items-center gap-1.5">
-          <input type="datetime-local" step="1" bind:value={allVal} class="field min-w-0 flex-1" aria-label="Date for all fields" />
-          <button onclick={applyAll} disabled={!allVal} class="chip is-set shrink-0">Apply</button>
+          <input type="datetime-local" step="1" bind:value={allVal} class="field min-w-0 flex-1" aria-label={t("meta.dates_aria")} />
+          <button onclick={applyAll} disabled={!allVal} class="chip is-set shrink-0">{t("common.apply")}</button>
         </div>
       {/if}
 
@@ -170,10 +171,10 @@
                   <span class="truncate" title={f.label}>{f.label}</span>
                 </label>
                 {#if f.key === "cover"}
-                  <span id="m-cover" class="min-w-0 flex-1 truncate text-[12px] {removeCover ? 'text-danger' : 'text-muted'}" style={removeCover ? 'text-decoration:line-through' : ''}>{f.value ?? "None"}</span>
+                  <span id="m-cover" class="min-w-0 flex-1 truncate text-[12px] {removeCover ? 'text-danger' : 'text-muted'}" style={removeCover ? 'text-decoration:line-through' : ''}>{f.value ?? t("meta.none_value")}</span>
                   {#if f.editable}
                     <button onclick={() => (removeCover = !removeCover)} class="chip !h-6 !px-2 !text-[11px]">
-                      {#if removeCover}<Undo2 size={11} />Keep{:else}<X size={11} />Remove{/if}
+                      {#if removeCover}<Undo2 size={11} />{t("meta.keep")}{:else}<X size={11} />{t("common.remove")}{/if}
                     </button>
                   {/if}
                 {:else if !f.editable}
@@ -181,11 +182,11 @@
                 {:else if f.kind === "datetime"}
                   <input id={"m-" + f.key} type="datetime-local" step="1" bind:value={vals[f.key]} class="field min-w-0 flex-1" />
                 {:else if f.kind === "number"}
-                  <input id={"m-" + f.key} type="number" min="1" max="8" value={vals[f.key] ?? ""} oninput={(e) => (vals[f.key] = e.currentTarget.value)} class="field min-w-0 flex-1" placeholder="Not set" />
+                  <input id={"m-" + f.key} type="number" min="1" max="8" value={vals[f.key] ?? ""} oninput={(e) => (vals[f.key] = e.currentTarget.value)} class="field min-w-0 flex-1" placeholder={t("meta.not_set")} />
                 {:else}
-                  <input id={"m-" + f.key} type="text" bind:value={vals[f.key]} class="field min-w-0 flex-1" placeholder={f.key === "gps" ? "lat,lon" : "Not set"} />
+                  <input id={"m-" + f.key} type="text" bind:value={vals[f.key]} class="field min-w-0 flex-1" placeholder={f.key === "gps" ? "lat,lon" : t("meta.not_set")} />
                   {#if f.key === "gps" && vals[f.key]}
-                    <button onclick={() => (vals[f.key] = "")} class="ico-btn" title="Remove location" aria-label="Remove location"><X size={13} /></button>
+                    <button onclick={() => (vals[f.key] = "")} class="ico-btn" title={t("meta.remove_location")} aria-label={t("meta.remove_location")}><X size={13} /></button>
                   {/if}
                 {/if}
               </div>
@@ -193,7 +194,7 @@
           </div>
         </section>
         {/each}
-        <p class="px-1 pt-1 text-[11px] text-muted">Changes are written to the file itself. Its dates stay as they are unless you change them here.</p>
+        <p class="px-1 pt-1 text-[11px] text-muted">{t("meta.hint")}</p>
       </div>
     {/if}
     </div>

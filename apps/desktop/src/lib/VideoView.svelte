@@ -7,6 +7,7 @@
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
   import ToolLayout from "./ToolLayout.svelte";
+  import { t, type TKey } from "./i18n.svelte";
   import { app } from "./store.svelte";
   import type { VideoInfo, VideoOp, VideoRequest } from "./types";
   import { basename, formatBytes } from "./util";
@@ -71,7 +72,7 @@
     if (models.length && !models.includes(model)) model = models.includes("base") ? "base" : models[0];
   });
   async function chooseSrt() {
-    const r = await openDialog({ title: "Subtitle file", filters: [{ name: "Subtitles", extensions: ["srt", "vtt", "ass", "ssa"] }] });
+    const r = await openDialog({ title: t("video.subtitle_file"), filters: [{ name: t("video.subtitles_filter"), extensions: ["srt", "vtt", "ass", "ssa"] }] });
     if (typeof r === "string") {
       srt = r;
       useWhisper = false;
@@ -99,7 +100,7 @@
     };
   });
 
-  async function run(label: string, req: VideoOp) {
+  async function run(label: TKey, req: VideoOp) {
     if (busy || !path) return;
     busy = label;
     progress = 0;
@@ -108,7 +109,7 @@
       const r = await api.videoRun({ ...req, id: jobId, outputDir: app.outDir(), overwrite: app.settings.overwrite } as VideoRequest);
       last = r.outputs;
       app.addHistory({ kind: "convert", name: basename(path), outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
-      app.toast("success", `${label}: ${basename(r.outputs[0])} (${r.summary}${r.outputBytes ? `, ${formatBytes(r.outputBytes)}` : ""})`);
+      app.toast("success", `${t(label)}: ${basename(r.outputs[0])} (${r.summary}${r.outputBytes ? `, ${formatBytes(r.outputBytes)}` : ""})`);
     } catch (e) {
       const m = String(e);
       if (!/cancel/i.test(m)) app.toast("error", m);
@@ -117,7 +118,7 @@
     }
   }
   const saveClip = () =>
-    run("Clip saved", {
+    run("video.done.clip", {
       op: "clip",
       input: path,
       start: start.trim() || undefined,
@@ -128,21 +129,21 @@
       fast: fast && clipTo === "mp4",
       looping,
     });
-  const mute = () => run("Muted", { op: "mute", input: path });
-  const audio = () => run("Audio saved", { op: "audio", input: path, to: audioTo });
+  const mute = () => run("video.done.muted", { op: "mute", input: path });
+  const audio = () => run("video.done.audio", { op: "audio", input: path, to: audioTo });
   const subs = () =>
-    run("Subtitled", { op: "subs", input: path, srt: useWhisper ? undefined : srt, whisper: useWhisper, model, language, fontSize, margin });
-  const speed = (f: number) => run("Speed changed", { op: "speed", input: path, factor: f });
-  const rotate = (angle: number) => run("Rotated", { op: "rotate", input: path, angle });
+    run("video.done.subs", { op: "subs", input: path, srt: useWhisper ? undefined : srt, whisper: useWhisper, model, language, fontSize, margin });
+  const speed = (f: number) => run("video.done.speed", { op: "speed", input: path, factor: f });
+  const rotate = (angle: number) => run("video.done.rotated", { op: "rotate", input: path, angle });
 
   const dur = (s: number) => {
-    const t = Math.round(s * 10) / 10;
-    const m = Math.floor(t / 60);
-    const sec = t - m * 60;
+    const r = Math.round(s * 10) / 10;
+    const m = Math.floor(r / 60);
+    const sec = r - m * 60;
     return `${m}:${sec % 1 === 0 ? String(sec).padStart(2, "0") : sec.toFixed(1).padStart(4, "0")}`;
   };
   const fail = (e: unknown) => app.toast("error", String(e));
-  const LANGS: [string, string][] = [["auto", "Detect"], ["en", "English"], ["de", "German"], ["fr", "French"], ["es", "Spanish"], ["it", "Italian"], ["nl", "Dutch"], ["pt", "Portuguese"], ["ja", "Japanese"], ["zh", "Chinese"]];
+  const LANGS: [string, string][] = [["auto", "auto"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"], ["es", "Español"], ["it", "Italiano"], ["nl", "Nederlands"], ["pt", "Português"], ["ja", "日本語"], ["zh", "中文"]];
   // What the footer button does
   type Mode = "clip" | "sound" | "subs" | "adjust";
   let mode = $state<Mode>("clip");
@@ -150,15 +151,15 @@
   let adjOp = $state<"speed" | "rotate">("speed");
   let speedF = $state(2);
   let rotAngle = $state(90);
-  const MODES: [Mode, string][] = [["clip", "Clip"], ["sound", "Sound"], ["subs", "Subtitles"], ["adjust", "Adjust"]];
+  const MODES: [Mode, TKey][] = [["clip", "video.mode.clip"], ["sound", "video.mode.sound"], ["subs", "video.mode.subs"], ["adjust", "video.mode.adjust"]];
   const primary = $derived(
     mode === "clip"
-      ? `Save clip${clipLen ? ` (${dur(clipLen)})` : ""}`
+      ? `${t("video.save_clip")}${clipLen ? ` (${dur(clipLen)})` : ""}`
       : mode === "sound"
-        ? soundOp === "mute" ? "Remove sound" : `Extract ${audioTo.toUpperCase()}`
+        ? soundOp === "mute" ? t("video.remove_sound") : t("video.extract_as", { format: audioTo.toUpperCase() })
         : mode === "subs"
-          ? "Burn in subtitles"
-          : adjOp === "speed" ? `Speed ${speedF}×` : `Rotate ${rotAngle}°`,
+          ? t("video.burn_in")
+          : adjOp === "speed" ? t("video.speed_n", { n: speedF }) : t("video.rotate_n", { n: rotAngle }),
   );
   const canRun = $derived(
     !busy && !!info && (mode === "clip" ? !rangeBad : mode === "sound" ? info.hasAudio : mode === "subs" ? useWhisper || !!srt : true),
@@ -178,9 +179,9 @@
   <ToolLayout>
     {#snippet footer()}
       <OutputLoc />
-      <RunStatus {busy} {progress} label={busy === "Subtitled" && useWhisper ? "Listening, then burning in…" : "Working…"} {last} oncancel={() => api.cancelJob(jobId)} />
+      <RunStatus {busy} {progress} label={busy === "video.done.subs" && useWhisper ? t("video.listening") : t("common.working")} {last} oncancel={() => api.cancelJob(jobId)} />
       <button onclick={go} disabled={!canRun} class="btn-primary shrink-0">
-        {#if busy}<LoaderCircle size={14} class="animate-spin" />Working…{:else}{primary}{/if}
+        {#if busy}<LoaderCircle size={14} class="animate-spin" />{t("common.working")}{:else}{primary}{/if}
       </button>
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
@@ -195,17 +196,17 @@
             <span class="truncate text-[11.5px] text-muted">{info.width} × {info.height} · {formatBytes(info.sizeBytes)}</span>
           </div>
           <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span class="badge-val">{info.hasAudio ? "Has sound" : "No sound"}</span>
+            <span class="badge-val">{info.hasAudio ? t("video.has_sound") : t("video.no_sound")}</span>
           </div>
         </div>
 
         {#if app.status && !ffmpeg?.path}
-          <div class="warn text-[12px]">FFmpeg is needed for video tools. Install it in Settings, Engines.</div>
+          <div class="warn text-[12px]">{t("video.ffmpeg_needed")}</div>
         {/if}
 
         <div class="seg seg-compact">
           {#each MODES as [m, label] (m)}
-            <button aria-pressed={mode === m} onclick={() => (mode = m)} disabled={!!busy}>{label}</button>
+            <button aria-pressed={mode === m} onclick={() => (mode = m)} disabled={!!busy}>{t(label)}</button>
           {/each}
         </div>
 
@@ -213,94 +214,94 @@
           <div class="card space-y-2.5 px-3 py-3">
             <div class="flex items-end gap-2">
               <div class="min-w-0 flex-1">
-                <label for="v-start" class="mb-1 block text-[12px] font-medium">Start</label>
+                <label for="v-start" class="mb-1 block text-[12px] font-medium">{t("common.start")}</label>
                 <input id="v-start" class="field text-center {badTime(start) ? '!text-danger' : ''}" placeholder="0:00" bind:value={start} disabled={!!busy} spellcheck="false" autocomplete="off" />
               </div>
               <div class="min-w-0 flex-1">
-                <label for="v-end" class="mb-1 block text-[12px] font-medium">End</label>
+                <label for="v-end" class="mb-1 block text-[12px] font-medium">{t("common.end")}</label>
                 <input id="v-end" class="field text-center {badTime(end) ? '!text-danger' : ''}" placeholder={dur(info.duration)} bind:value={end} disabled={!!busy} spellcheck="false" autocomplete="off" />
               </div>
             </div>
             <div class="seg seg-compact">
-              {#each ["gif", "mp4", "webm"] as t (t)}
-                <button aria-pressed={clipTo === t} onclick={() => (clipTo = t as typeof clipTo)} disabled={!!busy}>{t === "gif" ? "As GIF" : t === "mp4" ? "As MP4" : "As WebM"}</button>
+              {#each ["gif", "mp4", "webm"] as c (c)}
+                <button aria-pressed={clipTo === c} onclick={() => (clipTo = c as typeof clipTo)} disabled={!!busy}>{t("video.as_format", { format: c === "gif" ? "GIF" : c === "mp4" ? "MP4" : "WebM" })}</button>
               {/each}
             </div>
             <div class="flex items-end gap-2">
               {#if clipTo === "gif"}
                 <div class="min-w-0 flex-1">
-                  <label for="v-fps" class="mb-1 block text-[12px] font-medium">Frames per second</label>
+                  <label for="v-fps" class="mb-1 block text-[12px] font-medium">{t("video.fps")}</label>
                   <input id="v-fps" type="number" min="1" max="30" class="field" bind:value={fps} disabled={!!busy} />
                 </div>
               {/if}
               <div class="min-w-0 flex-1">
-                <label for="v-w" class="mb-1 block text-[12px] font-medium">Width (px)</label>
-                <input id="v-w" type="number" min="16" class="field" placeholder={clipTo === "gif" ? "480" : "Original"} bind:value={clipWidth} disabled={!!busy} />
+                <label for="v-w" class="mb-1 block text-[12px] font-medium">{t("video.width_px")}</label>
+                <input id="v-w" type="number" min="16" class="field" placeholder={clipTo === "gif" ? "480" : t("common.original")} bind:value={clipWidth} disabled={!!busy} />
               </div>
             </div>
             {#if clipTo === "gif"}
-              <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={looping} disabled={!!busy} />Loop forever</label>
+              <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={looping} disabled={!!busy} />{t("video.loop")}</label>
             {:else if clipTo === "mp4"}
-              <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={fast} disabled={!!busy} />Fast cut (no re-encoding, snaps to keyframes)</label>
+              <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" bind:checked={fast} disabled={!!busy} />{t("video.fast_cut")}</label>
             {/if}
           </div>
         {:else if mode === "sound"}
           <div class="card space-y-2.5 px-3 py-3">
             <div class="seg seg-compact">
-              <button aria-pressed={soundOp === "extract"} onclick={() => (soundOp = "extract")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><AudioLines size={12} />Extract audio</button>
-              <button aria-pressed={soundOp === "mute"} onclick={() => (soundOp = "mute")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><VolumeX size={12} />Remove sound</button>
+              <button aria-pressed={soundOp === "extract"} onclick={() => (soundOp = "extract")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><AudioLines size={12} />{t("video.extract_audio")}</button>
+              <button aria-pressed={soundOp === "mute"} onclick={() => (soundOp = "mute")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><VolumeX size={12} />{t("video.remove_sound")}</button>
             </div>
             {#if soundOp === "extract"}
               <div class="min-w-0">
-                <label for="v-audio" class="mb-1 block text-[12px] font-medium">Save audio as</label>
+                <label for="v-audio" class="mb-1 block text-[12px] font-medium">{t("video.extract_audio_as")}</label>
                 <select id="v-audio" class="field" bind:value={audioTo} disabled={!!busy}>
                   {#each ["mp3", "m4a", "wav", "flac", "opus"] as f (f)}<option value={f}>{f.toUpperCase()}</option>{/each}
                 </select>
               </div>
             {:else}
-              <p class="text-[11px] text-muted">Keeps the picture as is and drops the audio track.</p>
+              <p class="text-[11px] text-muted">{t("video.remove_sound_hint")}</p>
             {/if}
-            {#if !info.hasAudio}<p class="text-[11px] text-warn">This video has no sound.</p>{/if}
+            {#if !info.hasAudio}<p class="text-[11px] text-warn">{t("video.no_sound_note")}</p>{/if}
           </div>
         {:else if mode === "subs"}
           <div class="card space-y-2.5 px-3 py-3">
             <div class="flex items-center gap-2">
-              <span class="min-w-0 flex-1 truncate text-[12px] {srt && !useWhisper ? '' : 'text-muted'}" title={srt}>{useWhisper ? "Generated with Whisper" : srt ? basename(srt) : "No file chosen"}</span>
-              <button onclick={chooseSrt} disabled={!!busy} class="chip shrink-0">Choose file…</button>
+              <span class="min-w-0 flex-1 truncate text-[12px] {srt && !useWhisper ? '' : 'text-muted'}" title={srt}>{useWhisper ? t("video.generated_whisper") : srt ? basename(srt) : t("video.no_file")}</span>
+              <button onclick={chooseSrt} disabled={!!busy} class="chip shrink-0">{t("common.choose")}</button>
             </div>
             <label class="flex items-center gap-2 text-[12px] {whisperReady ? '' : 'text-muted'}">
               <input type="checkbox" bind:checked={useWhisper} disabled={!!busy || !whisperReady} />
-              Generate with Whisper{#if !whisperReady} (install Whisper in Settings){/if}
+              {t("video.use_whisper")}{#if !whisperReady} {t("video.whisper_install")}{/if}
             </label>
             {#if useWhisper}
               <div class="flex items-end gap-2">
                 <div class="min-w-0 flex-1">
-                  <label for="v-model" class="mb-1 block text-[12px] font-medium">Model</label>
+                  <label for="v-model" class="mb-1 block text-[12px] font-medium">{t("common.model")}</label>
                   <select id="v-model" class="field" bind:value={model} disabled={!!busy}>{#each models as m (m)}<option value={m}>{m}</option>{/each}</select>
                 </div>
                 <div class="min-w-0 flex-1">
-                  <label for="v-lang" class="mb-1 block text-[12px] font-medium">Language</label>
-                  <select id="v-lang" class="field" bind:value={language} disabled={!!busy}>{#each LANGS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+                  <label for="v-lang" class="mb-1 block text-[12px] font-medium">{t("common.language")}</label>
+                  <select id="v-lang" class="field" bind:value={language} disabled={!!busy}>{#each LANGS as [v, l] (v)}<option value={v}>{v === "auto" ? t("video.detect") : l}</option>{/each}</select>
                 </div>
               </div>
             {/if}
             <div class="flex items-end gap-2">
               <div class="min-w-0 flex-1">
-                <label for="v-fs" class="mb-1 block text-[12px] font-medium">Font size</label>
+                <label for="v-fs" class="mb-1 block text-[12px] font-medium">{t("video.font_size")}</label>
                 <input id="v-fs" type="number" min="8" max="96" class="field" bind:value={fontSize} disabled={!!busy} />
               </div>
               <div class="min-w-0 flex-1">
-                <label for="v-mg" class="mb-1 block text-[12px] font-medium">Bottom margin</label>
+                <label for="v-mg" class="mb-1 block text-[12px] font-medium">{t("video.bottom_margin")}</label>
                 <input id="v-mg" type="number" min="0" max="120" class="field" bind:value={margin} disabled={!!busy} />
               </div>
             </div>
-            <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><Captions size={11} />Burns the subtitles into the picture. To only write an .srt file, use the Subtitles tool.</p>
+            <p class="flex items-center gap-1.5 text-[10.5px] text-muted"><Captions size={11} />{t("video.burn_hint")}</p>
           </div>
         {:else}
           <div class="card space-y-2.5 px-3 py-3">
             <div class="seg seg-compact">
-              <button aria-pressed={adjOp === "speed"} onclick={() => (adjOp = "speed")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><Gauge size={12} />Speed</button>
-              <button aria-pressed={adjOp === "rotate"} onclick={() => (adjOp = "rotate")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><RotateCw size={12} />Rotate</button>
+              <button aria-pressed={adjOp === "speed"} onclick={() => (adjOp = "speed")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><Gauge size={12} />{t("video.speed")}</button>
+              <button aria-pressed={adjOp === "rotate"} onclick={() => (adjOp = "rotate")} disabled={!!busy} class="flex items-center justify-center gap-1.5"><RotateCw size={12} />{t("video.rotate")}</button>
             </div>
             {#if adjOp === "speed"}
               <div class="seg seg-compact">
@@ -311,14 +312,14 @@
             {:else}
               <div class="seg seg-compact">
                 {#each [90, 180, 270] as a (a)}
-                  <button onclick={() => (rotAngle = a)} disabled={!!busy} aria-pressed={rotAngle === a} title="Rotate {a} degrees clockwise">{a}°</button>
+                  <button onclick={() => (rotAngle = a)} disabled={!!busy} aria-pressed={rotAngle === a} title={t("video.rotate_title", { n: a })}>{a}°</button>
                 {/each}
               </div>
             {/if}
           </div>
         {/if}
 
-        <p class="px-1 text-[11px] text-muted">Results are saved next to the original{app.settings.outputMode === "folder" && app.settings.outputDir ? " (in your output folder)" : ""}; the video itself is never changed.</p>
+        <p class="px-1 text-[11px] text-muted">{app.settings.outputMode === "folder" && app.settings.outputDir ? t("video.saved_note_folder") : t("video.saved_note")}</p>
       {/if}
     </div>
   </ToolLayout>

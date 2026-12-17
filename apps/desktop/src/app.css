@@ -342,33 +342,6 @@ button:disabled {
     opacity: 0.55;
     pointer-events: none;
   }
-  .tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 13px 0 11px;
-    border-radius: 11px;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--muted);
-    background: var(--surface);
-    box-shadow: inset 0 0 0 1px var(--border);
-    transition:
-      color 140ms,
-      background-color 140ms,
-      box-shadow 140ms,
-      transform 120ms;
-  }
-  .tile span {
-    margin-top: 3px;
-    font-size: 12.5px;
-    color: var(--fg);
-  }
-  .tile small {
-    font-size: 10.5px;
-    color: var(--muted);
-  }
   .kind {
     padding: 2px 7px;
     border-radius: 6px;
@@ -389,26 +362,6 @@ button:disabled {
   }
   .recent > div + div {
     border-top: 1px solid var(--border);
-  }
-  .tile-row {
-    flex-direction: row;
-    justify-content: center;
-    gap: 7px;
-    padding: 0;
-  }
-  .tile-row span {
-    margin-top: 0;
-  }
-  .tile:hover {
-    color: var(--fg);
-    background: var(--surface-hover);
-    box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb) / 0.35);
-  }
-  .tile:hover svg {
-    color: var(--sp1);
-  }
-  .tile:active {
-    transform: scale(0.96);
   }
   .drop-icon {
     display: flex;
@@ -1205,9 +1158,7 @@ button:disabled {
   gap: 8px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@container body (min-width: 520px) {
-  .tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
+/* 8 tiles: 2 x 4 or 4 x 2, never an orphan row */
 @container body (min-width: 760px) {
   .tool-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
+export interface EditsBeforeBg {
+  /** Clockwise degrees: 0, 90, 180, 270. */
+  rotate?: number;
+  flipH?: boolean;
+  flipV?: boolean;
+  /** Crop in full-size pixels of the flipped/rotated image. */
+  crop?: { x: number; y: number; w: number; h: number } | null;
+}
+
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
   inspectFiles: (paths: string[]) => invoke<Inspected[]>("inspect_files", { paths }),
@@ -61,4 +70,12 @@ export const api = {
   updateYtdlp: () => invoke<string>("update_ytdlp"),
   checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
   setShortcut: (accelerator: string | null) => invoke<void>("set_shortcut", { accelerator }),
+  /**
+   * Background-removal preview (max 640 px, PNG data URL). Newer calls supersede older ones: a superseded call
+   * rejects with "superseded", which callers should ignore.
+   */
+  edBgPreview: (path: string, editsBeforeBg?: EditsBeforeBg, color?: string | null, feather?: number) =>
+    invoke<string>("edit_bg_preview", { path, editsBeforeBg: editsBeforeBg ?? null, color: color ?? null, feather: feather ?? 0 }),
+  /** Tells the backend (tray menu, Explorer entry) which language the UI uses. */
+  setLocaleBackend: (locale: "en" | "de") => invoke<void>("set_locale", { locale }),
 };

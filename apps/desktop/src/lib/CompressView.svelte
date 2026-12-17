@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -33,7 +34,7 @@
   });
 
   const open = $derived(app.settings.compressAdvOpen ?? false);
-  const loss = $derived(level < 20 ? "Barely visible" : level < 50 ? "Slight" : level < 80 ? "Noticeable" : "Strong");
+  const loss = $derived(level < 20 ? t("compress.loss.barely") : level < 50 ? t("compress.loss.slight") : level < 80 ? t("compress.loss.noticeable") : t("compress.loss.strong"));
   const gifsicle = $derived(app.status?.tools.find((t) => t.key === "gifsicle"));
   const gifsicleMissing = $derived(isGif && !!app.status && !gifsicle?.path);
   const saved = $derived(est !== null && item && item.size > 0 ? Math.round((1 - est / item.size) * 100) : null);
@@ -86,7 +87,7 @@
     estimating = true;
     estError = "";
     let stale = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .compressEstimate(path, fid, l, o)
         .then((r) => {
@@ -102,7 +103,7 @@
     }, 300);
     return () => {
       stale = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   });
 
@@ -137,7 +138,7 @@
   function saveDefault() {
     app.settings.compressSaved = { ...(app.settings.compressSaved ?? {}), [fid]: { ...opts } };
     app.persist();
-    app.toast("success", "Saved as default");
+    app.toast("success", t("compress.saved_default"));
   }
 
   function savePreset(name: string) {
@@ -161,7 +162,7 @@
     app.setTarget(item, to);
     app.compressFor = null;
     app.go("files");
-    app.toast("info", `Target set to ${to.toUpperCase()}. Press Convert to run it.`);
+    app.toast("info", t("compress.target_set", { format: to.toUpperCase() }));
   }
   const pctOf = (s: OptionSpec) => {
     const k = s.kind as { min: number; max: number };
@@ -173,7 +174,7 @@
   {#if s.key in opts}
     <span class="ml-1.5 inline-flex items-center gap-1 text-[10.5px] text-accent">
       <i class="inline-block size-1.5 rounded-full bg-accent"></i>
-      <button onclick={() => reset(s.key)} class="underline-offset-2 hover:underline" aria-label="Reset {s.label}">Reset</button>
+      <button onclick={() => reset(s.key)} class="underline-offset-2 hover:underline" aria-label={t("compress.reset_aria", { name: s.label })}>{t("common.reset")}</button>
     </span>
   {/if}
 {/snippet}
@@ -184,32 +185,32 @@
   <ToolLayout>
     {#snippet footer()}
       <OutputLoc />
-      <div class="min-w-0 flex-1 truncate text-right text-[12px] tabular-nums text-muted" title="Saved as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}">
+      <div class="min-w-0 flex-1 truncate text-right text-[12px] tabular-nums text-muted" title={t("compress.saved_as", { name: item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`) })}>
         {#if estimating}<LoaderCircle size={12} class="mr-1 inline animate-spin" />{/if}
         {#if est !== null}{formatBytes(item.size)} → <b class="font-semibold text-fg">{formatBytes(est)}</b>{#if saved !== null} <span class="{saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>{/if}{/if}
       </div>
-      <button onclick={run} class="btn-primary shrink-0"><FoldVertical size={14} />Compress</button>
+      <button onclick={run} class="btn-primary shrink-0"><FoldVertical size={14} />{t("compress.run")}</button>
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
     <div class="card px-3 py-3">
       <div class="flex items-baseline justify-between">
-        <span class="text-[12px] font-medium">Compression</span>
+        <span class="text-[12px] font-medium">{t("compress.title")}</span>
         <span class="badge-val">{level}</span>
       </div>
-      <input type="range" min="0" max="100" step="1" bind:value={level} disabled={sizeMode} class="slider mt-2.5 {sizeMode ? 'opacity-40' : ''}" style="--pct:{level}%; --safe:100%" aria-label="Compression" />
-      <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>Light</span><span>Strong</span></div>
+      <input type="range" min="0" max="100" step="1" bind:value={level} disabled={sizeMode} class="slider mt-2.5 {sizeMode ? 'opacity-40' : ''}" style="--pct:{level}%; --safe:100%" aria-label={t("compress.title")} />
+      <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("compress.light")}</span><span>{t("compress.strong")}</span></div>
       {#if sizeMode}
-        <div class="mt-2 text-[12px]"><span class="font-medium">Target: under {targetMb || "?"} MB</span></div>
+        <div class="mt-2 text-[12px]"><span class="font-medium">{t("compress.target_under", { mb: targetMb || "?" })}</span></div>
       {:else}
-        <div class="mt-2 text-[12px]"><span class="font-medium">{loss}</span> quality loss</div>
+        <div class="mt-2 text-[12px]">{t("compress.quality_loss", { level: loss })}</div>
       {/if}
       {#if targetChips.length}
         <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-          <span>Fit under</span>
+          <span>{t("compress.fit_under")}</span>
           {#each targetChips as mb (mb)}
             <button onclick={() => toggleTarget(mb)} aria-pressed={sizeMode && Number(targetMb) === mb} class="chip !h-6 !px-2 !text-[11px] {sizeMode && Number(targetMb) === mb ? 'is-set' : ''}">{mb} MB</button>
           {/each}
-          <button onclick={toggleCustom} aria-pressed={customActive} class="chip !h-6 !px-2 !text-[11px] {customActive ? 'is-set' : ''}">Custom</button>
+          <button onclick={toggleCustom} aria-pressed={customActive} class="chip !h-6 !px-2 !text-[11px] {customActive ? 'is-set' : ''}">{t("compress.custom")}</button>
         </div>
       {/if}
       <div class="mt-0.5 min-h-[16px] text-[11px] text-muted">{plan?.detail ?? ""}</div>
@@ -217,12 +218,12 @@
 
     <div class="card flex items-center gap-3 px-3 py-3">
       <div class="min-w-0 flex-1">
-        <div class="text-[11px] text-muted">Original</div>
+        <div class="text-[11px] text-muted">{t("compress.original")}</div>
         <div class="text-[14px] font-medium tabular-nums">{formatBytes(item.size)}</div>
       </div>
       <ChevronRight size={14} class="shrink-0 text-muted" />
       <div class="min-w-0 flex-1">
-        <div class="text-[11px] text-muted">Estimated</div>
+        <div class="text-[11px] text-muted">{t("compress.estimated")}</div>
         <div class="flex h-[21px] items-center gap-1.5 text-[14px] font-medium tabular-nums">
           {#if est !== null}{formatBytes(est)}{:else if !estimating}-{/if}
           {#if estimating}<LoaderCircle size={12} class="animate-spin text-muted" />{/if}
@@ -234,10 +235,10 @@
 
     {#if gifsicleMissing}
       <div class="warn flex items-center gap-2">
-        <span class="min-w-0 flex-1 text-[11.5px]">Install gifsicle for better GIF compression.</span>
+        <span class="min-w-0 flex-1 text-[11.5px]">{t("compress.gifsicle_hint")}</span>
         {#if gifsicle?.canInstall}
           <button onclick={() => app.install("gifsicle")} disabled={app.installing.includes("gifsicle")} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
-            {#if app.installing.includes("gifsicle")}<LoaderCircle size={11} class="animate-spin" />Installing…{:else}<Download size={11} />Install{/if}
+            {#if app.installing.includes("gifsicle")}<LoaderCircle size={11} class="animate-spin" />{t("picker.installing")}{:else}<Download size={11} />{t("picker.install")}{/if}
           </button>
         {/if}
       </div>
@@ -245,7 +246,7 @@
 
     {#if alternatives[fid]}
       <div class="flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-muted">
-        <span>{isGif ? "Usually about 90% smaller as" : "Much smaller as"}</span>
+        <span>{isGif ? t("compress.alt_gif") : t("compress.alt_audio")}</span>
         {#each alternatives[fid] as [to, label] (to)}
           <button onclick={() => convertInstead(to)} class="chip">{label}</button>
         {/each}
@@ -255,13 +256,13 @@
     <div class="card px-3">
       <div class="flex items-center justify-between">
         <button onclick={toggleOpen} class="flex items-center gap-1 py-2.5 text-[12px] font-medium text-muted hover:text-fg" aria-expanded={open}>
-          <ChevronRight size={13} class="transition-transform {open ? 'rotate-90' : ''}" /> Advanced
+          <ChevronRight size={13} class="transition-transform {open ? 'rotate-90' : ''}" /> {t("options.advanced")}
           {#if overriddenCount}<span class="badge-val ml-1">{overriddenCount}</span>{/if}
         </button>
         {#if open}
           <div class="flex gap-2.5 text-[11px] text-muted">
-            <button onclick={saveDefault} class="hover:text-fg hover:underline">Save as default</button>
-            <button onclick={() => (opts = {})} disabled={!overriddenCount} class="hover:text-fg hover:underline disabled:opacity-40">Reset all</button>
+            <button onclick={saveDefault} class="hover:text-fg hover:underline">{t("compress.save_default")}</button>
+            <button onclick={() => (opts = {})} disabled={!overriddenCount} class="hover:text-fg hover:underline disabled:opacity-40">{t("common.reset_all")}</button>
           </div>
         {/if}
       </div>
@@ -314,7 +315,7 @@
     </div>
 
     <PresetSave suggest="{fid.toUpperCase()} compress {level}" onsave={savePreset} />
-    <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}.</p>
+    <p class="px-1 text-[11px] text-muted">{t("compress.saved_as", { name: item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`) })}</p>
     </div>
   </ToolLayout>
 {/if}

@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { Bookmark, Download, LoaderCircle, Search } from "@lucide/svelte";
   import { api } from "./api";
   import FormatBadge from "./FormatBadge.svelte";
   import { app } from "./store.svelte";
-  import type { Preset, TargetInfo } from "./types";
-  import { categoryLabel, fuzzy } from "./util";
+  import type { Category, Preset, TargetInfo } from "./types";
+  import { categoryName, fuzzy } from "./util";
 
   /** no row chosen = all queued files */
   const picker = $derived(app.picker ?? ({ kind: "all" } as NonNullable<typeof app.picker>));
@@ -71,11 +72,11 @@
         .map((t) => ({ t, s: fuzzy(q, t.format.id, t.format.name, ...t.format.extensions) }))
         .filter((x) => x.s >= 0)
         .sort((a, b) => Number(b.t.ready) - Number(a.t.ready) || b.s - a.s);
-      return scored.length ? [{ title: "Results", entries: scored.map((x) => x.t) }] : [];
+      return scored.length ? [{ title: t("picker.results"), entries: scored.map((x) => x.t) }] : [];
     }
     const out: Section[] = [];
     const recent = app.recent.map((r) => targets.find((t) => t.format.id === r && t.ready)).filter((t): t is TargetInfo => !!t);
-    if (recent.length) out.push({ title: "Recent", entries: recent });
+    if (recent.length) out.push({ title: t("picker.recent"), entries: recent });
     // Popular targets, preferring the source's own category (docx → pdf before png).
     const srcCat = picker?.kind === "row" ? app.items.find((i) => i.id === picker.itemId)?.format?.category : undefined;
     const ready = targets.filter((t) => t.ready && !recent.includes(t));
@@ -87,7 +88,7 @@
       .filter((t) => POPULAR.includes(t.format.id) || t.format.category === srcCat)
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 6);
-    if (suggested.length) out.push({ title: "Suggested", entries: suggested });
+    if (suggested.length) out.push({ title: t("picker.suggested"), entries: suggested });
     const cats = new Map<string, TargetInfo[]>();
     for (const t of targets) {
       const l = cats.get(t.format.category) ?? [];
@@ -95,7 +96,7 @@
       cats.set(t.format.category, l);
     }
     for (const [cat, list] of cats) {
-      out.push({ title: categoryLabel[cat as keyof typeof categoryLabel], entries: [...list.filter((t) => t.ready), ...list.filter((t) => !t.ready)] });
+      out.push({ title: categoryName(cat as Category), entries: [...list.filter((t) => t.ready), ...list.filter((t) => !t.ready)] });
     }
     return out;
   });
@@ -148,53 +149,53 @@
         bind:this={inputEl}
         bind:value={query}
         onkeydown={onkey}
-        placeholder={picker.kind === "all" ? "Convert all to…" : "Search formats…"}
+        placeholder={picker.kind === "all" ? t("files.convert_all_to") : t("picker.search")}
         class="w-full bg-transparent outline-none placeholder:text-muted"
-        aria-label="Search formats"
+        aria-label={t("picker.search_aria")}
       />
     </div>
     {#if fitting.length && !query}
       <div class="mt-2 flex flex-wrap items-center gap-1.5">
-        <span class="sect !m-0 !p-0"><Bookmark size={11} class="mr-1 inline" />Presets</span>
+        <span class="sect !m-0 !p-0"><Bookmark size={11} class="mr-1 inline" />{t("picker.presets")}</span>
         {#each fitting as pr (pr.id)}
           <button onclick={() => usePreset(pr)} class="chip" title={app.describePreset(pr)}>{pr.name}</button>
         {/each}
       </div>
     {/if}
-    <div bind:this={listEl} class="-mx-1 mt-1 min-h-0 flex-1 overflow-y-auto px-1" role="listbox" aria-label="Target formats">
+    <div bind:this={listEl} class="-mx-1 mt-1 min-h-0 flex-1 overflow-y-auto px-1" role="listbox" aria-label={t("picker.aria")}>
       {#if loading}
-        <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={14} class="animate-spin" />Loading…</div>
+        <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={14} class="animate-spin" />{t("common.loading")}</div>
       {:else if !flat.length}
-        <div class="py-10 text-center text-muted">{query ? "No matching formats" : "No conversions available"}</div>
+        <div class="py-10 text-center text-muted">{query ? t("picker.no_results") : t("picker.none")}</div>
       {:else}
         {#each sections as s (s.title)}
           <div class="sect" role="presentation">{s.title}</div>
-          {#each s.entries as t (t.format.id)}
-            {@const idx = flat.findIndex((f) => f.e === t && f.key === `${s.title}:${t.format.id}`)}
-            {@const tool = t.missingTools[0]}
+          {#each s.entries as tg (tg.format.id)}
+            {@const idx = flat.findIndex((f) => f.e === tg && f.key === `${s.title}:${tg.format.id}`)}
+            {@const tool = tg.missingTools[0]}
             <div
               data-idx={idx}
               role="option"
               tabindex="-1"
               aria-selected={idx === active}
-              aria-label="{t.format.name}{t.ready ? '' : ` (needs ${tool?.name ?? 'a tool'})`}"
-              onclick={() => choose(t)}
-              onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(t); } }}
+              aria-label={tg.format.name + (tg.ready ? '' : ` (${t('picker.needs', { tool: tool?.name ?? '…' })})`)}
+              onclick={() => choose(tg)}
+              onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(tg); } }}
               onmousemove={() => (active = idx)}
-              class="opt {t.ready ? '' : 'opacity-50'}"
+              class="opt {tg.ready ? '' : 'opacity-50'}"
             >
-              <span class="w-12 shrink-0"><FormatBadge id={t.format.id} category={t.format.category} /></span>
-              <span class="flex-1 truncate">{t.format.name}</span>
-              {#if t.ready}
-                {#if t.hops > 1}<span class="text-[11px] text-muted" title={t.route}>{t.hops} steps</span>{/if}
+              <span class="w-12 shrink-0"><FormatBadge id={tg.format.id} category={tg.format.category} /></span>
+              <span class="flex-1 truncate">{tg.format.name}</span>
+              {#if tg.ready}
+                {#if tg.hops > 1}<span class="text-[11px] text-muted" title={tg.route}>{t("picker.steps", { count: tg.hops })}</span>{/if}
               {:else if tool}
-                <span class="truncate text-[11px] text-muted">needs {tool.name}</span>
+                <span class="truncate text-[11px] text-muted">{t("picker.needs", { tool: tool.name })}</span>
                 {#if tool.canInstall}
                   <button
                     onclick={(e) => { e.stopPropagation(); app.install(tool.key); }}
                     class="btn-primary !h-6 !gap-1 !rounded-md !px-2 !text-[11px]"
                   >
-                    {#if app.installing.includes(tool.key)}<LoaderCircle size={11} class="animate-spin" />Installing{:else}<Download size={11} />Install{/if}
+                    {#if app.installing.includes(tool.key)}<LoaderCircle size={11} class="animate-spin" />{t("picker.installing")}{:else}<Download size={11} />{t("picker.install")}{/if}
                   </button>
                 {/if}
               {/if}

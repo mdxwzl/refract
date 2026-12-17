@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale, t } from "./i18n.svelte";
   import { onMount } from "svelte";
   import { Check, LoaderCircle, Search, X } from "@lucide/svelte";
   import { api } from "./api";
@@ -61,7 +62,7 @@
     }
     checking = true;
     let stale = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       api
         .checkSiteUrl(u)
         .then((r) => {
@@ -76,7 +77,7 @@
     }, 350);
     return () => {
       stale = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   });
   const siteName = (id: string | null) => (id ? (sites.find((s) => s.id === id)?.name ?? id) : null);
@@ -89,30 +90,30 @@
     <input
       bind:this={inputEl}
       bind:value={query}
-      placeholder="Search sites, or paste a link to check it…"
-      aria-label="Search supported sites"
+      placeholder={t("sites.search")}
+      aria-label={t("sites.search_aria")}
       spellcheck="false"
       class="w-full bg-transparent outline-none placeholder:text-muted"
     />
-    {#if query}<button class="ico-btn !size-5" onclick={() => { query = ""; inputEl?.focus(); }} title="Clear" aria-label="Clear"><X size={12} /></button>{/if}
+    {#if query}<button class="ico-btn !size-5" onclick={() => { query = ""; inputEl?.focus(); }} title={t("common.clear")} aria-label={t("common.clear")}><X size={12} /></button>{/if}
   </div>
 
   {#if isUrl}
     <div class="mt-2 flex min-h-5 items-center gap-1.5 px-1 text-[12px]">
       {#if checking}
-        <LoaderCircle size={12} class="animate-spin text-muted" /><span class="text-muted">Checking…</span>
+        <LoaderCircle size={12} class="animate-spin text-muted" /><span class="text-muted">{t("sites.checking")}</span>
       {:else if checkError}
         <span class="text-danger/80">{checkError}</span>
       {:else if check}
         {#if check.supported}
-          <Check size={13} class="text-ok" /><span class="text-ok">Supported{siteName(check.site) ? ` (${siteName(check.site)})` : ""}</span>
+          <Check size={13} class="text-ok" /><span class="text-ok">{t("sites.supported")}{siteName(check.site) ? ` (${siteName(check.site)})` : ""}</span>
         {:else}
-          <X size={13} class="text-danger" /><span class="text-danger">Not supported</span>
+          <X size={13} class="text-danger" /><span class="text-danger">{t("sites.not_supported")}</span>
         {/if}
       {/if}
     </div>
   {:else}
-    <div class="mt-2 px-1 text-[11.5px] text-muted">{#if loading}Loading…{:else}{shown.length.toLocaleString()} of {sites.length.toLocaleString()} sites{/if}</div>
+    <div class="mt-2 px-1 text-[11.5px] text-muted">{#if loading}{t("common.loading")}{:else}{t("sites.count", { shown: shown.length.toLocaleString(locale.value), total: sites.length.toLocaleString(locale.value) })}{/if}</div>
   {/if}
 
   <div
@@ -122,11 +123,11 @@
     class="card mt-1.5 min-h-0 flex-1 overflow-y-auto"
   >
     {#if loading}
-      <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={13} class="animate-spin" />Loading the list…</div>
+      <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={13} class="animate-spin" />{t("sites.loading")}</div>
     {:else if error}
       <div class="px-3 py-6 text-center text-[12px] text-danger/80">{error}</div>
     {:else if !shown.length}
-      <div class="py-10 text-center text-muted">No matches</div>
+      <div class="py-10 text-center text-muted">{t("common.no_matches")}</div>
     {:else}
       <div style="height:{shown.length * ROW}px;position:relative">
         <div style="position:absolute;top:{first * ROW}px;left:0;right:0">

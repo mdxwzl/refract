@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "./i18n.svelte";
   import { ExternalLink, FolderOpen, LoaderCircle, Square } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -8,7 +9,7 @@
   let {
     busy = null,
     progress = 0,
-    label = "Working…",
+    label = t("common.working"),
     last = [],
     oncancel,
   }: { busy?: string | null; progress?: number; label?: string; last?: string[]; oncancel?: () => void } = $props();
@@ -21,13 +22,13 @@
     <span class="hidden min-w-0 truncate sm:inline">{label}</span>
     <div class="meter min-w-8 flex-1 {progress < 0 ? 'animate-pulse' : ''}" style="height:4px"><div style="width:{progress < 0 ? 60 : Math.max(3, progress * 100)}%"></div></div>
     {#if progress >= 0}<span class="badge-val shrink-0 tabular-nums">{Math.round(progress * 100)}%</span>{/if}
-    {#if oncancel}<button onclick={oncancel} class="ico-btn shrink-0" title="Cancel" aria-label="Cancel"><Square size={12} /></button>{/if}
+    {#if oncancel}<button onclick={oncancel} class="ico-btn shrink-0" title={t("common.cancel")} aria-label={t("common.cancel")}><Square size={12} /></button>{/if}
   </div>
 {:else if last.length}
   <div class="flex min-w-0 flex-1 items-center gap-1.5 text-[12px]">
-    <span class="min-w-0 flex-1 truncate text-ok" title={last[0]}>{last.length > 1 ? `${last.length} files` : basename(last[0])}</span>
-    <button onclick={() => api.openPath(last[0]).catch(fail)} class="chip shrink-0 !px-2" title="Open" aria-label="Open"><ExternalLink size={12} /></button>
-    <button onclick={() => api.revealPath(last[0]).catch(fail)} class="chip shrink-0 !px-2" title="Show in folder" aria-label="Show in folder"><FolderOpen size={12} /></button>
+    <span class="min-w-0 flex-1 truncate text-ok" title={last[0]}>{last.length > 1 ? t("common.file_count", { count: last.length }) : basename(last[0])}</span>
+    <button onclick={() => api.openPath(last[0]).catch(fail)} class="chip shrink-0 !px-2" title={t("common.open")} aria-label={t("common.open")}><ExternalLink size={12} /></button>
+    <button onclick={() => api.revealPath(last[0]).catch(fail)} class="chip shrink-0 !px-2" title={t("common.show_in_folder")} aria-label={t("common.show_in_folder")}><FolderOpen size={12} /></button>
   </div>
 {:else}
   <div class="flex-1"></div>
