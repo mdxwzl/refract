@@ -198,7 +198,7 @@
     <div class="card space-y-2 px-3 py-3">
       <div>
         <div class="font-medium">{t("download.ytdlp_needed")}</div>
-        <div class="text-[11px] text-muted">{ytdlp?.unlocks ?? t("download.ytdlp_unlocks")}</div>
+        <div class="text-[11px] text-muted">{t("download.ytdlp_unlocks")}</div>
       </div>
       {#if ytdlp?.canInstall}
         {@render installBtn("yt-dlp")}

@@ -1,12 +1,17 @@
 <script lang="ts">
   import { ChevronRight } from "@lucide/svelte";
+  import { untrack } from "svelte";
   import { app } from "./store.svelte";
 
   let el = $state<HTMLDivElement>();
-  let pos = $state({ x: 0, y: 0 });
+  let pos = $state.raw({ x: 0, y: 0 });
   /** index of the open submenu */
   let sub = $state<number | null>(null);
   let flip = $state(false);
+  /** neither side has room for a submenu: it opens below its row, over the menu */
+  let under = $state(false);
+  /** the menu is taller than the window: tighter rows */
+  let tight = $state(false);
   const menu = $derived(app.menu);
   const SUB_W = 220;
 
@@ -15,15 +20,19 @@
     if (!menu || !el) return;
     const r = el.getBoundingClientRect();
     const m = 6;
-    pos = {
-      x: Math.max(m, Math.min(menu.x, window.innerWidth - r.width - m)),
-      y: Math.max(m, Math.min(menu.y, window.innerHeight - r.height - m)),
-    };
-    flip = pos.x + r.width + SUB_W > window.innerWidth;
+    const x = Math.max(m, Math.min(menu.x, window.innerWidth - r.width - m));
+    const y = Math.max(m, Math.min(menu.y, window.innerHeight - r.height - m));
+    untrack(() => {
+      pos = { x, y };
+      const roomR = window.innerWidth - (x + r.width);
+      flip = roomR < SUB_W && x > roomR;
+      under = Math.max(roomR, x) < SUB_W;
+      tight = r.height > window.innerHeight - 2 * m - 4;
+    });
   });
   $effect(() => {
     void menu;
-    sub = null;
+    untrack(() => (sub = null));
   });
 
   $effect(() => {
@@ -56,7 +65,7 @@
   <div
     bind:this={el}
     role="menu"
-    class="toast pop-in fixed z-[91] w-max min-w-[170px] rounded-[10px] p-1 text-[12.5px]"
+    class="toast pop-in fixed z-[91] w-max min-w-[170px] rounded-[10px] p-1 text-[12.5px] {tight ? 'cm-tight' : ''}"
     style="left:{pos.x}px;top:{pos.y}px"
   >
     {#each menu.items as it, i}
@@ -78,7 +87,7 @@
               <ChevronRight size={12} class="shrink-0 text-muted" />
             </button>
             {#if sub === i}
-              <div class="toast pop-in absolute top-[-5px] z-[92] w-max min-w-[170px] max-w-[260px] rounded-[10px] p-1 {flip ? 'right-full mr-1' : 'left-full ml-1'}" role="menu">
+              <div class="toast pop-in absolute z-[92] w-max min-w-[170px] max-w-[260px] rounded-[10px] p-1 {under ? 'top-full left-3' : flip ? 'top-[-5px] right-full mr-1' : 'top-[-5px] left-full ml-1'}" role="menu">
                 {#each it.submenu as sit}
                   {#if !("separator" in sit)}
                     {@const SIcon = sit.icon as any}
@@ -112,3 +121,12 @@
     {/each}
   </div>
 {/if}
+
+<style>
+  .cm-tight :global(button[role="menuitem"]) {
+    padding-block: 3px;
+  }
+  .cm-tight :global(.my-1) {
+    margin-block: 2px;
+  }
+</style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { setLanguage, t, type LanguageSetting, type TKey } from "./i18n.svelte";
+  import { tOr } from "./tOr";
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -383,7 +384,7 @@
               <span class="size-1.5 shrink-0 rounded-full {tl.path ? 'bg-ok' : 'bg-muted/40'}"></span>
               <div class="min-w-0 flex-1">
                 <div class="font-medium">{tl.name}</div>
-                <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>{tl.path ? (tl.version ?? t("welcome.installed")) : tl.unlocks}</div>
+                <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>{tl.path ? (tl.version ?? t("welcome.installed")) : tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}</div>
               </div>
               {#if tl.path}
                 {#if tl.key === "yt-dlp"}

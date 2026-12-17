@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop, Clapperboard, VolumeX, AudioLines, Merge, AudioWaveform } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
@@ -160,7 +161,7 @@
         {#if item.note}<span class="flex min-w-0 items-center gap-0.5 truncate text-warn" title={item.note}><TriangleAlert size={11} class="shrink-0" /><span class="truncate">{item.note.match(/smallest was (.+)$/i)?.[1] ? t("files.smallest", { size: item.note.match(/smallest was (.+)$/i)?.[1] ?? "" }) : item.note}</span></span>{/if}
       {:else if item.status === "error"}
         <CircleAlert size={12} class="shrink-0 text-danger" />
-        <span class="min-w-0 truncate text-danger" title={item.message}>{item.message}</span>
+        <span class="min-w-0 truncate text-danger" title={friendlyError(item.message)}>{friendlyError(item.message)}</span>
         <button onclick={() => app.retry(item)} class="shrink-0 hover:text-fg" title={t("common.retry")} aria-label={t("common.retry")}><RotateCcw size={11} /></button>
       {:else if !item.format}
         <span class="truncate text-danger" title={item.detectError ?? ""}>{item.detectError ?? t("files.unrecognised")}</span>

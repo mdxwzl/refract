@@ -233,8 +233,10 @@
     flex: none;
     border-radius: 50%;
     color: var(--accent-fg);
-    background: linear-gradient(135deg, var(--acc-hi), var(--acc-lo));
-    box-shadow: 0 2px 10px var(--accent-glow);
+    background: var(--accent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      0 2px 10px var(--accent-glow);
     transition:
       transform 0.12s,
       filter 0.12s;

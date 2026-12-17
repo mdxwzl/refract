@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import { t } from "./i18n.svelte";
   import { Captions, Check, Download, LoaderCircle, X } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
@@ -55,7 +56,7 @@
       {#if running.length}
         <RunStatus busy="listen" {progress} label={t("subtitles.listening")} oncancel={() => running.forEach((f) => app.cancel(f))} />
       {:else if failed.length}
-        <div class="min-w-0 flex-1 truncate text-[12px] text-danger" title={failed[0].message}>{failed[0].message}</div>
+        <div class="min-w-0 flex-1 truncate text-[12px] text-danger" title={friendlyError(failed[0].message)}>{friendlyError(failed[0].message)}</div>
       {:else}
         <RunStatus last={doneOut} />
       {/if}

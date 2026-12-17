@@ -4,6 +4,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
 import { t, type TKey } from "./i18n.svelte";
 import { basename, editableImage } from "./util";
+import { friendlyError } from "./errors";
 import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
@@ -312,7 +313,7 @@ class AppStore {
 
   toast(kind: Toast["kind"], text: string) {
     const id = this.toastId++;
-    this.toasts.push({ id, kind, text });
+    this.toasts.push({ id, kind, text: kind === "error" ? friendlyError(text) : text });
     setTimeout(() => this.dismissToast(id), kind === "error" ? 7000 : 4000);
   }
   dismissToast(id: number) {

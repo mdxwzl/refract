@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import { listen } from "@tauri-apps/api/event";
   import { Combine, Download, LoaderCircle, RotateCw, ScanText, Scissors, Trash2, FileOutput } from "@lucide/svelte";
   import { api } from "./api";
@@ -177,7 +178,7 @@
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
       {#if error}
-        <div class="warn text-[12px] text-danger">{error}</div>
+        <div class="warn text-[12px] text-danger">{friendlyError(error)}</div>
       {:else if !info}
         <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
       {:else}

@@ -60,7 +60,8 @@ export function initSegmented() {
       } else {
         m.addedNodes.forEach(scan);
         // options that appear or change text inside an existing control
-        const seg = (m.target as HTMLElement).closest?.(".seg") as HTMLElement | null;
+        const host = m.target instanceof HTMLElement ? m.target : m.target.parentElement; // text nodes have no closest()
+        const seg = host?.closest<HTMLElement>(".seg") ?? null;
         if (seg) queue(seg);
       }
     }

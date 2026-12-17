@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import { t } from "./i18n.svelte";
   import { ExternalLink, FolderOpen, LoaderCircle, Square } from "@lucide/svelte";
   import { api } from "./api";
@@ -13,7 +14,7 @@
     last = [],
     oncancel,
   }: { busy?: string | null; progress?: number; label?: string; last?: string[]; oncancel?: () => void } = $props();
-  const fail = (e: unknown) => app.toast("error", String(e));
+  const fail = (e: unknown) => app.toast("error", friendlyError(e));
 </script>
 
 {#if busy}

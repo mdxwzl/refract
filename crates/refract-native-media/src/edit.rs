@@ -426,9 +426,8 @@ mod tests {
     #[test]
     fn preview_without_model_downscales_or_errors_cleanly() {
         // Without the model installed this must be an error, never a panic; with it, the size is capped.
-        match remove_background_preview(&img(1200, 800), &BgOptions::default(), 640) {
-            Ok(i) => assert_eq!(i.width().max(i.height()), 640),
-            Err(_) => {}
+        if let Ok(i) = remove_background_preview(&img(1200, 800), &BgOptions::default(), 640) {
+            assert_eq!(i.width().max(i.height()), 640);
         }
     }
 

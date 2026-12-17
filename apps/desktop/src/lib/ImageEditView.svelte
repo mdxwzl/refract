@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import { Crop, Download, ExternalLink, FlipHorizontal2, FlipVertical2, FolderOpen, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, Sparkles, X } from "@lucide/svelte";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
@@ -361,7 +362,7 @@
       {:else if done}
         <RunStatus last={[done.output]} />
       {:else}
-        <div class="min-w-0 flex-1 truncate text-[12px] text-muted" title={pending ? summary : ""}>{pending ? summary : t("image.no_changes")}</div>
+        <div class="min-w-0 flex-1 text-[12px] text-muted" title={pending ? summary : ""}><span class="block truncate {pending ? 'hidden sm:block' : ''}">{pending ? summary : t("image.no_changes")}</span></div>
       {/if}
       <label class="hidden shrink-0 cursor-pointer items-center gap-1.5 text-[11.5px] text-muted sm:flex" title={t("image.replace_hint")}>
         <input type="checkbox" bind:checked={replace} disabled={busy} /> {t("image.replace")}
@@ -375,7 +376,7 @@
     {/snippet}
     <div bind:clientWidth={bodyW}>
     {#if error}
-      <div class="warn text-[12px] text-danger">{error}</div>
+      <div class="warn text-[12px] text-danger">{friendlyError(error)}</div>
     {:else if !preview}
       <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
     {:else}
@@ -527,7 +528,7 @@
             <div class="mb-1 flex items-center justify-between text-[12px]"><span class="font-medium">{t("image.soft_edge")}</span><span class="badge-val">{feather === 0 ? t("common.off") : `${feather} px`}</span></div>
             <input type="range" min="0" max="8" step="0.5" bind:value={feather} class="slider" style="--pct:{(feather / 8) * 100}%; --safe:100%" aria-label={t("image.soft_edge_aria")} disabled={busy} />
           </div>
-          {#if bgErr}<p class="text-[10.5px] text-danger">{bgErr}</p>{/if}
+          {#if bgErr}<p class="text-[10.5px] text-danger">{friendlyError(bgErr)}</p>{/if}
           <p class="text-[10.5px] text-muted">{bgFill === "transparent" ? t("image.bg_applied_transparent", { format: outExt.toUpperCase() }) : t("image.bg_applied")}</p>
         {/if}
       </div>

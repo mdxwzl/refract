@@ -53,8 +53,8 @@
         <span class="shrink-0 text-muted">{#if h.kind === "download"}<Download size={13} />{:else}<RefreshCw size={13} />{/if}</span>
         <div class="min-w-0 flex-1">
           <div class="truncate text-[12.5px]" title={out}>{basename(out)}</div>
-          <div class="truncate text-[11px] text-muted">
-            {h.name}{#if h.to} → <b class="font-semibold" style="color:{formatColor(h.to)}">{h.to.toUpperCase()}</b>{/if}{h.bytes ? ` · ${formatBytes(h.bytes)}` : ""} · {relativeTime(h.at)}{missing(out) ? ` · ${t("history.missing")}` : ""}
+          <div class="truncate text-[11px] text-muted" title={h.name}>
+            {h.name}{#if h.to}{" → "}<b class="font-semibold" style="color:{formatColor(h.to)}">{h.to.toUpperCase()}</b>{/if}{h.bytes ? ` · ${formatBytes(h.bytes)}` : ""} · {relativeTime(h.at)}{missing(out) ? ` · ${t("history.missing")}` : ""}
           </div>
         </div>
         <button onclick={() => api.revealPath(out).catch((e) => app.toast("error", String(e)))} disabled={missing(out)} class="ico-btn" title={t("common.show_in_folder")} aria-label={t("common.show_in_folder")}><FolderOpen size={13} /></button>

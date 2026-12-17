@@ -6,6 +6,27 @@
   import ToolLayout from "./ToolLayout.svelte";
   import { app } from "./store.svelte";
   import type { Meta, MetaField } from "./types";
+  import { tOr } from "./tOr";
+  import { friendlyError } from "./errors";
+  import { locale } from "./i18n.svelte";
+
+  const gLabel = (id: string, label: string) => tOr(`meta.group.${id}`, label);
+  const fLabel = (key: string, label: string) => tOr(`meta.field.${key}`, label);
+  /** "2024-05-01 12:00:00" (local time) shown in the current locale */
+  function showDate(v: string): string {
+    const m = v.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return v;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+    return isNaN(+d) ? v : new Intl.DateTimeFormat(locale.value, { dateStyle: "medium", timeStyle: "medium" }).format(d);
+  }
+  /** Read-only value for display: dates localized, the audio cover marker translated. */
+  function showValue(f: MetaField): string {
+    if (f.value == null) return "-";
+    if (f.kind === "datetime") return showDate(f.value);
+    const c = f.key === "cover" ? f.value.match(/^present(?: \((\d+)\))?$/) : null;
+    if (c) return c[1] ? t("meta.cover_present_many", { count: c[1] }) : t("meta.cover_present");
+    return f.value;
+  }
 
   /** "2024-05-01 12:00:00" <-> the value of <input type="datetime-local" step="1"> */
   const toInput = (v: string | null) => (v ? v.replace(" ", "T").slice(0, 19) : "");
@@ -37,7 +58,7 @@
       removeCover = false;
     } catch (e) {
       if (my !== seq) return;
-      error = String(e);
+      error = friendlyError(e);
       meta = null;
     } finally {
       if (my === seq) loading = false;
@@ -73,7 +94,7 @@
       await load(path);
       app.toast("success", t("common.saved"));
     } catch (e) {
-      app.toast("error", String(e));
+      app.toast("error", friendlyError(e));
     } finally {
       saving = false;
     }
@@ -161,24 +182,24 @@
       <div class="stagger space-y-1">
         {#each meta.groups as g (g.id)}
         <section>
-          <h3 class="sect">{g.label}</h3>
+          <h3 class="sect">{gLabel(g.id, g.label)}</h3>
           <div class="card divide-y divide-line">
             {#each g.fields as f (f.key)}
               {@const dirty = isChanged(f)}
               <div class="flex min-h-[40px] items-center gap-2 px-3 py-1">
                 <label for={"m-" + f.key} class="flex shrink-0 items-center gap-1.5 text-[12px] {f.editable ? '' : 'text-muted'}" style="width:104px;min-width:104px">
                   <i class="inline-block size-1.5 shrink-0 rounded-full {dirty ? 'bg-accent' : 'bg-transparent'}"></i>
-                  <span class="truncate" title={f.label}>{f.label}</span>
+                  <span class="truncate" title={fLabel(f.key, f.label)}>{fLabel(f.key, f.label)}</span>
                 </label>
                 {#if f.key === "cover"}
-                  <span id="m-cover" class="min-w-0 flex-1 truncate text-[12px] {removeCover ? 'text-danger' : 'text-muted'}" style={removeCover ? 'text-decoration:line-through' : ''}>{f.value ?? t("meta.none_value")}</span>
+                  <span id="m-cover" class="min-w-0 flex-1 truncate text-[12px] {removeCover ? 'text-danger' : 'text-muted'}" style={removeCover ? 'text-decoration:line-through' : ''}>{f.value == null ? t("meta.none_value") : showValue(f)}</span>
                   {#if f.editable}
                     <button onclick={() => (removeCover = !removeCover)} class="chip !h-6 !px-2 !text-[11px]">
                       {#if removeCover}<Undo2 size={11} />{t("meta.keep")}{:else}<X size={11} />{t("common.remove")}{/if}
                     </button>
                   {/if}
                 {:else if !f.editable}
-                  <span id={"m-" + f.key} class="min-w-0 flex-1 truncate text-[12px] text-muted" title={f.value ?? ""}>{f.value ?? "-"}</span>
+                  <span id={"m-" + f.key} class="min-w-0 flex-1 truncate text-[12px] text-muted" title={f.value ?? ""}>{showValue(f)}</span>
                 {:else if f.kind === "datetime"}
                   <input id={"m-" + f.key} type="datetime-local" step="1" bind:value={vals[f.key]} class="field min-w-0 flex-1" />
                 {:else if f.kind === "number"}

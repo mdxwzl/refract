@@ -6,8 +6,8 @@
 </script>
 
 <!-- the footer of Files: bulk target, output folder, merge / clear / cancel, Convert -->
-<button onclick={() => app.openConvertAll()} class="chip shrink-0" title={t("files.convert_all_to")}>
-  <Wand2 size={13} class="text-accent" /> {t("files.all_to")}
+<button onclick={() => app.openConvertAll()} class="chip shrink-0" title={t("files.convert_all_to")} aria-label={t("files.convert_all_to")}>
+  <Wand2 size={13} class="text-accent" /> <span class="tb-lbl">{t("files.all_to")}</span>
 </button>
 <div class="min-w-0 flex-1"><OutputLoc /></div>
 {#if app.mergeable.length > 1}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tOr } from "./tOr";
   import { t } from "./i18n.svelte";
   import { Check, LoaderCircle } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
@@ -78,8 +79,8 @@
           </span>
           <div class="min-w-0 flex-1">
             <div class="truncate text-[12.5px] font-medium">{LABEL[tl.key] ?? tl.name}</div>
-            <div class="truncate text-[10.5px] text-muted" title={tl.unlocks}>
-              {#if busy}{app.installing[0] === tl.key ? t("welcome.installing") : t("welcome.queued")}{:else}{tl.unlocks}{/if}
+            <div class="truncate text-[10.5px] text-muted" title={tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}>
+              {#if busy}{app.installing[0] === tl.key ? t("welcome.installing") : t("welcome.queued")}{:else}{tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}{/if}
             </div>
             <div class="text-[10px] {tl.path ? 'text-ok' : 'text-muted/70'}">{tl.path ? t("welcome.installed") : (SIZE[tl.key] ?? "")}</div>
           </div>

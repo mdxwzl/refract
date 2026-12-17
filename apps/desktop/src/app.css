@@ -1629,3 +1629,19 @@ html.is-hidden .stage .beam {
 :root:not(.dark) .hero span {
   background-image: linear-gradient(95deg, var(--base), var(--base2));
 }
+
+/* ---- qa ---- */
+/* narrow window (icon rail): the Files footer drops the text of "All to…" so the output folder stays readable */
+@media (max-width: 640px) {
+  .tb-lbl { display: none; }
+}
+/* long (German) labels in a segmented control shrink with an ellipsis instead of spilling out of the track */
+.seg > button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .seg-compact > button {
+    padding: 0 4px;
+  }
+}

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
+  import { friendlyError } from "./errors";
+  import { optLabel, optHelp, optChoice } from "./tOr";
   import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
@@ -174,7 +176,7 @@
   {#if s.key in opts}
     <span class="ml-1.5 inline-flex items-center gap-1 text-[10.5px] text-accent">
       <i class="inline-block size-1.5 rounded-full bg-accent"></i>
-      <button onclick={() => reset(s.key)} class="underline-offset-2 hover:underline" aria-label={t("compress.reset_aria", { name: s.label })}>{t("common.reset")}</button>
+      <button onclick={() => reset(s.key)} class="underline-offset-2 hover:underline" aria-label={t("compress.reset_aria", { name: optLabel(s.key, s.label) })}>{t("common.reset")}</button>
     </span>
   {/if}
 {/snippet}
@@ -231,7 +233,7 @@
       </div>
       <span class="badge-val min-w-[44px] text-center {saved !== null && saved <= 0 ? 'is-risky' : ''}">{saved !== null ? (saved > 0 ? `-${saved}` : `+${-saved}`) + "%" : " "}</span>
     </div>
-    {#if estError}<p class="px-1 text-[11px] text-danger">{estError}</p>{/if}
+    {#if estError}<p class="px-1 text-[11px] text-danger">{friendlyError(estError)}</p>{/if}
 
     {#if gifsicleMissing}
       <div class="warn flex items-center gap-2">
@@ -275,7 +277,7 @@
             {#if s.kind.type === "int" || s.kind.type === "float"}
               <div class="col-span-2">
                 <div class="mb-1 flex items-center justify-between">
-                  <label for={"c-" + s.key} class="text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                  <label for={"c-" + s.key} class="text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</label>
                   <span class="badge-val tabular-nums">{val(s)}</span>
                 </div>
                 <input
@@ -289,23 +291,23 @@
                   class="slider"
                   style="--pct:{pctOf(s)}%; --safe:100%"
                 />
-                {#if s.help}<p class="mt-0.5 text-[10.5px] text-muted">{s.help}</p>{/if}
+                {#if s.help}<p class="mt-0.5 text-[10.5px] text-muted">{optHelp(s.key, s.help)}</p>{/if}
               </div>
             {:else if s.kind.type === "bool"}
               <div class="flex items-center justify-between gap-2 self-end pb-1">
-                <span class="text-[12px] font-medium">{s.label}{@render dot(s)}</span>
-                <button role="switch" aria-checked={val(s) === "true"} aria-label={s.label} onclick={() => setOpt(s.key, val(s) !== "true")} class="switch shrink-0"><span></span></button>
+                <span class="text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</span>
+                <button role="switch" aria-checked={val(s) === "true"} aria-label={optLabel(s.key, s.label)} onclick={() => setOpt(s.key, val(s) !== "true")} class="switch shrink-0"><span></span></button>
               </div>
             {:else if s.kind.type === "choice"}
               <div class="min-w-0">
-                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</label>
                 <select id={"c-" + s.key} class="field" value={val(s)} onchange={(e) => setOpt(s.key, e.currentTarget.value)}>
-                  {#each s.kind.values as [v, label] (v)}<option value={v}>{label}</option>{/each}
+                  {#each s.kind.values as [v, label] (v)}<option value={v}>{optChoice(s.key, v, label)}</option>{/each}
                 </select>
               </div>
             {:else}
               <div class="min-w-0">
-                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{s.label}{@render dot(s)}</label>
+                <label for={"c-" + s.key} class="mb-1 block text-[12px] font-medium">{optLabel(s.key, s.label)}{@render dot(s)}</label>
                 <input id={"c-" + s.key} class="field" placeholder={s.kind.placeholder} value={opts[s.key] ?? ""} oninput={(e) => (e.currentTarget.value ? setOpt(s.key, e.currentTarget.value) : reset(s.key))} />
               </div>
             {/if}
