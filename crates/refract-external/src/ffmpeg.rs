@@ -546,7 +546,15 @@ pub fn probe_duration(input: &Path, ctx: &Ctx) -> Option<f64> {
 
 /// Run ffmpeg with `-progress pipe:1` in the args, reporting progress against `total` seconds.
 pub fn run_ffmpeg(path: &Path, args: &[OsString], ctx: &Ctx, total: Option<f64>) -> Result<()> {
+    run_ffmpeg_in(path, args, ctx, total, None)
+}
+
+/// Like [`run_ffmpeg`], optionally with a working directory (for filters that take relative file names).
+pub fn run_ffmpeg_in(path: &Path, args: &[OsString], ctx: &Ctx, total: Option<f64>, cwd: Option<&Path>) -> Result<()> {
     let mut cmd = tools::command(path);
+    if let Some(d) = cwd {
+        cmd.current_dir(d);
+    }
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| Error::tool("FFmpeg", format!("could not start: {e}")))?;
     let stdout = child.stdout.take().expect("piped");

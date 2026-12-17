@@ -15,7 +15,7 @@ pub mod update;
 
 mod calibre;
 mod ffmpeg;
-pub use ffmpeg::{has_encoder, probe_duration, run_ffmpeg};
+pub use ffmpeg::{has_encoder, probe_duration, run_ffmpeg, run_ffmpeg_in};
 mod ghostscript;
 mod imagemagick;
 mod inkscape;
@@ -23,6 +23,7 @@ mod libreoffice;
 mod pandoc;
 mod sevenzip;
 mod tesseract;
+pub mod video_tools;
 pub mod whisper;
 
 /// All backends provided by this crate.

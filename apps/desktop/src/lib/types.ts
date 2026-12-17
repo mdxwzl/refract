@@ -82,6 +82,10 @@ export interface JobSpec {
   options: Record<string, string>;
   outputDir?: string;
   compress?: { level: number; opts?: Record<string, string> };
+  /** output file name pattern, e.g. {date}_{name} */
+  name?: string;
+  /** 1-based position in the batch, for {n} */
+  n?: number;
 }
 export interface CompressPlan {
   detail: string;
@@ -134,6 +138,8 @@ export interface Settings {
   palette?: PaletteId;
   outputMode: "source" | "folder";
   outputDir: string;
+  /** output file name pattern for convert and compress; empty keeps the default name */
+  namePattern?: string;
   overwrite: boolean;
   /** 0 = automatic */
   concurrency: number;
@@ -279,6 +285,30 @@ export interface PdfDone {
   outputs: string[];
   outputBytes: number | null;
   elapsedMs: number;
+  summary: string;
+}
+
+export interface VideoInfo {
+  duration: number;
+  width: number;
+  height: number;
+  hasAudio: boolean;
+  sizeBytes: number;
+}
+export type VideoOp =
+  | { op: "clip"; input: string; start?: string; end?: string; to: "gif" | "mp4" | "webm"; fps?: number; width?: number; fast: boolean; looping: boolean }
+  | { op: "mute"; input: string }
+  | { op: "audio"; input: string; to: string }
+  | { op: "join"; inputs: string[] }
+  | { op: "subs"; input: string; srt?: string; whisper: boolean; model?: string; language?: string; fontSize: number; margin: number }
+  | { op: "speed"; input: string; factor: number }
+  | { op: "rotate"; input: string; angle: number };
+export type VideoRequest = { id: string; outputDir?: string; overwrite?: boolean } & VideoOp;
+export interface VideoDone {
+  outputs: string[];
+  outputBytes: number | null;
+  elapsedMs: number;
+  format: string;
   summary: string;
 }
 

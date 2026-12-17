@@ -9,6 +9,7 @@ mod jobs;
 mod pdf;
 mod sharex;
 mod tray;
+mod video;
 mod watch;
 mod window;
 
@@ -81,6 +82,9 @@ pub fn run() {
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,
+            video::video_info,
+            video::video_run,
+            video::name_example,
             commands::initial_files,
             downloads::url_info,
             downloads::download_url,

@@ -11,6 +11,7 @@
   import HistoryView from "./lib/HistoryView.svelte";
   import MetadataView from "./lib/MetadataView.svelte";
   import PdfView from "./lib/PdfView.svelte";
+  import VideoView from "./lib/VideoView.svelte";
   import ImageEditView from "./lib/ImageEditView.svelte";
   import SitesView from "./lib/SitesView.svelte";
   import FormatPicker from "./lib/FormatPicker.svelte";
@@ -51,7 +52,7 @@
   });
 
   // ---- views: everything lives in the one small window; secondary screens replace the queue.
-  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites" | "metadata" | "pdf" | "edit";
+  type View = "main" | "picker" | "options" | "settings" | "palette" | "welcome" | "download" | "history" | "compress" | "sites" | "metadata" | "pdf" | "edit" | "video";
   const view = $derived<View>(
     !app.settings.onboarded
       ? "welcome"
@@ -65,6 +66,8 @@
               ? "metadata"
               : app.editFor
               ? "edit"
+              : app.videoFor
+              ? "video"
               : app.pdfFor
               ? "pdf"
               : app.compressFor
@@ -80,7 +83,7 @@
               : "main",
   );
   // Slide direction: deeper views come in from the right, going back comes in from the left.
-  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, metadata: 3, pdf: 3, edit: 3, picker: 1, options: 2 };
+  const DEPTH: Record<View, number> = { welcome: 0, main: 0, palette: 1, settings: 1, download: 1, sites: 2, history: 2, compress: 2, metadata: 3, pdf: 3, video: 3, edit: 3, picker: 1, options: 2 };
   let prevView: View = "main";
   let dir = $state<"fwd" | "back">("fwd");
   $effect.pre(() => {
@@ -107,6 +110,8 @@
           ? { t: "Edit image", s: app.editFor ? basename(app.editFor) : "" }
           : view === "pdf"
           ? { t: "PDF tools", s: app.pdfFor ? basename(app.pdfFor) : "" }
+          : view === "video"
+          ? { t: "Video tools", s: app.videoFor ? basename(app.videoFor) : "" }
           : view === "history"
           ? { t: "History", s: "" }
           : view === "settings"
@@ -121,6 +126,7 @@
     else if (app.picker) app.picker = null;
     else if (app.metaFor) app.metaFor = null;
     else if (app.editFor) app.editFor = null;
+    else if (app.videoFor) app.videoFor = null;
     else if (app.pdfFor) app.pdfFor = null;
     else if (app.compressFor) app.compressFor = null;
     else if (app.optionsFor) app.optionsFor = null;
@@ -267,6 +273,8 @@
         <ImageEditView />
       {:else if view === "pdf"}
         <PdfView />
+      {:else if view === "video"}
+        <VideoView />
       {:else if view === "compress"}
         <CompressView />
       {:else if view === "sites"}

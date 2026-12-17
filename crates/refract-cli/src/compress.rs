@@ -18,7 +18,8 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
     let params = build_params(args)?;
     let _ = engine;
     let mut failed = 0;
-    for input in &args.files {
+    let pattern = args.name.as_deref().map(str::trim).unwrap_or("");
+    for (idx, input) in args.files.iter().enumerate() {
         let fmt = match refract_core::detect::detect(input) {
             Ok(f) => f,
             Err(e) => {
@@ -34,7 +35,12 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
             continue;
         }
         let ext = plan(id, &params).output_format;
-        let output = unique(default_output(input, args.out.as_deref(), Some(&ext)));
+        let wanted = if pattern.is_empty() {
+            default_output(input, args.out.as_deref(), Some(&ext))
+        } else {
+            crate::convert::named_output(input, &ext, args.out.as_deref(), pattern, idx + 1)
+        };
+        let output = unique(wanted);
         let scratch = std::env::temp_dir().join(format!("refract-cli-{}", std::process::id()));
         std::fs::create_dir_all(&scratch)?;
         let noop = |_f: f32| {};

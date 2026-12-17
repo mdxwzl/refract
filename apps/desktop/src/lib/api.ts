@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
@@ -27,6 +27,9 @@ export const api = {
   pdfInfo: (path: string) => invoke<PdfInfo>("pdf_info", { path }),
   pdfLangs: () => invoke<string[]>("pdf_langs"),
   pdfRun: (req: PdfRequest) => invoke<PdfDone>("pdf_run", { req }),
+  videoInfo: (path: string) => invoke<VideoInfo>("video_info", { path }),
+  videoRun: (req: VideoRequest) => invoke<VideoDone>("video_run", { req }),
+  nameExample: (pattern: string, source: string, format: string) => invoke<string>("name_example", { pattern, source, format }),
   metaRead: (path: string) => invoke<Meta>("meta_read", { path }),
   metaWrite: (path: string, changes: MetaChanges) => invoke<void>("meta_write", { path, changes }),
   metaStrip: (paths: string[], options?: StripOptions) => invoke<StripResult[]>("meta_strip", { paths, options }),

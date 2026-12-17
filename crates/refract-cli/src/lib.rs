@@ -13,6 +13,7 @@ mod pdf;
 pub mod presets;
 mod sites;
 pub mod ui;
+mod video;
 mod watch;
 
 use clap::{CommandFactory, Parser};
@@ -55,6 +56,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
         Convert(a) => Ok(convert::run_convert(engine, a, cancel)?.exit_code()),
         Compress(a) => compress::run(engine, a, cancel),
         Pdf(a) => pdf::run(a, cancel),
+        Video(a) => video::run(a, cancel),
         Image(a) => image::run(a),
         Download(a) => download::run(engine, a, cancel),
         Meta(a) => meta::run(a),

@@ -12,6 +12,35 @@
   function save() {
     app.persist();
   }
+  // Output file name pattern
+  const NAME_TOKENS: [string, string][] = [
+    ["{name}", "original file name"],
+    ["{n}", "counter in the batch ({n:3} pads to 001)"],
+    ["{date}", "today, YYYY-MM-DD"],
+    ["{time}", "now, HH-MM-SS"],
+    ["{created}", "date of the original file"],
+    ["{width}", "width in pixels (images and videos)"],
+    ["{height}", "height in pixels (images and videos)"],
+    ["{format}", "target format"],
+  ];
+  let nameInput = $state<HTMLInputElement>();
+  let nameExample = $state("");
+  $effect(() => {
+    const p = app.settings.namePattern ?? "";
+    api.nameExample(p, "photo.jpg", "webp").then((x) => (nameExample = x)).catch(() => (nameExample = ""));
+  });
+  function addToken(t: string) {
+    const cur = app.settings.namePattern ?? "";
+    const a = nameInput?.selectionStart ?? cur.length;
+    const b = nameInput?.selectionEnd ?? cur.length;
+    app.settings.namePattern = cur.slice(0, a) + t + cur.slice(b);
+    save();
+    const pos = a + t.length;
+    queueMicrotask(() => {
+      nameInput?.focus();
+      nameInput?.setSelectionRange(pos, pos);
+    });
+  }
   const WHISPER_MODELS: [string, string][] = [["tiny", "78 MB"], ["base", "148 MB"], ["small", "488 MB"], ["medium", "1.5 GB"]];
   const themes = [
     ["system", "System", Monitor],
@@ -207,6 +236,21 @@
           <div class="flex shrink-0 gap-1">
             {#if app.settings.outputMode === "folder"}<button onclick={() => { app.settings.outputMode = "source"; save(); }} class="chip">Reset</button>{/if}
             <button onclick={() => app.chooseOutputDir()} class="chip">Choose…</button>
+          </div>
+        </div>
+        <div class="px-3 py-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="name-pattern">File name</label>
+            <input id="name-pattern" bind:this={nameInput} class="field !w-[200px]" placeholder="Same as the original" spellcheck="false" autocomplete="off"
+              bind:value={app.settings.namePattern} oninput={save} />
+          </div>
+          <div class="mt-1.5 flex flex-wrap gap-1">
+            {#each NAME_TOKENS as [t, tip] (t)}
+              <button class="chip" style="height:22px;padding:0 7px;font-size:11px" title={tip} onclick={() => addToken(t)}>{t}</button>
+            {/each}
+          </div>
+          <div class="mt-1.5 truncate text-[11px] text-muted" title="Applies to conversions and compression">
+            {#if (app.settings.namePattern ?? "").trim()}photo.jpg &rarr; <span class="text-fg">{nameExample}</span>{:else}Empty keeps the original name (compressed files get -compressed){/if}
           </div>
         </div>
         <div class="row">

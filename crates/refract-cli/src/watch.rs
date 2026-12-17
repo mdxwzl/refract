@@ -76,6 +76,7 @@ pub fn run(engine: &Engine, args: &WatchArgs, cancel: &CancelToken) -> Result<i3
 
     let mut pending: HashMap<PathBuf, Pending> = HashMap::new();
     let mut own: HashSet<PathBuf> = HashSet::new();
+    let mut counter = 0usize;
     if let Some(out) = &args.out {
         own.extend(std::fs::read_dir(out).into_iter().flatten().flatten().map(|e| e.path()));
     }
@@ -130,9 +131,12 @@ pub fn run(engine: &Engine, args: &WatchArgs, cancel: &CancelToken) -> Result<i3
                 out: args.out.as_ref().map(|d| d.to_string_lossy().into_owned()),
                 options: args.options.clone(),
                 preset: args.preset.clone(),
+                name: args.name.clone(),
+                name_offset: counter,
                 jobs: Some(1),
                 ..Default::default()
             };
+            counter += 1;
             match run_convert(engine, &conv, cancel) {
                 Ok(summary) => {
                     for r in &summary.results {

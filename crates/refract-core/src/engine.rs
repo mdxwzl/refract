@@ -361,8 +361,13 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 pub fn default_output(input: &Path, to: &Format, out_dir: Option<&Path>) -> PathBuf {
     let dir =
         out_dir.map(Path::to_path_buf).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
+    dir.join(format!("{}.{}", source_stem(input), to.primary_ext()))
+}
+
+/// The file name without its extension; knows double extensions (`a.tar.gz` → `a`).
+pub fn source_stem(input: &Path) -> String {
     let name = input.file_name().and_then(|s| s.to_str()).unwrap_or("output");
-    let stem = match format::from_path(input) {
+    match format::from_path(input) {
         Some(f) => f
             .extensions
             .iter()
@@ -374,8 +379,8 @@ pub fn default_output(input: &Path, to: &Format, out_dir: Option<&Path>) -> Path
             .max_by_key(|s| std::cmp::Reverse(s.len()))
             .unwrap_or_else(|| name.split('.').next().unwrap_or(name)),
         None => input.file_stem().and_then(|s| s.to_str()).unwrap_or("output"),
-    };
-    dir.join(format!("{stem}.{}", to.primary_ext()))
+    }
+    .to_string()
 }
 
 /// If `path` exists, return `name (1).ext`, `name (2).ext`, … that doesn't.

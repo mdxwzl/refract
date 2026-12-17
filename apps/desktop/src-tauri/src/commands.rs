@@ -252,6 +252,25 @@ pub struct Job {
     /// Same-format compression instead of a conversion.
     #[serde(default)]
     compress: Option<CompressSpec>,
+    /// Output file name pattern (`{date}_{name}`); empty keeps the default naming.
+    #[serde(default)]
+    name: Option<String>,
+    /// 1-based position in the batch, for `{n}`.
+    #[serde(default)]
+    n: usize,
+}
+
+/// Output path from the job's name pattern, or `None` to keep the default naming.
+fn pattern_output(job: &Job, input: &Path, ext: &str, dir: Option<&Path>) -> Option<PathBuf> {
+    use refract_core::naming::{self, NameParts};
+    let pattern = job.name.as_deref().map(str::trim).filter(|p| !p.is_empty())?;
+    let (width, height) = if naming::uses_dimensions(pattern) {
+        refract_external::video_tools::media_dimensions(input).map_or((None, None), |(w, h)| (Some(w), Some(h)))
+    } else {
+        (None, None)
+    };
+    let parts = NameParts { input, n: job.n.max(1), format: ext, width, height };
+    Some(naming::named_output(input, ext, dir, pattern, &parts))
 }
 
 #[derive(Deserialize, Clone)]
@@ -318,7 +337,9 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
     };
     let input = PathBuf::from(&job.input);
     let out_dir = job.output_dir.as_deref().filter(|s| !s.is_empty()).map(PathBuf::from);
-    let output = pool.reserve(&default_output(&input, to, out_dir.as_deref()), overwrite);
+    let wanted = pattern_output(&job, &input, to.primary_ext(), out_dir.as_deref())
+        .unwrap_or_else(|| default_output(&input, to, out_dir.as_deref()));
+    let output = pool.reserve(&wanted, overwrite);
     crate::watch::note_output(&output);
     let from: Option<&'static str> = job.from.as_deref().and_then(format::get).map(|f| f.id);
     let req = ConvertRequest {
@@ -372,7 +393,9 @@ fn run_compress(pool: &Pool, handle: &AppHandle, job: Job, spec: CompressSpec, o
     let out_dir = job.output_dir.as_deref().filter(|s| !s.is_empty()).map(PathBuf::from);
     let params = refract_compress::Params { level: spec.level.min(100), opts: spec.opts };
     let ext = refract_compress::plan(&id, &params).output_format;
-    let output = pool.reserve(&refract_compress::default_output(&input, out_dir.as_deref(), Some(&ext)), overwrite);
+    let wanted = pattern_output(&job, &input, &ext, out_dir.as_deref())
+        .unwrap_or_else(|| refract_compress::default_output(&input, out_dir.as_deref(), Some(&ext)));
+    let output = pool.reserve(&wanted, overwrite);
     crate::watch::note_output(&output);
     let scratch = std::env::temp_dir().join(format!("refract-job-{}-{}", std::process::id(), job.id));
     let _ = std::fs::create_dir_all(&scratch);

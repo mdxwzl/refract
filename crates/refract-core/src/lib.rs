@@ -14,6 +14,7 @@ pub mod error;
 pub mod format;
 mod formats_table;
 pub mod graph;
+pub mod naming;
 pub mod options;
 pub mod tools;
 
@@ -22,7 +23,7 @@ pub use backend::{
     Edge, ProgressFn, StepRequest, edges_matrix, numbered_output,
 };
 pub use engine::{
-    BackendStatus, ConvertReport, ConvertRequest, Engine, Target, VIA_OPTION, default_output, unique_path,
+    BackendStatus, ConvertReport, ConvertRequest, Engine, Target, VIA_OPTION, default_output, source_stem, unique_path,
 };
 pub use error::{Error, Result};
 pub use format::{Category, Format};

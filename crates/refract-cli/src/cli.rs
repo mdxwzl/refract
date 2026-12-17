@@ -15,6 +15,7 @@ Examples:
   cat a.csv | refract - --from csv --to json  stdin to stdout
   refract compress clip.gif --target-size 8   shrink a GIF, image, PDF, video or audio file
   refract pdf merge a.pdf scan.jpg -o all.pdf merge PDFs and images (also split, extract, rotate, ocr)
+  refract video clip talk.mp4 --start 0:05 --end 0:12   a GIF of those seconds (also mute, join, subs, speed)
   refract download <URL> --audio              save a video's audio as MP3
   refract meta photo.jpg                      show dates, EXIF, tags; edit with --set, remove with `meta strip`
   refract sites tiktok                        is my site supported for downloads?
@@ -53,6 +54,8 @@ pub enum Command {
     Compress(CompressArgs),
     /// PDF tools: merge, split, extract, delete or rotate pages, OCR, info.
     Pdf(PdfArgs),
+    /// Light video tools: clip to GIF/MP4/WebM, mute, join, burn in subtitles, speed, rotate, extract audio.
+    Video(VideoArgs),
     /// Light image editing: crop, rotate, flip, resize, remove the background.
     Image(ImageArgs),
     /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
@@ -100,6 +103,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "convert",
     "compress",
     "pdf",
+    "video",
     "image",
     "download",
     "meta",
@@ -124,6 +128,7 @@ Examples:
   refract convert 'photos/*.heic' --to jpg -o quality=90 -O out/
   refract convert in/ --recursive --to mp3 -j 4 --dry-run
   refract convert report.docx --to pdf --json
+  refract convert *.png --to webp --name '{date}_{name}_{n:3}'   rename while converting: 2024-05-01_cat_001.webp
   refract convert talk.mp4 --to srt -o model=small -o language=de   Whisper subtitles (`refract tools install whisper`)
   refract convert photo.png --to webp --preset web   saved settings (`refract preset save --help`)
   refract options png webp                          list the -o keys for a conversion
@@ -160,6 +165,12 @@ pub struct ConvertArgs {
     /// Skip inputs whose output already exists.
     #[arg(long)]
     pub skip_existing: bool,
+    /// Output file name pattern, e.g. "{date}_{name}_{n:3}". Tokens: {name} {n} {date} {time} {created} {width} {height} {format} {ext}.
+    #[arg(long, value_name = "PATTERN")]
+    pub name: Option<String>,
+    /// Counter offset for `{n}` (used by `watch`).
+    #[arg(skip)]
+    pub name_offset: usize,
     /// Show what would be done without converting.
     #[arg(long)]
     pub dry_run: bool,
@@ -270,6 +281,9 @@ pub struct CompressArgs {
     /// Output directory (default: next to each input).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
+    /// Output file name pattern instead of `<name>-compressed`, e.g. "{name}_small" (tokens: see `refract convert --help`).
+    #[arg(long, value_name = "PATTERN")]
+    pub name: Option<String>,
 }
 
 #[derive(Args, Debug)]
@@ -507,6 +521,9 @@ pub struct WatchArgs {
     /// Output directory (default: next to each file).
     #[arg(short = 'O', long = "out", value_name = "DIR")]
     pub out: Option<std::path::PathBuf>,
+    /// Output file name pattern, e.g. "{date}_{name}" (tokens: see `refract convert --help`).
+    #[arg(long, value_name = "PATTERN")]
+    pub name: Option<String>,
     /// Also watch sub-folders.
     #[arg(short, long)]
     pub recursive: bool,
@@ -835,4 +852,160 @@ pub struct ImageRemoveBgArgs {
     pub feather: f32,
     #[command(flatten)]
     pub out: ImageOut,
+}
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract video clip talk.mp4 --start 0:05 --end 0:12                 GIF, 12 fps, 480 px wide, optimized
+  refract video clip talk.mp4 --start 1:00 --end 1:30 --to mp4        accurate cut, re-encoded to H.264
+  refract video clip talk.mp4 --start 1:00 --end 1:30 --to mp4 --fast keyframe cut, stream copy (instant)
+  refract video clip talk.mp4 --start 5 --to webm --width 720         WebM from 5 s to the end
+  refract video mute holiday.mp4                                      same video, no sound (video is copied)
+  refract video audio talk.mp4 --to mp3                               extract the audio (mp3, m4a, wav, flac, opus)
+  refract video join a.mp4 b.mp4 c.mp4 -o all.mp4                     in the order given (copy when formats match)
+  refract video subs talk.mp4 --srt talk.srt --font-size 28           burn in a subtitle file (srt, vtt, ass)
+  refract video subs talk.mp4 --whisper --model base --language de    transcribe offline first, then burn in
+  refract video speed clip.mp4 --factor 2                             2x faster (0.25 to 16; sound keeps its pitch)
+  refract video rotate phone.mp4 --angle 90                           rotate clockwise (90, 180, 270)
+
+Times are seconds, m:ss or h:mm:ss. Outputs go next to the input (-clip, -muted, -joined, -subtitled, -2x, -rotated)
+and existing files are never overwritten. Requires FFmpeg; GIF optimizing uses gifsicle when installed; --whisper
+needs `refract tools install whisper`.")]
+pub struct VideoArgs {
+    #[command(subcommand)]
+    pub sub: VideoSub,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum VideoSub {
+    /// Cut a clip and save it as GIF, MP4 or WebM.
+    Clip(VideoClipArgs),
+    /// Remove the audio track (the picture is copied, not re-encoded).
+    Mute(VideoOneArgs),
+    /// Save the audio track as MP3, M4A, WAV, FLAC or Opus.
+    Audio(VideoAudioArgs),
+    /// Join videos in the order given.
+    Join(VideoJoinArgs),
+    /// Burn subtitles into the picture, from a file or generated with Whisper.
+    Subs(VideoSubsArgs),
+    /// Play faster or slower.
+    Speed(VideoSpeedArgs),
+    /// Rotate the picture clockwise.
+    Rotate(VideoRotateArgs),
+}
+
+#[derive(Args, Debug)]
+pub struct VideoOneArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Output file (default: next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoClipArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Start of the clip (default: the beginning).
+    #[arg(long, value_name = "TIME")]
+    pub start: Option<String>,
+    /// End of the clip (default: the end).
+    #[arg(long, value_name = "TIME")]
+    pub end: Option<String>,
+    /// Output type: gif, mp4 or webm (default: from --out, else gif).
+    #[arg(short, long, value_name = "FMT")]
+    pub to: Option<String>,
+    /// GIF frame rate.
+    #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u32).range(1..=60))]
+    pub fps: u32,
+    /// Width in pixels, never upscaled (default: 480 for GIF, the original size for MP4/WebM).
+    #[arg(long, value_name = "PX")]
+    pub width: Option<u32>,
+    /// MP4 only: cut without re-encoding (instant, but starts at the nearest keyframe).
+    #[arg(long)]
+    pub fast: bool,
+    /// GIF: play once instead of looping.
+    #[arg(long)]
+    pub no_loop: bool,
+    /// GIF: skip the gifsicle optimizing pass.
+    #[arg(long)]
+    pub no_optimize: bool,
+    /// Output file (default: <name>-clip.<type> next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoAudioArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// mp3, m4a, wav, flac or opus.
+    #[arg(short, long, value_name = "FMT", default_value = "mp3")]
+    pub to: String,
+    /// Output file (default: next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoJoinArgs {
+    /// Two or more videos, in playing order.
+    #[arg(required = true, num_args = 2.., value_name = "FILE")]
+    pub files: Vec<std::path::PathBuf>,
+    /// Output file (default: <first name>-joined.<ext> next to the first video).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoSubsArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Subtitle file (.srt, .vtt or .ass).
+    #[arg(long, value_name = "FILE", required_unless_present = "whisper", conflicts_with = "whisper")]
+    pub srt: Option<std::path::PathBuf>,
+    /// Generate the subtitles from the speech with Whisper (offline).
+    #[arg(long)]
+    pub whisper: bool,
+    /// Whisper model: tiny, base, small, medium.
+    #[arg(long, default_value = "base", requires = "whisper")]
+    pub model: String,
+    /// Whisper spoken language (auto, en, de, ...).
+    #[arg(long, default_value = "auto", requires = "whisper")]
+    pub language: String,
+    /// Font size (24 is about 8% of the picture height).
+    #[arg(long, default_value_t = 24)]
+    pub font_size: u32,
+    /// Distance of the text from the bottom edge, same scale as the font size.
+    #[arg(long, default_value_t = 20)]
+    pub margin: u32,
+    /// Output file (default: <name>-subtitled.mp4 next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoSpeedArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// 2 = twice as fast, 0.5 = half speed (0.25 to 16).
+    #[arg(long, value_name = "X", allow_negative_numbers = false)]
+    pub factor: f64,
+    /// Output file (default: <name>-<factor>x.mp4 next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
+}
+
+#[derive(Args, Debug)]
+pub struct VideoRotateArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Degrees clockwise: 90, 180 or 270.
+    #[arg(long, default_value_t = 90)]
+    pub angle: i32,
+    /// Output file (default: <name>-rotated.mp4 next to the input).
+    #[arg(short, long, value_name = "FILE")]
+    pub out: Option<std::path::PathBuf>,
 }

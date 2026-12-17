@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop, Clapperboard, VolumeX, AudioLines, Merge } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -54,6 +54,15 @@
     if (item.format?.category === "image" && !item.busy && editableImage(item.format.id)) {
       const target = item.status === "done" && out && editableImage(out.split(".").pop()?.toLowerCase() ?? "") ? out : item.path;
       list.push({ label: "Edit image…", icon: Crop, run: () => app.openImageEdit(target) });
+    }
+    if (item.format?.category === "video" && !item.busy) {
+      list.push(
+        { label: "Video tools…", icon: Clapperboard, run: () => app.openVideoTools(item.path) },
+        { label: "Mute video", icon: VolumeX, run: () => void app.videoQuick("Muted", item.name, { op: "mute", input: item.path }) },
+        { label: "Extract audio (MP3)", icon: AudioLines, run: () => void app.videoQuick("Audio saved", item.name, { op: "audio", input: item.path, to: "mp3" }) },
+      );
+      const join = app.joinable;
+      if (join.length > 1) list.push({ label: `Join videos (${join.length})`, icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
     }
     const merge = app.mergeable;
     if (merge.length > 1 && !item.busy && (item.format?.id === "pdf" || item.format?.category === "image")) {

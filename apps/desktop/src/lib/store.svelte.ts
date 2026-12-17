@@ -116,6 +116,10 @@ class AppStore {
   editFor = $state<string | null>(null);
   /** PDF path the PDF tools view is open for */
   pdfFor = $state<string | null>(null);
+  /** video path the Video tools view is open for */
+  videoFor = $state<string | null>(null);
+  /** a join of videos is running */
+  joining = $state(false);
   /** a merge into one PDF is running */
   merging = $state(false);
   /** file path the metadata view is open for */
@@ -392,13 +396,15 @@ class AppStore {
     }
     api
       .convert(
-        run.map((it) => ({
+        run.map((it, i) => ({
           id: it.id,
           input: it.path,
           from: it.format!.id,
           to: it.to!,
           options: { ...it.options },
           outputDir: this.outDir(),
+          name: this.settings.namePattern?.trim() || undefined,
+          n: i + 1,
         })),
         { overwrite: this.settings.overwrite, concurrency: this.settings.concurrency || undefined },
       )
@@ -423,7 +429,7 @@ class AppStore {
     this.persist();
     api
       .convert(
-        run.map((it) => ({
+        run.map((it, i) => ({
           id: it.id,
           input: it.path,
           from: it.format!.id,
@@ -431,6 +437,8 @@ class AppStore {
           options: {},
           outputDir: this.outDir(),
           compress: { level, opts: opts ?? this.settings.compressOpts?.[it.format!.id] },
+          name: this.settings.namePattern?.trim() || undefined,
+          n: i + 1,
         })),
         { overwrite: this.settings.overwrite, concurrency: this.settings.concurrency || undefined },
       )
@@ -615,6 +623,42 @@ class AppStore {
     const old = this.items.find((i) => i.path === oldPath && !i.busy);
     if (old) this.remove(old);
     await this.addPaths([newPath]);
+  }
+  /** Open the Video tools view for a video. */
+  openVideoTools(path: string) {
+    this.picker = null;
+    this.videoFor = path;
+  }
+  /** Queue videos, in queue order (what Join combines). */
+  get joinable(): QueueItem[] {
+    return this.items.filter((i) => !i.busy && i.format?.category === "video");
+  }
+  /** Join every video in the queue (queue order) into one file. */
+  async joinQueue() {
+    const list = this.joinable;
+    if (list.length < 2 || this.joining) return;
+    this.joining = true;
+    try {
+      const r = await api.videoRun({ id: `join-${Date.now()}`, op: "join", inputs: list.map((i) => i.path), outputDir: this.outDir(), overwrite: this.settings.overwrite });
+      this.addHistory({ kind: "convert", name: `${list.length} videos`, outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
+      this.toast("success", `Joined ${list.length} videos into ${basename(r.outputs[0])}`);
+    } catch (e) {
+      const m = String(e);
+      if (!/cancel/i.test(m)) this.toast("error", m);
+    } finally {
+      this.joining = false;
+    }
+  }
+  /** One-click video action (mute, extract audio) with a toast and a history entry. */
+  async videoQuick(label: string, name: string, req: import("./types").VideoOp) {
+    try {
+      const r = await api.videoRun({ ...req, id: `video-${Date.now()}`, outputDir: this.outDir(), overwrite: this.settings.overwrite });
+      this.addHistory({ kind: "convert", name, outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
+      this.toast("success", `${label}: ${basename(r.outputs[0])}`);
+    } catch (e) {
+      const m = String(e);
+      if (!/cancel/i.test(m)) this.toast("error", m);
+    }
   }
   /** Open the PDF tools view for a PDF. */
   openPdfTools(path: string) {

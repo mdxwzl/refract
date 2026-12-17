@@ -458,7 +458,8 @@ pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) ->
     // Plan outputs, never colliding with existing files or each other.
     let mut claimed: HashSet<String> = HashSet::new();
     let mut jobs: Vec<Job> = Vec::new();
-    for f in &found {
+    let pattern = args.name.as_deref().map(str::trim).unwrap_or("");
+    for (idx, f) in found.iter().enumerate() {
         let display = if stdin_mode { "<stdin>".to_string() } else { f.path.display().to_string() };
         let wanted = match &out_file {
             Some(p) => p.clone(),
@@ -466,7 +467,11 @@ pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) ->
                 let dir = out_dir
                     .as_ref()
                     .map(|d| if f.rel_dir.as_os_str().is_empty() { d.clone() } else { d.join(&f.rel_dir) });
-                refract_core::default_output(&f.path, to_fmt, dir.as_deref())
+                if pattern.is_empty() {
+                    refract_core::default_output(&f.path, to_fmt, dir.as_deref())
+                } else {
+                    named_output(&f.path, to_fmt.primary_ext(), dir.as_deref(), pattern, args.name_offset + idx + 1)
+                }
             }
         };
         let mut state = State::Run;
@@ -640,4 +645,16 @@ fn detect_from(ctx: &Ctx, input: &Path) -> refract_core::Result<&'static Format>
         Some(f) => Ok(f),
         None => refract_core::detect::detect(input),
     }
+}
+
+/// Output path from a `--name` pattern (`{name}`, `{n}`, `{date}`, ...).
+pub fn named_output(input: &Path, ext: &str, dir: Option<&Path>, pattern: &str, n: usize) -> PathBuf {
+    use refract_core::naming::{self, NameParts};
+    let (width, height) = if naming::uses_dimensions(pattern) {
+        refract_external::video_tools::media_dimensions(input).map_or((None, None), |(w, h)| (Some(w), Some(h)))
+    } else {
+        (None, None)
+    };
+    let parts = NameParts { input, n, format: ext, width, height };
+    naming::named_output(input, ext, dir, pattern, &parts)
 }
