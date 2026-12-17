@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop, Clapperboard, VolumeX, AudioLines, Merge } from "@lucide/svelte";
+  import { ChevronDown, Copy, FoldVertical, ExternalLink, FolderOpen, RotateCcw, SlidersHorizontal, X, Check, CircleAlert, Upload, Ellipsis, Wand2, Trash2, Bookmark, TriangleAlert, Captions, Tags, Eraser, MapPinOff, FileText, Combine, Crop, Clapperboard, VolumeX, AudioLines, Merge, AudioWaveform } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import FormatBadge from "./FormatBadge.svelte";
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
@@ -31,6 +31,7 @@
       list.push({ label: t("files.chip.edit"), icon: Crop, run: () => app.openImageEdit(target) });
     }
     if (cat === "video") list.push({ label: t("files.chip.clip"), icon: Clapperboard, run: () => app.openVideoTools(item.path) });
+    if (cat === "audio") list.push({ label: t("files.chip.audio_tools"), icon: AudioWaveform, run: () => app.openAudioTools(item.path) });
     if (f.id === "pdf") list.push({ label: t("files.chip.pdf_tools"), icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
     if (cat === "video" || cat === "audio") list.push({ label: t("files.chip.subtitles"), icon: Captions, run: () => app.openTool("subtitles", item) });
     if (list.length < 4) list.push({ label: t("files.chip.metadata"), icon: Tags, run: () => app.openMetadata(workPath) });
@@ -72,6 +73,7 @@
         const join = app.joinable;
         if (join.length > 1) tools.push({ label: t("files.join_videos", { count: join.length }), icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
       }
+      if (f.category === "audio") tools.push({ label: t("menu.audio_tools"), icon: AudioWaveform, run: () => app.openAudioTools(item.path) });
       if (f.category === "audio" || f.category === "video") tools.push({ label: t("menu.generate_subtitles"), icon: Captions, run: () => app.openTool("subtitles", item) });
       tools.push({ label: t("menu.edit_metadata"), icon: Tags, run: () => app.openMetadata(workPath) });
       const merge = app.mergeable;

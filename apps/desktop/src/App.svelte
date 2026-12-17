@@ -22,6 +22,7 @@
   import SubtitlesView from "./lib/SubtitlesView.svelte";
   import Toasts from "./lib/Toasts.svelte";
   import VideoView from "./lib/VideoView.svelte";
+  import AudioView from "./lib/AudioView.svelte";
   import Welcome from "./lib/Welcome.svelte";
   import { api } from "./lib/api";
   import { locale, setLanguage, t } from "./lib/i18n.svelte";
@@ -247,6 +248,8 @@
           <ImageEditView />
         {:else if app.view === "video"}
           <VideoView />
+        {:else if app.view === "audio"}
+          <AudioView />
         {:else if app.view === "pdf"}
           <PdfView />
         {:else if app.view === "subtitles"}

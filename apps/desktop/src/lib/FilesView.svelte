@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
-  import { ArrowRight, FilePlus2, FolderOpen, Link, Trash2 } from "@lucide/svelte";
+  import { ArrowRight, FilePlus2, FolderOpen, Trash2 } from "@lucide/svelte";
   import { cubicOut } from "svelte/easing";
   import { flip } from "svelte/animate";
   import { fly, slide } from "svelte/transition";
@@ -61,11 +61,6 @@
               <small>{t.desc}</small>
             </button>
           {/each}
-          <button class="tool-tile" onclick={() => app.go("download")}>
-            <span class="ti"><Link size={16} /></span>
-            <b>{t("nav.download")}</b>
-            <small>{t("tool.download.desc")}</small>
-          </button>
         </div>
       </section>
 

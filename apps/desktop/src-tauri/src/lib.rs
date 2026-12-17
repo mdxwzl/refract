@@ -1,5 +1,6 @@
 //! refract desktop: thin Tauri layer over `refract-core`.
 
+mod audio;
 mod commands;
 mod downloads;
 mod edit;
@@ -84,6 +85,8 @@ pub fn run() {
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,
+            audio::audio_info,
+            audio::audio_run,
             video::video_info,
             video::video_run,
             video::name_example,

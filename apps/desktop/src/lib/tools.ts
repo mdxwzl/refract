@@ -1,4 +1,4 @@
-import { Captions, Clapperboard, Crop, FileText, FoldVertical, Tags, Wand2 } from "@lucide/svelte";
+import { AudioWaveform, Captions, Clapperboard, Crop, FileText, FoldVertical, Tags, Wand2 } from "@lucide/svelte";
 import { t } from "./i18n.svelte";
 import type { ToolId } from "./store.svelte";
 
@@ -36,6 +36,7 @@ export const TOOLS: ToolDef[] = [
   def("compress", FoldVertical),
   def("image", Crop, [{ name: "Images", extensions: IMG }]),
   def("video", Clapperboard, [{ name: "Video", extensions: VID }]),
+  def("audio", AudioWaveform, [{ name: "Audio", extensions: AUD }]),
   def("pdf", FileText, [{ name: "PDF", extensions: ["pdf"] }]),
   def("subtitles", Captions, [{ name: "Audio / Video", extensions: [...VID, ...AUD] }]),
   def("metadata", Tags),

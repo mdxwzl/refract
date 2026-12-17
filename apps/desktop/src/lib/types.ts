@@ -319,6 +319,33 @@ export interface VideoDone {
   summary: string;
 }
 
+export interface AudioInfo {
+  duration: number | null;
+  sampleRate: number;
+  channels: number;
+  sizeBytes: number;
+}
+export type AudioOp =
+  | { op: "normalize"; input: string; target: string }
+  | { op: "trim"; input: string; start?: string; end?: string }
+  | { op: "fade"; input: string; fadeIn: number; fadeOut: number }
+  | { op: "silence"; input: string; thresholdDb: number; minDuration: number; edgesOnly: boolean }
+  | { op: "volume"; input: string; db: number }
+  | { op: "speed"; input: string; factor: number }
+  | { op: "pitch"; input: string; semitones: number }
+  | { op: "channels"; input: string; channels: 1 | 2 }
+  | { op: "join"; inputs: string[] }
+  | { op: "split"; input: string; every: string };
+export type AudioRequest = { id: string; to?: string; outputDir?: string; overwrite?: boolean } & AudioOp;
+export interface AudioDone {
+  outputs: string[];
+  outputBytes: number | null;
+  elapsedMs: number;
+  format: string;
+  summary: string;
+  loudness: { target: number; input: number; output: number; inputTruePeak: number; outputTruePeak: number } | null;
+}
+
 export interface EditPreview {
   dataUrl: string;
   width: number;

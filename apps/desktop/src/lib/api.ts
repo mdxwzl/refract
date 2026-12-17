@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export interface EditsBeforeBg {
   /** Clockwise degrees: 0, 90, 180, 270. */
@@ -38,6 +38,8 @@ export const api = {
   pdfRun: (req: PdfRequest) => invoke<PdfDone>("pdf_run", { req }),
   videoInfo: (path: string) => invoke<VideoInfo>("video_info", { path }),
   videoRun: (req: VideoRequest) => invoke<VideoDone>("video_run", { req }),
+  audioInfo: (path: string) => invoke<AudioInfo>("audio_info", { path }),
+  audioRun: (req: AudioRequest) => invoke<AudioDone>("audio_run", { req }),
   nameExample: (pattern: string, source: string, format: string) => invoke<string>("name_example", { pattern, source, format }),
   metaRead: (path: string) => invoke<Meta>("meta_read", { path }),
   metaWrite: (path: string, changes: MetaChanges) => invoke<void>("meta_write", { path, changes }),

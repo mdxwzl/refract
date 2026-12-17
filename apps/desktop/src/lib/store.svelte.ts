@@ -89,10 +89,10 @@ export type MenuState = { x: number; y: number; items: MenuItem[] } | null;
 export type PickerState = { kind: "row"; itemId: string; rect?: DOMRect } | { kind: "all"; rect?: DOMRect } | null;
 
 /** the pages of the sidebar */
-export type ViewId = "files" | "download" | "convert" | "compress" | "image" | "video" | "pdf" | "subtitles" | "metadata" | "history" | "settings";
+export type ViewId = "files" | "download" | "convert" | "compress" | "image" | "video" | "audio" | "pdf" | "subtitles" | "metadata" | "history" | "settings";
 /** the tools (a view that works on a chosen file) */
-export type ToolId = "convert" | "compress" | "image" | "video" | "pdf" | "subtitles" | "metadata";
-export const TOOL_IDS: ToolId[] = ["convert", "compress", "image", "video", "pdf", "subtitles", "metadata"];
+export type ToolId = "convert" | "compress" | "image" | "video" | "audio" | "pdf" | "subtitles" | "metadata";
+export const TOOL_IDS: ToolId[] = ["convert", "compress", "image", "video", "audio", "pdf", "subtitles", "metadata"];
 
 class AppStore {
   items = $state<QueueItem[]>([]);
@@ -126,6 +126,8 @@ class AppStore {
   pdfFor = $state<string | null>(null);
   /** video path the Video tools view is open for */
   videoFor = $state<string | null>(null);
+  /** audio path the Audio tools view is open for */
+  audioFor = $state<string | null>(null);
   /** a join of videos is running */
   joining = $state(false);
   /** a merge into one PDF is running */
@@ -173,6 +175,8 @@ class AppStore {
           return f.category === "image" && editableImage(f.id);
         case "video":
           return f.category === "video";
+        case "audio":
+          return f.category === "audio";
         case "pdf":
           return f.id === "pdf";
         case "subtitles":
@@ -189,6 +193,8 @@ class AppStore {
         return this.editFor;
       case "video":
         return this.videoFor;
+      case "audio":
+        return this.audioFor;
       case "pdf":
         return this.pdfFor;
       case "metadata":
@@ -217,6 +223,9 @@ class AppStore {
         break;
       case "video":
         this.videoFor = item.path;
+        break;
+      case "audio":
+        this.audioFor = item.path;
         break;
       case "pdf":
         this.pdfFor = item.path;
@@ -750,6 +759,15 @@ class AppStore {
   openVideoTools(path: string) {
     this.go("video");
     this.videoFor = path;
+  }
+  /** Open the Audio tools view for an audio file. */
+  openAudioTools(path: string) {
+    this.go("audio");
+    this.audioFor = path;
+  }
+  /** Queue audio files, in queue order (what Join combines). */
+  get audioFiles(): QueueItem[] {
+    return this.items.filter((i) => !i.busy && i.format?.category === "audio");
   }
   /** Queue videos, in queue order (what Join combines). */
   get joinable(): QueueItem[] {
