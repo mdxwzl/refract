@@ -3,7 +3,6 @@
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
-  import OutputLoc from "./OutputLoc.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
   import ToolLayout from "./ToolLayout.svelte";
   import { X } from "@lucide/svelte";
@@ -110,16 +109,6 @@
 </script>
 
 <ToolLayout>
-  {#snippet footer()}
-    <OutputLoc />
-    <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">
-      Refract {app.status?.version ?? ""}{#if app.appUpdate} · {t("settings.update_available", { version: app.appUpdate.version })}{/if}
-    </div>
-    {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip shrink-0">{t("common.view_release")}</button>{/if}
-    <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="btn-primary shrink-0">
-      {#if app.checkingUpdate}<LoaderCircle size={13} class="animate-spin" />{t("settings.checking")}{:else}<RefreshCw size={13} />{t("settings.check_updates")}{/if}
-    </button>
-  {/snippet}
   <div class="stagger mx-auto max-w-[680px] space-y-3">
     <section>
       <h3 class="sect">{t("settings.appearance")}</h3>
@@ -341,10 +330,10 @@
             bind:value={app.settings.concurrency}
             onchange={save}
             class="slider mt-2.5 {risky ? 'is-risky' : ''}"
-            style="--pct:{(jobs / MAX_JOBS) * 100}%; --safe:{(SAFE_JOBS / MAX_JOBS) * 100}%"
+            style="--pct:calc(6px + (100% - 12px) * {jobs / MAX_JOBS}); --safe:calc(6px + (100% - 12px) * {SAFE_JOBS / MAX_JOBS})"
             aria-label={t("settings.parallel_aria")}
           />
-          <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("common.auto")}</span><span>{SAFE_JOBS}</span><span>{MAX_JOBS}</span></div>
+          <div class="relative mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("common.auto")}</span><span style="position:absolute; left:calc(6px + (100% - 12px) * {SAFE_JOBS / MAX_JOBS}); transform:translateX(-50%)">{SAFE_JOBS}</span><span>{MAX_JOBS}</span></div>
           {#if risky}
             <div class="warn mt-2.5 flex items-start gap-2">
               <TriangleAlert size={13} class="mt-px shrink-0" />
