@@ -195,13 +195,19 @@
 </div>
 
 <style>
+  /* letterbox: a lifted, palette-tinted surface instead of pure black */
+  .pv-stage,
+  .pv-wrap,
+  .pv-media {
+    --pv-bg: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, var(--accent) 10%, var(--surface-2)), color-mix(in srgb, var(--accent) 4%, var(--surface)));
+  }
   .pv-stage {
     display: flex;
     align-items: center;
     justify-content: center;
     min-height: 120px;
     max-height: 260px;
-    background: #000;
+    background: var(--pv-bg);
   }
   .pv-stage.compact {
     min-height: 90px;
@@ -210,10 +216,12 @@
   .pv-wrap {
     position: relative;
     display: flex;
+    justify-content: center;
+    width: 100%;
     max-width: 100%;
     border-radius: 10px;
     overflow: hidden;
-    background: #000;
+    background: var(--pv-bg);
   }
   .pv-media.compact {
     max-height: 55vh;
@@ -228,7 +236,7 @@
     max-width: 100%;
     max-height: 260px;
     object-fit: contain;
-    background: #000;
+    background: var(--pv-bg);
     cursor: pointer;
   }
   .pv-ov {

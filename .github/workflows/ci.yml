@@ -15,7 +15,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CRATES: -p refract-core -p refract-native-media -p refract-native-data -p refract-external -p refract-backends -p refract-cli
+  CRATES: -p refract-core -p refract-native-media -p refract-native-data -p refract-external -p refract-backends -p refract-compress -p refract-pdf -p refract-meta -p refract-cli
 
 jobs:
   lint:
