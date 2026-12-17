@@ -368,7 +368,7 @@ mod tests {
         let o = effective(
             "jpg",
             0,
-            &Options::new().with("mode", "size").with("target-size", &(target as f64 / 1e6).to_string()),
+            &Options::new().with("mode", "size").with("target-size", (target as f64 / 1e6).to_string()),
         );
         let out = dir.path().join("out.jpg");
         let note = compress(&src, &out, "jpg", &o, dir.path()).unwrap();

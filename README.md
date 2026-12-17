@@ -28,6 +28,10 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 - **Compress.** Shrink images, GIFs, videos and audio with one slider. You see the new size before you start, and every encoder setting is there if you want it.
 - **Download videos and music.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud or 1,000+ other sites and get an MP4 or MP3. Trim it, grab whole playlists or subtitles, or convert it straight into something else.
 - **Subtitles from speech.** Turn any video or song into SRT, VTT or a plain transcript with Whisper, fully offline.
+- **PDF tools.** Merge PDFs and images, split, extract, delete or rotate pages, make scans searchable (OCR) and shrink big PDFs.
+- **Edit images.** Crop, rotate, flip, resize and remove the background with a small local AI model.
+- **Video tools.** Cut clips into GIF, MP4 or WebM, mute, extract audio, join videos, burn in subtitles and change the speed.
+- **Metadata.** See and edit dates (created, modified, date taken), tags and document info, or strip everything (including GPS) in one click.
 - **Presets.** Save the settings you use all the time and apply them with one click.
 - **Lives in your tray.** A small window in the screen spot you choose, a global shortcut to open it, and it stays out of your way.
 - **Fast and native.** Written in Rust. Most conversions happen in-process, heavy lifting is handed to proven tools such as FFmpeg and LibreOffice.
@@ -50,6 +54,11 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 | Make a file smaller | **Compress** on the home page, or right-click a file |
 | Fit a file under a size | **Fit under** 8 / 10 / 25 / 50 MB in the Compress view |
 | Subtitles from speech | Right-click a video or song → **Generate subtitles** |
+| PDF, image and video tools | Right-click a file → **PDF tools…**, **Edit image…** or **Video tools…** |
+| Edit or remove metadata | Right-click a file → **Edit metadata…** / **Remove metadata** |
+| Merge PDFs or join videos | Queue them, then right-click → **Merge** / **Join** |
+| Is my site supported? | Download view → **supported sites**, or `refract sites <name>` |
+| Paste a screenshot | <kbd>Ctrl</kbd>+<kbd>V</kbd> on the window |
 | Tweak quality, size, bitrate… | The sliders icon on a file |
 | Everything else | <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette |
 | Show / hide Refract from anywhere | Set your own shortcut in **Settings → Open shortcut** |
@@ -89,7 +98,18 @@ refract download <url> --to gif                 # download, then convert
 refract formats docx                            # what can docx become?
 refract route pages png                         # show the planned chain
 refract doctor                                  # which engines are available
-refract tools install ffmpeg                    # install an engine via winget
+refract tools install ffmpeg                    # install an engine
+refract compress clip.gif --target-size 8       # fit under 8 MB
+refract sites tiktok                            # is a site supported?
+refract download <url> --audio --whisper        # MP3 plus subtitles from speech
+refract pdf merge a.pdf b.pdf scan.jpg -o all.pdf
+refract pdf ocr scan.pdf --lang eng             # make a scan searchable
+refract image remove-bg portrait.jpg            # transparent PNG
+refract video clip movie.mp4 --start 0:05 --end 0:12 --to gif
+refract meta photo.jpg --all-dates "2024-05-01 12:00"
+refract meta strip *.jpg --gps-only             # remove location only
+refract *.png --to webp --name "{date}_{name}_{n:2}"
+refract watch ./inbox --to pdf                  # convert new files as they arrive
 ```
 
 Install the CLI for your user (adds it to `PATH`):
@@ -139,7 +159,7 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 - GPU-accelerated Whisper and larger models out of the box
 - macOS and Linux builds
 
-Already in: presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
+Already in: PDF tools, image editing, video tools, metadata editing, file name patterns, clipboard paste, drag-out, update checks, presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
 
 Ideas and pull requests are welcome.
 

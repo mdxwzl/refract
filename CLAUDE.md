@@ -8,6 +8,7 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 - `crates/refract-native-data` — in-process data, archive, subtitle, font, text backends.
 - `crates/refract-external` — backends that spawn external tools (ffmpeg, soffice, pandoc, ebook-convert, gs, inkscape, magick, 7z).
 - `crates/refract-compress` — size reduction per type (images, GIF via gifsicle, video/audio via FFmpeg), the slider levels, advanced options and size estimates.
+- `crates/refract-pdf` — PDF tools on lopdf: merge (PDFs + images), split, extract, delete, rotate, info, and OCR (Ghostscript render + Tesseract). PDF compression lives in `refract-compress` (Ghostscript).
 - `crates/refract-backends` — `all()` / `engine()` aggregating every backend.
 - `crates/refract-cli` — the `refract` binary.
 - `apps/desktop` — Tauri 2 + Svelte 5 GUI (convert queue, compress view, URL downloads, history, watch folders, tray, ShareX upload).

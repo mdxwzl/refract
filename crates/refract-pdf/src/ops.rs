@@ -405,7 +405,7 @@ mod tests {
         let mb = doc.get_dictionary(second).unwrap().get(b"MediaBox").unwrap().as_array().unwrap().clone();
         assert!((mb[2].as_float().unwrap() - 841.89).abs() < 0.1, "landscape A4 for a wide image");
         // Fit-to-image: 200x100 px at 150 DPI.
-        with_ctx(|c| merge(&[img.clone()], &out, &MergeOptions::default(), c)).unwrap();
+        with_ctx(|c| merge(std::slice::from_ref(&img), &out, &MergeOptions::default(), c)).unwrap();
         let i = info(&out).unwrap();
         assert!((i.width_pt - 96.0).abs() < 0.2 && (i.height_pt - 48.0).abs() < 0.2);
     }

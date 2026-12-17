@@ -505,7 +505,7 @@ mod tests {
         assert_eq!(val(&build_args(&r, None), "--download-sections"), "*1:23-inf");
         r.start = Some(" ".into());
         assert!(!build_args(&r, None).contains(&"--download-sections".to_string()));
-        assert!(validate_trim(Some("1:23"), Some("83.5")).is_err() == false);
+        assert!(validate_trim(Some("1:23"), Some("83.5")).is_ok());
         assert!(validate_trim(Some("2:00"), Some("1:00")).is_err());
         assert!(validate_trim(Some("abc"), None).is_err());
         assert!(validate_trim(None, None).is_ok());
