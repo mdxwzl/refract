@@ -6,6 +6,7 @@
   import { AudioLines, Captions, Gauge, LoaderCircle, RotateCw, Scissors, VolumeX } from "@lucide/svelte";
   import { api } from "./api";
   import MediaPreview from "./MediaPreview.svelte";
+  import Trimline from "./Trimline.svelte";
   import FilePick from "./FilePick.svelte";
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
@@ -53,6 +54,7 @@
   let fps = $state(12);
   let clipWidth = $state("");
   let fast = $state(false);
+  let pvVideo = $state<HTMLVideoElement | null>(null);
   let looping = $state(true);
   const timeRe = /^\d+(:\d{1,2}){0,2}(\.\d+)?$/;
   const badTime = (v: string) => v.trim() !== "" && !timeRe.test(v.trim());
@@ -64,6 +66,18 @@
     const e = end.trim() ? Math.min(toSec(end), info.duration) : info.duration;
     return e > s ? e - s : null;
   });
+
+  const trimS = $derived(info && !badTime(start) && start.trim() ? Math.min(toSec(start), info.duration) : 0);
+  const trimE = $derived(info && !badTime(end) && end.trim() ? Math.min(toSec(end), info.duration) : (info?.duration ?? 0));
+  const fmtT = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const r = (sec - m * 60).toFixed(2).replace(/\.?0+$/, "");
+    return `${m}:${r.padStart(r.includes(".") ? 5 : 2, "0")}`;
+  };
+  function trimChange(s: number, e: number) {
+    start = s <= 0.005 ? "" : fmtT(s);
+    end = info && e >= info.duration - 0.005 ? "" : fmtT(e);
+  }
 
   // Subtitles
   let srt = $state("");
@@ -197,7 +211,7 @@
       {:else if !info}
         <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
       {:else}
-        <MediaPreview original={{ path, bytes: info.sizeBytes }} {result} onrevert={() => (result = null)} />
+        <MediaPreview bind:video={pvVideo} original={{ path, bytes: info.sizeBytes }} {result} onrevert={() => (result = null)} />
         <div class="card px-3 py-2.5">
           <div class="flex items-baseline justify-between gap-2">
             <span class="text-[14px] font-medium tabular-nums">{dur(info.duration)}</span>
@@ -220,6 +234,9 @@
 
         {#if mode === "clip"}
           <div class="card space-y-2.5 px-3 py-3">
+            {#if !result && info.duration > 0}
+              <Trimline {path} duration={info.duration} video={pvVideo} start={trimS} end={trimE} disabled={!!busy} onchange={trimChange} />
+            {/if}
             <div class="flex items-end gap-2">
               <div class="min-w-0 flex-1">
                 <label for="v-start" class="mb-1 block text-[12px] font-medium">{t("common.start")}</label>

@@ -37,6 +37,7 @@ export const api = {
   pdfLangs: () => invoke<string[]>("pdf_langs"),
   pdfRun: (req: PdfRequest) => invoke<PdfDone>("pdf_run", { req }),
   videoInfo: (path: string) => invoke<VideoInfo>("video_info", { path }),
+  videoThumbs: (path: string, duration: number, count: number) => invoke<string[]>("video_thumbs", { path, duration, count }),
   videoRun: (req: VideoRequest) => invoke<VideoDone>("video_run", { req }),
   audioInfo: (path: string) => invoke<AudioInfo>("audio_info", { path }),
   audioRun: (req: AudioRequest) => invoke<AudioDone>("audio_run", { req }),

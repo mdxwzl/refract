@@ -91,6 +91,7 @@ pub fn run() {
             audio::audio_allow,
             audio::audio_preview,
             video::video_info,
+            video::video_thumbs,
             video::video_run,
             video::name_example,
             commands::initial_files,

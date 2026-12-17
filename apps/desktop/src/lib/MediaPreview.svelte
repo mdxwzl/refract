@@ -6,7 +6,7 @@
   import { formatBytes } from "./util";
 
   type Side = { path: string; bytes?: number | null };
-  let { original, result = null, onrevert }: { original: Side; result?: Side | null; onrevert?: () => void } = $props();
+  let { original, result = null, onrevert, video = $bindable(null) }: { original: Side; result?: Side | null; onrevert?: () => void; video?: HTMLVideoElement | null } = $props();
 
   let which = $state<"original" | "result">("original");
   let src = $state("");
@@ -42,7 +42,7 @@
     {:else if isVid}
       {#key src}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video {src} controls preload="metadata" class="pv-media"></video>
+        <video bind:this={video} {src} controls preload="metadata" class="pv-media"></video>
       {/key}
     {/if}
   </div>

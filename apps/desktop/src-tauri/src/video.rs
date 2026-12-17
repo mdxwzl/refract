@@ -256,3 +256,48 @@ pub async fn video_run(handle: AppHandle, state: State<'_, AppState>, req: Video
 pub fn name_example(pattern: String, source: String, format: String) -> String {
     refract_core::naming::example_now(&pattern, &source, &format)
 }
+
+type ThumbCache = std::sync::Mutex<std::collections::HashMap<String, Vec<String>>>;
+
+/// Small JPEG frames at evenly spaced times for the trim timeline, as data URLs. Cached per path + mtime + count.
+#[tauri::command]
+pub async fn video_thumbs(path: String, duration: f64, count: u32) -> CmdResult<Vec<String>> {
+    use base64::Engine;
+    static CACHE: std::sync::OnceLock<ThumbCache> = std::sync::OnceLock::new();
+    tauri::async_runtime::spawn_blocking(move || {
+        let count = count.clamp(1, 24) as usize;
+        let mtime = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis());
+        let key = format!("{path}|{mtime}|{count}");
+        let cache = CACHE.get_or_init(Default::default);
+        if let Some(hit) = cache.lock().unwrap().get(&key) {
+            return Ok(hit.clone());
+        }
+        let exe = refract_core::tools::find("ffmpeg").ok_or("ffmpeg not found")?;
+        let one = |i: usize| -> Option<String> {
+            let at = duration * (i as f64 + 0.5) / count as f64;
+            let mut cmd = refract_core::tools::command(&exe);
+            cmd.args(["-v", "error", "-ss", &format!("{at:.3}"), "-i", &path]);
+            cmd.args(["-frames:v", "1", "-vf", "scale=-2:64", "-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "-"]);
+            let out = refract_core::tools::run("ffmpeg", cmd, &refract_core::CancelToken::new()).ok()?;
+            (!out.stdout.is_empty()).then(|| {
+                format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(&out.stdout))
+            })
+        };
+        let frames: Vec<Option<String>> = std::thread::scope(|sc| {
+            let hs: Vec<_> = (0..count).map(|i| sc.spawn(move || one(i))).collect();
+            hs.into_iter().map(|h| h.join().ok().flatten()).collect()
+        });
+        let frames: Vec<String> = frames.into_iter().flatten().collect();
+        if frames.is_empty() {
+            return Err("no frames".to_string());
+        }
+        cache.lock().unwrap().insert(key, frames.clone());
+        Ok(frames)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
