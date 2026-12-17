@@ -16,6 +16,7 @@ Examples:
   refract compress clip.gif --target-size 8   shrink a GIF, image, PDF, video or audio file
   refract pdf merge a.pdf scan.jpg -o all.pdf merge PDFs and images (also split, extract, rotate, ocr)
   refract video clip talk.mp4 --start 0:05 --end 0:12   a GIF of those seconds (also mute, join, subs, speed)
+  refract audio normalize podcast.mp3 --target podcast   loudness to -16 LUFS (also trim, fade, silence, split ...)
   refract download <URL> --audio              save a video's audio as MP3
   refract meta photo.jpg                      show dates, EXIF, tags; edit with --set, remove with `meta strip`
   refract sites tiktok                        is my site supported for downloads?
@@ -56,6 +57,8 @@ pub enum Command {
     Pdf(PdfArgs),
     /// Light video tools: clip to GIF/MP4/WebM, mute, join, burn in subtitles, speed, rotate, extract audio.
     Video(VideoArgs),
+    /// Audio tools: normalize loudness, trim, fade, remove silence, volume, speed, pitch, mono/stereo, join, split.
+    Audio(AudioArgs),
     /// Light image editing: crop, rotate, flip, resize, remove the background.
     Image(ImageArgs),
     /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
@@ -104,6 +107,7 @@ pub const SUBCOMMANDS: &[&str] = &[
     "compress",
     "pdf",
     "video",
+    "audio",
     "image",
     "download",
     "meta",
@@ -1008,4 +1012,198 @@ pub struct VideoRotateArgs {
     /// Output file (default: <name>-rotated.mp4 next to the input).
     #[arg(short, long, value_name = "FILE")]
     pub out: Option<std::path::PathBuf>,
+}
+
+// ───────────────────────────── audio ─────────────────────────────
+
+#[derive(Args, Debug)]
+#[command(after_help = "\
+Examples:
+  refract audio normalize talk.mp3 --target podcast                   EBU R128 two-pass loudness: -16 LUFS, -1 dBTP
+  refract audio normalize song.flac --target streaming                -14 LUFS (also: broadcast = -23, or any number like -18)
+  refract audio trim take.wav --start 0:05 --end 1:20                 accurate cut (re-encoded)
+  refract audio fade song.mp3 --in 2 --out 3                          2 s fade-in, 3 s fade-out
+  refract audio silence talk.mp3 --threshold -45 --min 0.5            remove every silence of 0.5 s or more
+  refract audio silence talk.mp3 --edges-only                         only trim silence at the start and end
+  refract audio volume song.mp3 --db 3                                3 dB louder (negative = quieter)
+  refract audio speed book.m4a --factor 1.25                          25% faster, pitch kept (0.5 to 4)
+  refract audio pitch song.mp3 --semitones -2                         two semitones lower, same speed (-12 to 12)
+  refract audio mono interview.wav                                    mix stereo down to mono (also: stereo, --rate 44100)
+  refract audio join a.mp3 b.mp3 c.mp3 -o album.mp3                   in the order given, re-encoded
+  refract audio split lecture.mp3 --every 10m                         lecture-part-01.mp3, -part-02 ... (copies, no quality loss)
+  refract audio trim take.wav --start 5 --to mp3 -O out/              another format into another folder
+  refract audio fade song.mp3 --in 2 --name '{name}_{date}'           name pattern, like `refract convert --name`
+
+Times are seconds, m:ss or h:mm:ss. Outputs go next to the input (-normalized, -trimmed, -faded, -nosilence, -volume,
+-speed, -pitch, -mono, -stereo, -joined, -part-01) in the input's format unless --to is given (mp3, m4a, opus, ogg,
+flac, wav); existing files are never overwritten. Requires FFmpeg.")]
+pub struct AudioArgs {
+    #[command(subcommand)]
+    pub sub: AudioSub,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AudioSub {
+    /// Match a loudness target (EBU R128 two-pass loudnorm).
+    Normalize(AudioNormalizeArgs),
+    /// Cut out a part (accurate, re-encoded).
+    Trim(AudioTrimArgs),
+    /// Fade in and/or out.
+    Fade(AudioFadeArgs),
+    /// Remove silence (everywhere, or only at the start and end).
+    Silence(AudioSilenceArgs),
+    /// Louder or quieter by a number of decibels.
+    Volume(AudioVolumeArgs),
+    /// Play faster or slower without changing the pitch.
+    Speed(AudioSpeedArgs),
+    /// Raise or lower the pitch without changing the speed.
+    Pitch(AudioPitchArgs),
+    /// Mix down to mono (or convert the sample rate).
+    Mono(AudioChannelArgs),
+    /// Convert to stereo (or convert the sample rate).
+    Stereo(AudioChannelArgs),
+    /// Join audio files in the order given.
+    Join(AudioJoinArgs),
+    /// Split into chunks of a fixed length.
+    Split(AudioSplitArgs),
+}
+
+/// Where an audio result goes.
+#[derive(Args, Debug, Default)]
+pub struct AudioOut {
+    /// Output file (default: <name>-<suffix>.<ext> next to the input).
+    #[arg(short = 'o', long = "output", value_name = "FILE", conflicts_with_all = ["out_dir", "name"])]
+    pub out: Option<std::path::PathBuf>,
+    /// Output folder.
+    #[arg(short = 'O', long = "out-dir", value_name = "DIR")]
+    pub out_dir: Option<std::path::PathBuf>,
+    /// Output format: mp3, m4a, opus, ogg, flac or wav (default: the input's).
+    #[arg(short, long, value_name = "FMT")]
+    pub to: Option<String>,
+    /// Output file name pattern, e.g. "{name}_{date}". Tokens: {name} {n} {date} {time} {created} {format} {ext}.
+    #[arg(long, value_name = "PATTERN")]
+    pub name: Option<String>,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioNormalizeArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// streaming (-14 LUFS), podcast (-16), broadcast (-23) or a number in LUFS.
+    #[arg(long, value_name = "T", default_value = "streaming", allow_negative_numbers = true)]
+    pub target: String,
+    /// True-peak ceiling in dBTP.
+    #[arg(long, value_name = "DB", default_value_t = -1.0, allow_negative_numbers = true)]
+    pub true_peak: f64,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioTrimArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Start (default: the beginning).
+    #[arg(long, value_name = "TIME")]
+    pub start: Option<String>,
+    /// End (default: the end).
+    #[arg(long, value_name = "TIME")]
+    pub end: Option<String>,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioFadeArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Fade-in length in seconds.
+    #[arg(long = "in", value_name = "SECONDS", default_value_t = 0.0)]
+    pub fade_in: f64,
+    /// Fade-out length in seconds.
+    #[arg(long = "out", value_name = "SECONDS", default_value_t = 0.0)]
+    pub fade_out: f64,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioSilenceArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Quieter than this counts as silence (dB).
+    #[arg(long, value_name = "DB", default_value_t = -45.0, allow_negative_numbers = true)]
+    pub threshold: f64,
+    /// Silences shorter than this many seconds stay.
+    #[arg(long, value_name = "SECONDS", default_value_t = 0.5)]
+    pub min: f64,
+    /// Only remove silence at the start and the end.
+    #[arg(long)]
+    pub edges_only: bool,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioVolumeArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Gain in dB: 3 is louder, -3 quieter (may clip when raised; `normalize` is safer).
+    #[arg(long, value_name = "DB", allow_negative_numbers = true)]
+    pub db: f64,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioSpeedArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// 1.25 = 25% faster, 0.8 = slower (0.5 to 4).
+    #[arg(long, value_name = "X")]
+    pub factor: f64,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioPitchArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Semitones up or down (-12 to 12).
+    #[arg(long, value_name = "N", allow_negative_numbers = true)]
+    pub semitones: f64,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioChannelArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Also change the sample rate (Hz).
+    #[arg(long, value_name = "HZ")]
+    pub rate: Option<u32>,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioJoinArgs {
+    /// Two or more audio files, in playing order.
+    #[arg(required = true, num_args = 2.., value_name = "FILE")]
+    pub files: Vec<std::path::PathBuf>,
+    #[command(flatten)]
+    pub out: AudioOut,
+}
+
+#[derive(Args, Debug)]
+pub struct AudioSplitArgs {
+    #[arg(value_name = "FILE")]
+    pub file: std::path::PathBuf,
+    /// Length of each chunk: 90, 90s, 10m, 1h or 1:30:00.
+    #[arg(long, value_name = "LENGTH")]
+    pub every: String,
+    #[command(flatten)]
+    pub out: AudioOut,
 }

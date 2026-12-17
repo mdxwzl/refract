@@ -68,20 +68,20 @@ impl Default for ClipOptions {
     }
 }
 
-fn os(items: &[&str]) -> Vec<OsString> {
+pub(crate) fn os(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
 }
 
-fn secs(v: f64) -> String {
+pub(crate) fn secs(v: f64) -> String {
     let s = format!("{v:.3}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-fn base_args() -> Vec<OsString> {
+pub(crate) fn base_args() -> Vec<OsString> {
     os(&["-hide_banner", "-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1", "-y"])
 }
 
-fn invalid(key: &str, msg: impl Into<String>) -> Error {
+pub(crate) fn invalid(key: &str, msg: impl Into<String>) -> Error {
     Error::InvalidOption { key: key.into(), message: msg.into() }
 }
 
@@ -183,11 +183,11 @@ fn absolute(p: &Path) -> PathBuf {
     std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
-fn ffmpeg() -> Result<PathBuf> {
+pub(crate) fn ffmpeg() -> Result<PathBuf> {
     crate::tool_path("ffmpeg")
 }
 
-fn check_input(input: &Path) -> Result<()> {
+pub(crate) fn check_input(input: &Path) -> Result<()> {
     if input.is_file() { Ok(()) } else { Err(Error::other(format!("{}: no such file", input.display()))) }
 }
 

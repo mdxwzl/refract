@@ -16,6 +16,7 @@ pub mod update;
 mod calibre;
 mod ffmpeg;
 pub use ffmpeg::{has_encoder, probe_duration, run_ffmpeg, run_ffmpeg_in};
+pub mod audio_tools;
 mod ghostscript;
 mod imagemagick;
 mod inkscape;

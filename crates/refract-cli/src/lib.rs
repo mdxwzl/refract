@@ -1,5 +1,6 @@
 //! The `refract` command line. The binary is a thin wrapper around [`run`].
 
+mod audio;
 pub mod cli;
 pub mod commands;
 pub mod compress;
@@ -57,6 +58,7 @@ fn dispatch(cli: &cli::Cli, engine: &Engine, cancel: &CancelToken) -> anyhow::Re
         Compress(a) => compress::run(engine, a, cancel),
         Pdf(a) => pdf::run(a, cancel),
         Video(a) => video::run(a, cancel),
+        Audio(a) => audio::run(a, cancel),
         Image(a) => image::run(a),
         Download(a) => download::run(engine, a, cancel),
         Meta(a) => meta::run(a),
