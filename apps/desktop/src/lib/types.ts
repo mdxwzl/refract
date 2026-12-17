@@ -374,6 +374,8 @@ export interface EditRequest {
   removeBg?: { color?: string; feather: number };
   outputDir?: string;
   overwrite?: boolean;
+  /** write exactly here, replacing what is there (Save / Save as) */
+  output?: string;
 }
 export interface EditDone {
   output: string;

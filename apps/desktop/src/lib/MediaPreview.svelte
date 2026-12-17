@@ -165,19 +165,24 @@
               <span class="flex-1"></span>
               {#if showTrim && range}<span class="pv-sel tabular-nums">{t("video.trim.selected", { time: fmt(Math.max(0, range.end - range.start)) })}</span>{/if}
             </div>
-            {#if showTrim}
-              {@render trim?.()}
-            {:else}
-              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-              <div class="pv-seek" bind:this={seekBox} onpointerdown={seekDown}>
-                <div class="pv-fill" style="width:{vdur > 0 ? (cur / vdur) * 100 : 0}%"></div>
-              </div>
-            {/if}
           </div>
         </div>
       {/key}
     {/if}
   </div>
+  {#if isVid && src}
+    <!-- the timeline sits under the picture, never over it -->
+    <div class="pv-tl">
+      {#if showTrim}
+        {@render trim?.()}
+      {:else}
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+        <div class="pv-seek" bind:this={seekBox} onpointerdown={seekDown}>
+          <div class="pv-fill" style="width:{vdur > 0 ? (cur / vdur) * 100 : 0}%"></div>
+        </div>
+      {/if}
+    </div>
+  {/if}
   {#if result}
     <div class="flex items-center gap-2 border-t border-line px-3 py-2">
       <div class="seg seg-compact" role="group" aria-label={t("preview.compare")}>
@@ -244,21 +249,25 @@
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 28px 8px 6px;
-    background: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0));
+    padding: 26px 8px 6px;
+    background: linear-gradient(to top, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0));
     color: #fff;
     font-size: 11.5px;
     transition: opacity 0.25s;
     cursor: default;
   }
+  /* playing and the pointer is elsewhere: the controls get out of the way */
   .pv-wrap.idle .pv-ov {
-    opacity: 0.45;
+    opacity: 0;
+    pointer-events: none;
   }
   .pv-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 4px;
+  }
+  .pv-tl {
+    padding: 6px 8px 7px;
   }
   .pv-play {
     display: grid;
@@ -286,13 +295,13 @@
     position: absolute;
     left: 0;
     right: 0;
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
-    background: rgb(255 255 255 / 0.3);
+    background: color-mix(in srgb, var(--fg) 14%, transparent);
   }
   .pv-fill {
     position: relative;
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
     background: var(--accent);
   }

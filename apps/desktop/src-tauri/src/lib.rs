@@ -7,6 +7,7 @@ mod edit;
 mod explorer;
 mod extras;
 mod jobs;
+mod ocr;
 mod pdf;
 mod sharex;
 mod tray;
@@ -82,6 +83,7 @@ pub fn run() {
             edit::edit_preview,
             edit::edit_run,
             edit::edit_bg_preview,
+            edit::edit_ocr,
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,

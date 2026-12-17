@@ -91,6 +91,9 @@ pub struct EditRequest {
     output_dir: Option<String>,
     #[serde(default)]
     overwrite: bool,
+    /// Write exactly here (Save / Save as), replacing a file that is there; the format follows its extension.
+    #[serde(default)]
+    output: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -153,15 +156,32 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
             .map(PathBuf::from)
             .or_else(|| input.parent().map(Path::to_path_buf))
             .unwrap_or_default();
-        let out = pool.reserve(&dir.join(format!("{stem}-edited.{ext}")), req.overwrite);
+        let exact = req.output.as_deref().filter(|o| !o.is_empty()).map(PathBuf::from);
+        let out = match &exact {
+            Some(o) => o.clone(),
+            None => pool.reserve(&dir.join(format!("{stem}-edited.{ext}")), req.overwrite),
+        };
+        // An exact target (often the source itself) is written next to it first and then moved over it.
+        let write_to = match &exact {
+            Some(o) => {
+                let name = o.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                o.with_file_name(format!(".refract-tmp-{name}"))
+            }
+            None => out.clone(),
+        };
         let result = (|| {
             let img = edit::open(&input).map_err(|e| e.to_string())?;
             let img = edit::apply(img, &edits).map_err(|e| e.to_string())?;
             let (width, height) = (img.width(), img.height());
-            edit::save(img, &out).map_err(|e| e.to_string())?;
+            edit::save(img, &write_to).map_err(|e| e.to_string())?;
+            if write_to != out {
+                std::fs::rename(&write_to, &out).map_err(|e| e.to_string())?;
+            }
             Ok::<_, String>((width, height))
         })();
-        pool.release(&out);
+        if exact.is_none() {
+            pool.release(&out);
+        }
         match result {
             Ok((width, height)) => {
                 crate::watch::note_output(&out);
@@ -174,7 +194,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
                 })
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&out);
+                let _ = std::fs::remove_file(&write_to);
                 Err(e)
             }
         }
@@ -276,4 +296,29 @@ pub struct EditsBeforeBg {
     #[serde(default)]
     flip_v: bool,
     crop: Option<CropRect>,
+}
+
+/// Text recognition on the picture as it is oriented in the editor, or on a part of it (`edits.crop`).
+/// Uses the OCR engine built into Windows (the languages of the user profile); no download needed.
+#[tauri::command]
+pub async fn edit_ocr(path: String, edits: Option<EditsBeforeBg>) -> CmdResult<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let e = edits.unwrap_or_default();
+        let edits = Edits {
+            flip_h: e.flip_h,
+            flip_v: e.flip_v,
+            rotate: e.rotate,
+            crop: e.crop.as_ref().map(|c| Rect { x: c.x, y: c.y, w: c.w, h: c.h }),
+            ..Default::default()
+        };
+        let src = decoded(&path)?;
+        let img = if edits.is_empty() {
+            (*src).clone()
+        } else {
+            edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?
+        };
+        crate::ocr::recognize(&img)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

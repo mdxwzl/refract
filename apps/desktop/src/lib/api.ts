@@ -82,6 +82,8 @@ export const api = {
    */
   edBgPreview: (path: string, editsBeforeBg?: EditsBeforeBg, color?: string | null, feather?: number) =>
     invoke<string>("edit_bg_preview", { path, editsBeforeBg: editsBeforeBg ?? null, color: color ?? null, feather: feather ?? 0 }),
+  /** Text in the picture (oriented like the editor; `edits.crop` limits it to a part), via the Windows OCR engine. */
+  edOcr: (path: string, edits?: EditsBeforeBg) => invoke<string>("edit_ocr", { path, edits: edits ?? null }),
   /** Tells the backend (tray menu, Explorer entry) which language the UI uses. */
   setLocaleBackend: (locale: "en" | "de") => invoke<void>("set_locale", { locale }),
 };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { friendlyError } from "./errors";
-  import { Crop, Download, ExternalLink, FlipHorizontal2, FlipVertical2, FolderOpen, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, Sparkles, X } from "@lucide/svelte";
+  import { ChevronDown, Copy, Crop, Download, FlipHorizontal2, FlipVertical2, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, ScanText, Sparkles, SquareDashed, X } from "@lucide/svelte";
+  import { save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
   import FilePick from "./FilePick.svelte";
@@ -16,14 +17,17 @@
   // ---- the image
   let preview = $state<EditPreview | null>(null);
   let error = $state("");
-  let loadedFor = "";
+  let loadedFor = $state("");
+  let reloads = $state(0);
   $effect(() => {
     const p = path;
-    if (!p || p === loadedFor) return;
-    loadedFor = p;
+    const n = reloads;
+    if (!p || `${p}|${n}` === loadedFor) return;
+    loadedFor = `${p}|${n}`;
     preview = null;
     error = "";
     done = null;
+    ocrText = null;
     resetAll();
     api
       .editPreview(p)
@@ -72,13 +76,13 @@
   // ---- crop
   type R = { x: number; y: number; w: number; h: number };
   const ASPECTS: { id: string; label: string; r: number | null }[] = [
-    { id: "free", label: "", r: null },
     { id: "1:1", label: "1:1", r: 1 },
     { id: "4:3", label: "4:3", r: 4 / 3 },
     { id: "16:9", label: "16:9", r: 16 / 9 },
     { id: "9:16", label: "9:16", r: 9 / 16 },
   ];
   let aspect = $state("free");
+  const FREE = { id: "free", label: "", r: null };
   let crop = $state<R | null>(null);
   const ratio = $derived(ASPECTS.find((a) => a.id === aspect)?.r ?? null);
   const MIN = 14;
@@ -233,14 +237,13 @@
     app.toolsVersion;
   });
 
-  // live preview of the background removal (the command applies the geometry itself and returns the result)
+  // Live preview of the background removal, on the whole picture as it is on disk: it replaces the picture in the
+  // editor, so rotating and cropping work on the cut-out (saving also removes the background first).
   let bgImg = $state<string | null>(null);
   let bgKey = $state("");
   let bgLoading = $state(false);
   let bgErr = $state("");
-  /** the preview is only valid for the orientation and for "cropped or not" it was computed for */
-  const geoKey = $derived(`${path}|${rot}|${mirror}|${crop ? 1 : 0}`);
-  const bgShow = $derived(bgOn && modelReady && !!bgImg && bgKey === geoKey);
+  const bgShow = $derived(bgOn && modelReady && !!bgImg && bgKey === path);
   $effect(() => {
     const color = bgFill === "transparent" ? null : bgFill === "white" ? "#ffffff" : bgColor;
     if (!bgOn || !modelReady || !path || !preview || (color && !/^#[0-9a-f]{6}$/i.test(color))) {
@@ -249,20 +252,18 @@
       bgErr = "";
       return;
     }
-    const key = geoKey;
     const p = path;
     const f = feather;
-    const edits = { rotate: rot, flipH: mirror, flipV: false, crop: cropPx ? { ...cropPx } : null };
     bgLoading = true;
     bgErr = "";
     let stale = false;
     const timer = setTimeout(() => {
       api
-        .edBgPreview(p, edits, color, f)
+        .edBgPreview(p, undefined, color, f)
         .then((url) => {
           if (stale) return;
           bgImg = url;
-          bgKey = key;
+          bgKey = p;
           bgLoading = false;
         })
         .catch((e) => {
@@ -278,10 +279,64 @@
     };
   });
 
-  // ---- save
-  let replace = $state(false);
+  // ---- text recognition: the whole picture, or a frame drawn over it
+  let ocrBusy = $state(false);
+  let ocrText = $state<string | null>(null);
+  let ocrPick = $state(false);
+  let ocrSel = $state<R | null>(null);
+  let ocrP0: { x: number; y: number } | null = null;
+  function toPx(r: R) {
+    const x = Math.max(0, Math.min(tw - 1, Math.round((r.x / dispW) * tw)));
+    const y = Math.max(0, Math.min(th - 1, Math.round((r.y / dispH) * th)));
+    return { x, y, w: Math.max(1, Math.min(tw - x, Math.round((r.w / dispW) * tw))), h: Math.max(1, Math.min(th - y, Math.round((r.h / dispH) * th))) };
+  }
+  async function runOcr(area: R | null) {
+    if (ocrBusy || !path) return;
+    ocrBusy = true;
+    try {
+      const txt = await api.edOcr(path, { rotate: rot, flipH: mirror, flipV: false, crop: area ? toPx(area) : null });
+      ocrText = txt.trim();
+    } catch (e) {
+      app.toast("error", friendlyError(String(e)));
+    } finally {
+      ocrBusy = false;
+      ocrSel = null;
+    }
+  }
+  function ocrDown(e: PointerEvent) {
+    if (!wrapEl) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    ocrP0 = pt(e, true);
+    ocrSel = { ...ocrP0, w: 0, h: 0 };
+  }
+  function ocrMove(e: PointerEvent) {
+    if (!ocrP0) return;
+    const p = pt(e, true);
+    ocrSel = { x: Math.min(p.x, ocrP0.x), y: Math.min(p.y, ocrP0.y), w: Math.abs(p.x - ocrP0.x), h: Math.abs(p.y - ocrP0.y) };
+  }
+  function ocrUp() {
+    if (!ocrP0) return;
+    ocrP0 = null;
+    const r = ocrSel;
+    ocrPick = false;
+    if (r && r.w > 6 && r.h > 6) runOcr(r);
+    else ocrSel = null;
+  }
+  async function copyOcr() {
+    if (!ocrText) return;
+    try {
+      await navigator.clipboard.writeText(ocrText);
+      app.toast("success", t("image.ocr_copied"));
+    } catch (e) {
+      app.toast("error", String(e));
+    }
+  }
+
+  // ---- save: the edits are unsaved changes to the file; Save writes them into it, Save as into a new file
   let busy = $state(false);
   let done = $state<{ output: string; width: number; height: number; bytes: number } | null>(null);
+  let menuOpen = $state(false);
   const pending = $derived(rot !== 0 || mirror || !!crop || !!resizeReq || bgOn);
   const summary = $derived(
     [
@@ -296,8 +351,10 @@
   const outExt = $derived.by(() => {
     const ext = path.split(".").pop()?.toLowerCase() ?? "png";
     if (bgOn && bgFill === "transparent") return ext === "webp" ? "webp" : "png";
-    return ["png", "jpg", "webp", "gif", "bmp", "tiff", "avif"].includes(ext) ? ext : ext === "jpeg" ? "jpg" : "png";
+    return ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "tif", "avif", "qoi", "tga"].includes(ext) ? ext : "png";
   });
+  /** where Save writes: the file itself, unless its format cannot hold the result (transparency in a JPG) */
+  const saveTarget = $derived(path.replace(/\.[^.\\/]+$/, "") + "." + outExt);
 
   function resetAll() {
     rot = 0;
@@ -307,12 +364,25 @@
     resizeMode = "off";
     bgOn = false;
     bgFill = "transparent";
-    replace = false;
+    ocrPick = false;
+    ocrSel = null;
   }
 
-  async function save() {
-    if (busy || !pending || !preview) return;
+  async function save(as = false) {
+    menuOpen = false;
+    if (busy || !preview) return;
+    if (!as && !pending) return;
     if (bgOn && !modelReady) return;
+    let target = saveTarget;
+    if (as) {
+      const stem = basename(path).replace(/\.[^.]+$/, "");
+      const picked = await saveDialog({
+        defaultPath: path.replace(/[^\\/]+$/, "") + `${stem}-edited.${outExt}`,
+        filters: [{ name: t("image.images"), extensions: ["png", "jpg", "jpeg", "webp", "bmp", "tiff", "gif", "avif"] }],
+      });
+      if (!picked) return;
+      target = picked;
+    }
     busy = true;
     done = null;
     const req: EditRequest = {
@@ -323,21 +393,18 @@
       crop: cropPx ?? undefined,
       resize: resizeReq,
       removeBg: bgOn ? { color: bgFill === "transparent" ? undefined : bgFill === "white" ? "#ffffff" : bgColor, feather } : undefined,
-      outputDir: app.outDir(),
-      overwrite: app.settings.overwrite,
+      output: target,
     };
     try {
       const r = await api.editRun(req);
-      done = r;
       app.addHistory({ kind: "convert", name: basename(path), outputs: [r.output], to: r.output.split(".").pop()?.toLowerCase() ?? outExt, bytes: r.bytes });
       app.toast("success", t("image.saved_toast", { name: basename(r.output), w: r.width, h: r.height, size: formatBytes(r.bytes) }));
-      if (replace) {
-        await app.replaceInQueue(path, r.output);
-        app.editFor = null;
-        app.go("files");
-      }
+      // the editor now shows the saved file, without pending edits
+      if (!as && r.output !== path) await app.replaceInQueue(path, r.output);
+      if (r.output === path) reloads++;
+      else app.editFor = r.output;
     } catch (e) {
-      app.toast("error", String(e));
+      app.toast("error", friendlyError(String(e)));
     } finally {
       busy = false;
     }
@@ -359,20 +426,25 @@
       <OutputLoc />
       {#if busy}
         <RunStatus busy={bgOn ? "bg" : "save"} progress={-1} label={bgOn ? t("image.removing_bg") : t("image.saving")} />
-      {:else if done}
-        <RunStatus last={[done.output]} />
       {:else}
         <div class="min-w-0 flex-1 text-[12px] text-muted" title={pending ? summary : ""}><span class="block truncate {pending ? 'hidden sm:block' : ''}">{pending ? summary : t("image.no_changes")}</span></div>
       {/if}
-      <label class="hidden shrink-0 cursor-pointer items-center gap-1.5 text-[11.5px] text-muted sm:flex" title={t("image.replace_hint")}>
-        <input type="checkbox" bind:checked={replace} disabled={busy} /> {t("image.replace")}
-      </label>
       {#if pending}
-        <button onclick={() => { resetAll(); done = null; }} disabled={busy} class="chip shrink-0">{t("common.reset")}</button>
+        <button onclick={() => resetAll()} disabled={busy} class="chip shrink-0">{t("common.reset")}</button>
       {/if}
-      <button onclick={save} disabled={busy || !pending || (bgOn && !modelReady)} class="btn-primary shrink-0" title={t("image.saves_as", { name: basename(path).replace(/\.[^.]+$/, '') + "-edited." + outExt })}>
-        {#if busy}<LoaderCircle size={14} class="animate-spin" />{bgOn ? t("image.removing") : t("image.saving")}{:else}<Save size={14} />{t("common.save")}{/if}
-      </button>
+      <div class="relative flex shrink-0">
+        <button onclick={() => save()} disabled={busy || !pending || (bgOn && !modelReady)} class="btn-primary !rounded-r-none" title={saveTarget === path ? t("image.save_over", { name: basename(path) }) : t("image.saves_as", { name: basename(saveTarget) })}>
+          {#if busy}<LoaderCircle size={14} class="animate-spin" />{bgOn ? t("image.removing") : t("image.saving")}{:else}<Save size={14} />{t("common.save")}{/if}
+        </button>
+        <button onclick={() => (menuOpen = !menuOpen)} disabled={busy || (bgOn && !modelReady)} class="btn-primary !rounded-l-none !px-1.5" style="border-left:1px solid rgb(0 0 0 / .18)" aria-label={t("image.save_more")} aria-expanded={menuOpen}><ChevronDown size={14} /></button>
+        {#if menuOpen}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="fixed inset-0 z-[999]" onclick={() => (menuOpen = false)}></div>
+          <div class="toast pop-in absolute bottom-[calc(100%+6px)] right-0 z-[1000] min-w-44 rounded-[10px] p-1">
+            <button class="save-opt" onclick={() => save(true)}><Download size={13} />{t("image.save_as")}</button>
+          </div>
+        {/if}
+      </div>
     {/snippet}
     <div bind:clientWidth={bodyW}>
     {#if error}
@@ -386,17 +458,12 @@
       <div bind:clientWidth={frameW} class="flex items-center justify-center" style="height:{BH}px;{checker};border-radius:8px">
         <div bind:this={wrapEl} class="relative select-none overflow-hidden" style="width:{dispW}px;height:{dispH}px;touch-action:none">
           <img
-            src={preview.dataUrl}
+            src={bgShow ? bgImg : preview.dataUrl}
             alt={t("image.preview")}
             draggable="false"
             class="pointer-events-none absolute max-w-none"
             style="width:{imgW}px;height:{imgH}px;left:{(dispW - imgW) / 2}px;top:{(dispH - imgH) / 2}px;transform:rotate({rot}deg) scaleX({mirror ? -1 : 1});transform-origin:center;transition:transform 160ms ease"
           />
-          {#if bgShow}
-            <div class="pointer-events-none absolute" style="left:{crop ? crop.x : 0}px;top:{crop ? crop.y : 0}px;width:{crop ? crop.w : dispW}px;height:{crop ? crop.h : dispH}px;{bgFill === 'transparent' ? checker : ''}">
-              <img src={bgImg} alt="" draggable="false" class="size-full" style="object-fit:fill" />
-            </div>
-          {/if}
           {#if crop}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
@@ -423,45 +490,86 @@
               {/each}
             </div>
           {/if}
-          {#if bgOn && bgLoading}
-            <span class="absolute right-1.5 top-1.5 flex size-6 items-center justify-center rounded-full bg-black/55 text-white"><LoaderCircle size={13} class="animate-spin" /></span>
+          {#if ocrPick || ocrSel}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="absolute inset-0 z-10" style="cursor:crosshair;touch-action:none;{ocrPick && !ocrSel ? 'background:rgb(0 0 0 / .25)' : ''}" onpointerdown={ocrDown} onpointermove={ocrMove} onpointerup={ocrUp} onpointercancel={ocrUp}>
+              {#if ocrSel}
+                <div class="pointer-events-none absolute" style="left:{ocrSel.x}px;top:{ocrSel.y}px;width:{ocrSel.w}px;height:{ocrSel.h}px;box-shadow:0 0 0 999px rgb(0 0 0 / .45);outline:1.5px dashed var(--accent);border-radius:2px"></div>
+              {/if}
+            </div>
+          {/if}
+          {#if (bgOn && bgLoading) || ocrBusy}
+            <span class="absolute right-1.5 top-1.5 z-20 flex size-6 items-center justify-center rounded-full bg-black/55 text-white"><LoaderCircle size={13} class="animate-spin" /></span>
           {/if}
         </div>
       </div>
-      <div class="flex items-center justify-between px-1.5 pb-0.5 pt-1.5 text-[11px] text-muted tabular-nums">
-        <span>{preview.width} × {preview.height} px · {formatBytes(preview.bytes)}</span>
-        <span>{pending ? `→ ${outW} × ${outH} px` : ""}</span>
+      <div class="flex items-center gap-2 px-1.5 pb-0.5 pt-1.5 text-[11px] text-muted tabular-nums">
+        <span class="min-w-0 flex-1 truncate">{preview.width} × {preview.height} px · {formatBytes(preview.bytes)}{pending && (outW !== preview.width || outH !== preview.height) ? ` → ${outW} × ${outH} px` : ""}</span>
+        <div class="flex shrink-0 items-center gap-0.5">
+          <button onclick={() => turn(false)} disabled={busy} class="ico-btn !size-6" title={t("image.rotate_left")} aria-label={t("image.rotate_left")}><RotateCcw size={13} /></button>
+          <button onclick={() => turn(true)} disabled={busy} class="ico-btn !size-6" title={t("image.rotate_right")} aria-label={t("image.rotate_right")}><RotateCw size={13} /></button>
+          <button onclick={flipH} disabled={busy} class="ico-btn !size-6" title={t("image.flip_h")} aria-label={t("image.flip_h")}><FlipVertical2 size={13} /></button>
+          <button onclick={flipV} disabled={busy} class="ico-btn !size-6" title={t("image.flip_v")} aria-label={t("image.flip_v")}><FlipHorizontal2 size={13} /></button>
+        </div>
       </div>
     </div>
 
         </div>
         <div class="min-w-0 space-y-2.5">
     <section>
-      <h3 class="sect">{t("image.rotate_flip")}</h3>
-      <div class="card px-3 py-2.5">
-        <div class="grid grid-cols-4 gap-1.5">
-          <button onclick={() => turn(false)} disabled={busy} class="chip justify-center" title={t("image.rotate_left")} aria-label={t("image.rotate_left")}><RotateCcw size={14} /></button>
-          <button onclick={() => turn(true)} disabled={busy} class="chip justify-center" title={t("image.rotate_right")} aria-label={t("image.rotate_right")}><RotateCw size={14} /></button>
-          <button onclick={flipH} disabled={busy} class="chip justify-center" title={t("image.flip_h")} aria-label={t("image.flip_h")}><FlipVertical2 size={14} /></button>
-          <button onclick={flipV} disabled={busy} class="chip justify-center" title={t("image.flip_v")} aria-label={t("image.flip_v")}><FlipHorizontal2 size={14} /></button>
+      <h3 class="sect">{t("image.background")}</h3>
+      <div class="card space-y-2.5 px-3 py-2.5">
+        <div class="flex items-center gap-2">
+          <Sparkles size={14} class="shrink-0 text-accent" />
+          <span class="min-w-0 flex-1 text-[12px] font-medium">{t("image.remove_bg")}</span>
+          <button role="switch" aria-checked={bgOn} aria-label={t("image.remove_bg")} onclick={() => (bgOn = !bgOn)} disabled={busy} class="switch shrink-0"><span></span></button>
         </div>
+        {#if bgOn}
+          {#if !modelReady}
+            <div class="warn flex items-center gap-2">
+              <span class="min-w-0 flex-1 text-[11.5px]">{t("image.bg_model_hint")}</span>
+              <button onclick={() => app.install("bg-model")} disabled={installing || !bgTool?.canInstall} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
+                {#if installing}<LoaderCircle size={11} class="animate-spin" />{Math.round((app.installProgress["bg-model"] ?? 0) * 100)}%{:else}<Download size={11} />{t("picker.install")}{/if}
+              </button>
+            </div>
+          {/if}
+          <div class="seg seg-compact">
+            <button aria-pressed={bgFill === "transparent"} onclick={() => (bgFill = "transparent")} disabled={busy}>{t("image.bg_transparent")}</button>
+            <button aria-pressed={bgFill === "white"} onclick={() => (bgFill = "white")} disabled={busy}>{t("image.bg_white")}</button>
+            <button aria-pressed={bgFill === "custom"} onclick={() => (bgFill = "custom")} disabled={busy}>{t("image.bg_colour")}</button>
+          </div>
+          {#if bgFill === "custom"}
+            <div class="flex items-center gap-2">
+              <input type="color" bind:value={bgColor} aria-label={t("image.bg_colour_aria")} disabled={busy} style="width:34px;height:26px;padding:0;border:0;background:none;cursor:pointer" />
+              <input class="field tabular-nums" style="max-width:110px" bind:value={bgColor} spellcheck="false" aria-label={t("image.bg_hex")} disabled={busy} />
+            </div>
+          {/if}
+          <div>
+            <div class="mb-1 flex items-center justify-between text-[12px]"><span class="font-medium">{t("image.soft_edge")}</span><span class="badge-val">{feather === 0 ? t("common.off") : `${feather} px`}</span></div>
+            <input type="range" min="0" max="8" step="0.5" bind:value={feather} class="slider" style="--pct:{(feather / 8) * 100}%; --safe:100%" aria-label={t("image.soft_edge_aria")} disabled={busy} />
+          </div>
+          {#if bgErr}<p class="text-[10.5px] text-danger">{friendlyError(bgErr)}</p>{/if}
+          {#if saveTarget !== path}<p class="text-[10.5px] text-muted">{t("image.bg_format", { format: outExt.toUpperCase() })}</p>{/if}
+        {/if}
       </div>
     </section>
 
     <section>
       <h3 class="sect">{t("image.crop")}</h3>
       <div class="card space-y-2 px-3 py-2.5">
-        <div class="flex flex-wrap items-center gap-1.5">
-          {#each ASPECTS as a (a.id)}
-            <button onclick={() => startCrop(a.id)} disabled={busy} class="chip !h-6 !px-2.5 !text-[11px] {crop && aspect === a.id ? 'is-set' : ''}" aria-pressed={!!crop && aspect === a.id}>{a.id === "free" ? t("image.aspect_free") : a.id}</button>
-          {/each}
+        <div class="flex items-center gap-1.5">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {#each ASPECTS as a (a.id)}
+              <button onclick={() => startCrop(a.id)} disabled={busy} class="chip !h-6 !px-2.5 !text-[11px] {crop && aspect === a.id ? 'is-set' : ''}" aria-pressed={!!crop && aspect === a.id}>{a.id}</button>
+            {/each}
+          </div>
           {#if crop}
-            <button onclick={() => (crop = null)} class="ico-btn ml-auto" title={t("image.crop_remove")} aria-label={t("image.crop_remove")}><X size={13} /></button>
+            <button onclick={() => (crop = null)} class="chip !h-6 shrink-0 !gap-1 !px-2.5 !text-[11px]" title={t("image.crop_remove")}><X size={12} />{t("image.crop_off")}</button>
+          {:else}
+            <button onclick={() => startCrop(FREE.id)} disabled={busy} class="chip !h-6 shrink-0 !gap-1 !px-2.5 !text-[11px]"><Crop size={12} />{t("image.crop")}</button>
           {/if}
         </div>
-        <p class="text-[10.5px] text-muted">
-          {#if cropPx}<span class="tabular-nums">{t("image.crop_info", { w: cropPx.w, h: cropPx.h, x: cropPx.x, y: cropPx.y })}</span> {t("image.crop_drag")}{:else}{t("image.crop_pick")}{/if}
-        </p>
+        {#if cropPx}<p class="text-[10.5px] text-muted"><span class="tabular-nums">{t("image.crop_info", { w: cropPx.w, h: cropPx.h, x: cropPx.x, y: cropPx.y })}</span> {t("image.crop_drag")}</p>{/if}
       </div>
     </section>
 
@@ -497,47 +605,47 @@
     </section>
 
     <section>
-      <h3 class="sect">{t("image.background")}</h3>
-      <div class="card space-y-2.5 px-3 py-2.5">
-        <div class="flex items-center gap-2">
-          <Sparkles size={14} class="shrink-0 text-accent" />
-          <span class="min-w-0 flex-1 text-[12px] font-medium">{t("image.remove_bg")}</span>
-          <button role="switch" aria-checked={bgOn} aria-label={t("image.remove_bg")} onclick={() => (bgOn = !bgOn)} disabled={busy} class="switch shrink-0"><span></span></button>
+      <h3 class="sect">{t("image.ocr")}</h3>
+      <div class="card space-y-2 px-3 py-2.5">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick={() => runOcr(null)} disabled={busy || ocrBusy} class="chip !h-6 !gap-1 !px-2.5 !text-[11px]"><ScanText size={12} />{t("image.ocr_all")}</button>
+          <button onclick={() => { ocrPick = !ocrPick; ocrSel = null; }} disabled={busy || ocrBusy} class="chip !h-6 !gap-1 !px-2.5 !text-[11px] {ocrPick ? 'is-set' : ''}" aria-pressed={ocrPick}><SquareDashed size={12} />{t("image.ocr_area")}</button>
         </div>
-        {#if bgOn}
-          {#if !modelReady}
-            <div class="warn flex items-center gap-2">
-              <span class="min-w-0 flex-1 text-[11.5px]">{t("image.bg_model_hint")}</span>
-              <button onclick={() => app.install("bg-model")} disabled={installing || !bgTool?.canInstall} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
-                {#if installing}<LoaderCircle size={11} class="animate-spin" />{Math.round((app.installProgress["bg-model"] ?? 0) * 100)}%{:else}<Download size={11} />{t("picker.install")}{/if}
-              </button>
+        {#if ocrPick}<p class="text-[10.5px] text-muted">{t("image.ocr_area_hint")}</p>{/if}
+        {#if ocrText !== null}
+          {#if ocrText}
+            <textarea class="field !h-auto min-h-20 resize-y !py-1.5 text-[12px] leading-snug" rows="5" bind:value={ocrText} spellcheck="false"></textarea>
+            <div class="flex items-center justify-end gap-1.5">
+              <button onclick={() => (ocrText = null)} class="chip !h-6 !px-2.5 !text-[11px]">{t("image.ocr_clear")}</button>
+              <button onclick={copyOcr} class="chip !h-6 !gap-1 !px-2.5 !text-[11px]"><Copy size={12} />{t("image.ocr_copy")}</button>
             </div>
+          {:else}
+            <p class="text-[11px] text-muted">{t("image.ocr_empty")}</p>
           {/if}
-          <div class="seg seg-compact">
-            <button aria-pressed={bgFill === "transparent"} onclick={() => (bgFill = "transparent")} disabled={busy}>{t("image.bg_transparent")}</button>
-            <button aria-pressed={bgFill === "white"} onclick={() => (bgFill = "white")} disabled={busy}>{t("image.bg_white")}</button>
-            <button aria-pressed={bgFill === "custom"} onclick={() => (bgFill = "custom")} disabled={busy}>{t("image.bg_colour")}</button>
-          </div>
-          {#if bgFill === "custom"}
-            <div class="flex items-center gap-2">
-              <input type="color" bind:value={bgColor} aria-label={t("image.bg_colour_aria")} disabled={busy} style="width:34px;height:26px;padding:0;border:0;background:none;cursor:pointer" />
-              <input class="field tabular-nums" style="max-width:110px" bind:value={bgColor} spellcheck="false" aria-label={t("image.bg_hex")} disabled={busy} />
-            </div>
-          {/if}
-          <div>
-            <div class="mb-1 flex items-center justify-between text-[12px]"><span class="font-medium">{t("image.soft_edge")}</span><span class="badge-val">{feather === 0 ? t("common.off") : `${feather} px`}</span></div>
-            <input type="range" min="0" max="8" step="0.5" bind:value={feather} class="slider" style="--pct:{(feather / 8) * 100}%; --safe:100%" aria-label={t("image.soft_edge_aria")} disabled={busy} />
-          </div>
-          {#if bgErr}<p class="text-[10.5px] text-danger">{friendlyError(bgErr)}</p>{/if}
-          <p class="text-[10.5px] text-muted">{bgFill === "transparent" ? t("image.bg_applied_transparent", { format: outExt.toUpperCase() }) : t("image.bg_applied")}</p>
         {/if}
       </div>
     </section>
 
         </div>
       </div>
-      <p class="mt-3 px-1 text-[11px] text-muted">{t("image.saved_as")} <span class="tabular-nums">…-edited.{outExt}</span> {t("image.saved_hint")}</p>
     {/if}
     </div>
   </ToolLayout>
 {/if}
+
+<style>
+  .save-opt {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    color: var(--fg);
+  }
+  .save-opt:hover {
+    background: rgb(var(--acc-rgb) / 0.14);
+  }
+</style>

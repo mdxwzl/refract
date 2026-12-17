@@ -312,9 +312,13 @@ pub fn parse_color(s: &str) -> Result<[u8; 3]> {
     Ok([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
-/// Apply a whole edit set in order: flip, rotate, crop, resize, background removal.
+/// Apply a whole edit set in order: background removal (on the whole picture, so a later crop keeps the same cut-out
+/// the user saw), flip, rotate, crop, resize.
 pub fn apply(img: DynamicImage, e: &Edits) -> Result<DynamicImage> {
     let mut img = img;
+    if let Some(b) = &e.remove_bg {
+        img = remove_background(&img, b)?;
+    }
     if e.flip_h {
         img = img.fliph();
     }
@@ -329,9 +333,6 @@ pub fn apply(img: DynamicImage, e: &Edits) -> Result<DynamicImage> {
     }
     if let Some(s) = e.resize {
         img = resize(&img, s)?;
-    }
-    if let Some(b) = &e.remove_bg {
-        img = remove_background(&img, b)?;
     }
     Ok(img)
 }
