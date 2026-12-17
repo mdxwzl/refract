@@ -6,7 +6,7 @@
   import { formatBytes } from "./util";
 
   type Side = { path: string; bytes?: number | null };
-  let { original, result = null, onrevert, video = $bindable(null) }: { original: Side; result?: Side | null; onrevert?: () => void; video?: HTMLVideoElement | null } = $props();
+  let { original, result = null, onrevert, video = $bindable(null), compact = false }: { compact?: boolean; original: Side; result?: Side | null; onrevert?: () => void; video?: HTMLVideoElement | null } = $props();
 
   let which = $state<"original" | "result">("original");
   let src = $state("");
@@ -34,15 +34,15 @@
 </script>
 
 <div class="card overflow-hidden p-0">
-  <div class="pv-stage">
+  <div class="pv-stage" class:compact>
     {#if !src}
       <span></span>
     {:else if isImg}
-      <img {src} alt="" class="pv-media" draggable="false" />
+      <img {src} alt="" class="pv-media" class:compact draggable="false" />
     {:else if isVid}
       {#key src}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video bind:this={video} {src} controls preload="metadata" class="pv-media"></video>
+        <video bind:this={video} {src} controls preload="metadata" class="pv-media" class:compact></video>
       {/key}
     {/if}
   </div>
@@ -70,6 +70,13 @@
     min-height: 120px;
     max-height: 260px;
     background: color-mix(in srgb, #000 35%, var(--surface-2, #12161f));
+  }
+  .pv-stage.compact {
+    min-height: 90px;
+    max-height: 32vh;
+  }
+  .pv-media.compact {
+    max-height: 32vh;
   }
   .pv-media {
     display: block;

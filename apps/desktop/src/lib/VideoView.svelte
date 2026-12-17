@@ -197,7 +197,17 @@
 {#if !path}
   <ToolLayout><FilePick tool="video" /></ToolLayout>
 {:else}
-  <ToolLayout>
+  {#snippet hdr()}
+    <div class="mx-auto max-w-[640px] space-y-2">
+      <MediaPreview compact bind:video={pvVideo} original={{ path, bytes: info?.sizeBytes }} {result} onrevert={() => (result = null)} />
+      {#if mode === "clip" && info && !result && info.duration > 0}
+        <div class="card px-3 py-2.5">
+          <Trimline {path} duration={info.duration} video={pvVideo} start={trimS} end={trimE} disabled={!!busy} onchange={trimChange} />
+        </div>
+      {/if}
+    </div>
+  {/snippet}
+  <ToolLayout header={info && !error ? hdr : undefined}>
     {#snippet footer()}
       <OutputLoc />
       <RunStatus {busy} {progress} label={busy === "video.done.subs" && useWhisper ? t("video.listening") : t("common.working")} {last} oncancel={() => api.cancelJob(jobId)} />
@@ -211,15 +221,9 @@
       {:else if !info}
         <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
       {:else}
-        <MediaPreview bind:video={pvVideo} original={{ path, bytes: info.sizeBytes }} {result} onrevert={() => (result = null)} />
-        <div class="card px-3 py-2.5">
-          <div class="flex items-baseline justify-between gap-2">
-            <span class="text-[14px] font-medium tabular-nums">{dur(info.duration)}</span>
-            <span class="truncate text-[11.5px] text-muted">{info.width} × {info.height} · {formatBytes(info.sizeBytes)}</span>
-          </div>
-          <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span class="badge-val">{info.hasAudio ? t("video.has_sound") : t("video.no_sound")}</span>
-          </div>
+        <div class="flex items-baseline gap-2 px-1 text-[11.5px] text-muted">
+          <span class="text-[13px] font-medium tabular-nums text-fg">{dur(info.duration)}</span>
+          <span class="truncate">{info.width} × {info.height} · {formatBytes(info.sizeBytes)} · {info.hasAudio ? t("video.has_sound") : t("video.no_sound")}</span>
         </div>
 
         {#if app.status && !ffmpeg?.path}
@@ -234,9 +238,6 @@
 
         {#if mode === "clip"}
           <div class="card space-y-2.5 px-3 py-3">
-            {#if !result && info.duration > 0}
-              <Trimline {path} duration={info.duration} video={pvVideo} start={trimS} end={trimE} disabled={!!busy} onchange={trimChange} />
-            {/if}
             <div class="flex items-end gap-2">
               <div class="min-w-0 flex-1">
                 <label for="v-start" class="mb-1 block text-[12px] font-medium">{t("common.start")}</label>
