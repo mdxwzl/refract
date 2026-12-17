@@ -14,7 +14,7 @@
 </script>
 
 <div class="mx-auto flex w-full max-w-[560px] flex-col gap-3 pt-1">
-  <button class="stage relative flex w-full flex-col items-center px-4 pt-7 pb-6 text-center {app.dragging ? 'is-over' : ''}" onclick={() => app.browseFor(tool, def.filters)}>
+  <button style="min-height:min(300px,50vh)" class="stage relative flex w-full flex-col items-center justify-center px-4 pt-7 pb-6 text-center {app.dragging ? 'is-over' : ''}" onclick={() => app.browseFor(tool, def.filters)}>
     <span class="drop-icon !size-11 !rounded-[13px]"><Icon size={20} /></span>
     <span class="beam mt-4" aria-hidden="true"></span>
     <span class="mt-3.5 text-[16px] font-semibold tracking-[-0.02em]">{def.dropTitle}</span>
