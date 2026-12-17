@@ -2,5 +2,9 @@ import "@fontsource-variable/inter";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { initSegmented } from "./lib/segmented";
 
-export default mount(App, { target: document.getElementById("app")! });
+const instance = mount(App, { target: document.getElementById("app")! });
+initSegmented();
+
+export default instance;

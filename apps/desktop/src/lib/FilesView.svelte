@@ -55,7 +55,7 @@
         <div class="tool-grid stagger">
           {#each TOOLS as t (t.id)}
             {@const Icon = t.icon as any}
-            <button class="tool-tile" onclick={() => app.go(t.id)}>
+            <button class="tool-tile" data-tool={t.id} onclick={() => app.go(t.id)}>
               <span class="ti"><Icon size={16} /></span>
               <b>{t.label}</b>
               <small>{t.desc}</small>

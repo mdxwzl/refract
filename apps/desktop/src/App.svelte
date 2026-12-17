@@ -233,7 +233,7 @@
     {/if}
 
     {#key onboarded ? app.view + (app.sitesOpen ? "-sites" : "") : "welcome"}
-      <div class="view-in flex min-h-0 flex-1 flex-col">
+      <div class="view-in flex min-h-0 flex-1 flex-col" data-tool={app.view}>
         {#if !onboarded}
           <Welcome />
         {:else if app.view === "files"}

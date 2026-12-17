@@ -174,7 +174,7 @@
   {#if chips.length}
     <div class="row-actions">
       {#each chips as c (c.label)}
-        <button class="row-act" onclick={c.run} title={c.label} aria-label={c.label}><c.icon size={12} /><span class="lbl">{c.label}</span></button>
+        <button class="row-act" onclick={c.run} title={c.label} aria-label={c.label}><c.icon size={13} strokeWidth={2} /><span class="lbl">{c.label}</span></button>
       {/each}
     </div>
   {/if}
@@ -195,7 +195,7 @@
       bind:this={toBtn}
       onclick={pick}
       disabled={item.busy}
-      class="chip shrink-0 !gap-1 !pr-1.5 !pl-2.5 {item.to ? 'is-set font-mono !text-[11.5px] !font-semibold uppercase' : 'text-muted'}"
+      class="chip shrink-0 !gap-1 !pr-1.5 !pl-2.5 {item.to ? 'is-set font-mono !text-[11.5px] !font-semibold uppercase' : 'is-empty'}"
       aria-label={t("files.choose_target")}
       aria-haspopup="listbox"
     >

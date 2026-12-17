@@ -65,7 +65,11 @@
   --glow-1: rgb(var(--acc-rgb) / 0.14);
   --glow-2: rgb(var(--acc-rgb) / 0.05);
   --tint: transparent;
-  --grain: 0.1;
+  --grain: 0.14;
+  --seg-pill: #ffffff;
+  --seg-pill-ring: rgb(16 24 40 / 0.1);
+  --tc-mix: #000;
+  --tc-amt: 30%;
   color-scheme: light;
 }
 /* ---- tokens: dark (primary) ---- */
@@ -86,7 +90,11 @@
   --glow-1: rgb(var(--acc-rgb) / 0.17);
   --glow-2: rgb(var(--acc-rgb) / 0.05);
   --tint: rgb(var(--acc-rgb) / 0.035);
-  --grain: 0.12;
+  --grain: 0.2;
+  --seg-pill: rgb(255 255 255 / 0.1);
+  --seg-pill-ring: rgb(255 255 255 / 0.12);
+  --tc-mix: #000;
+  --tc-amt: 0%;
   color-scheme: dark;
 }
 
@@ -208,6 +216,9 @@ button:disabled {
   mix-blend-mode: soft-light;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.4 0 0 0 -0.35'/></filter><rect width='180' height='180' filter='url(%23n)'/></svg>");
   background-size: 180px 180px;
+  /* strongest in the top-left corner, thin out towards the right and bottom */
+  -webkit-mask-image: radial-gradient(130% 150% at 0% 0%, #000 0%, rgb(0 0 0 / 0.55) 38%, rgb(0 0 0 / 0.14) 100%);
+  mask-image: radial-gradient(130% 150% at 0% 0%, #000 0%, rgb(0 0 0 / 0.55) 38%, rgb(0 0 0 / 0.14) 100%);
 }
 @keyframes drift {
   to {
@@ -309,7 +320,7 @@ button:disabled {
   .stage {
     border-radius: 14px;
     background:
-      radial-gradient(70% 60% at 50% 30%, rgb(var(--acc-rgb) / 0.16), transparent 70%),
+      radial-gradient(70% 60% at 50% 30%, color-mix(in srgb, var(--tc) 16%, transparent), transparent 70%),
       radial-gradient(50% 40% at 70% 80%, rgb(var(--sp3-rgb) / 0.07), transparent 70%),
       var(--surface);
     box-shadow: inset 0 0 0 1px var(--border);
@@ -363,18 +374,31 @@ button:disabled {
   .recent > div + div {
     border-top: 1px solid var(--border);
   }
-  .drop-icon {
+  /* tool glyph: a tinted symbol on a faint surface with a hairline ring, one hue per tool (--tc) */
+  .drop-icon,
+  .tool-tile .ti {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
     border-radius: 10px;
-    color: #fff;
-    background: linear-gradient(160deg, var(--acc-hi), var(--acc-lo));
+    color: var(--tc-fg);
+    background: color-mix(in srgb, var(--tc) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 26%, transparent);
+    transition:
+      background-color 180ms,
+      box-shadow 180ms,
+      transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .drop-icon {
+    background:
+      radial-gradient(120% 120% at 30% 0%, color-mix(in srgb, var(--tc) 18%, transparent), transparent 70%),
+      color-mix(in srgb, var(--tc) 6%, transparent);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.25),
-      0 4px 14px -4px var(--accent-glow);
+      inset 0 0 0 1px color-mix(in srgb, var(--tc) 32%, transparent),
+      0 8px 28px -10px color-mix(in srgb, var(--tc) 55%, transparent);
   }
   .ico-btn {
     display: inline-flex;
@@ -395,8 +419,7 @@ button:disabled {
     background: var(--surface-2);
   }
   .ico-btn:active:not(:disabled),
-  .chip:active:not(:disabled),
-  .btn-primary:active:not(:disabled) {
+  .chip:active:not(:disabled) {
     transform: scale(0.96);
   }
   .ico-btn:disabled {
@@ -431,30 +454,50 @@ button:disabled {
     opacity: 0.55;
   }
   .btn-primary {
+    position: relative;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     height: 30px;
-    padding: 0 13px;
+    padding: 0 14px;
     border-radius: 9px;
     font-size: 12.5px;
     font-weight: 600;
+    letter-spacing: -0.005em;
     color: var(--accent-fg);
-    background: linear-gradient(180deg, var(--acc-hi), var(--acc-lo));
+    background: var(--accent);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.25),
-      0 4px 16px -6px var(--accent-glow);
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1),
+      0 1px 2px rgb(0 0 0 / 0.35);
     transition:
-      filter 140ms,
-      opacity 140ms,
-      transform 120ms;
+      background-color 160ms,
+      box-shadow 160ms,
+      opacity 160ms,
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .btn-primary:hover:not(:disabled) {
-    filter: brightness(1.08);
+    background: color-mix(in srgb, var(--accent) 90%, #fff);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.34),
+      inset 0 0 0 1px rgb(255 255 255 / 0.14),
+      0 6px 16px -6px var(--accent-glow);
+  }
+  .btn-primary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--accent) 92%, #000);
+    transform: translateY(0) scale(0.98);
+    transition-duration: 60ms;
   }
   .btn-primary:disabled {
-    opacity: 0.35;
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
+    opacity: 0.4;
+    background: color-mix(in srgb, var(--accent) 55%, var(--surface-2));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .btn-primary[aria-busy="true"]:disabled {
+    opacity: 0.75;
+    cursor: progress;
   }
   .search {
     display: flex;
@@ -536,40 +579,82 @@ button:disabled {
     text-transform: lowercase;
     letter-spacing: 0;
   }
+  /* segmented control: a pill slides to the selected option (positioned by segmented.ts) */
   .seg {
+    position: relative;
     display: flex;
-    padding: 2px;
+    padding: 3px;
     gap: 2px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--surface-2);
     box-shadow: inset 0 0 0 1px var(--border);
   }
+  .seg::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--seg-w, 0px);
+    height: var(--seg-h, 0px);
+    transform: translate(var(--seg-x, 0px), var(--seg-y, 0px));
+    border-radius: 7px;
+    background: var(--seg-pill);
+    box-shadow:
+      inset 0 0 0 1px var(--seg-pill-ring),
+      0 1px 2px rgb(0 0 0 / 0.22);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .seg.seg-on::before {
+    opacity: 1;
+  }
+  .seg.seg-anim::before {
+    transition:
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      width 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      height 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      opacity 140ms;
+  }
   .seg > button {
+    position: relative;
+    z-index: 1;
     flex: 1;
     min-width: 0;
-    height: 28px;
+    height: 24px;
     padding: 0 8px;
     white-space: nowrap;
     border-radius: 7px;
     font-size: 12px;
     font-weight: 500;
     color: var(--muted);
-    transition:
-      color 140ms,
-      background-color 140ms;
+    transition: color 200ms;
   }
   .seg-snug > button {
-    height: 26px;
+    height: 22px;
     padding: 0 6px;
   }
   .seg-compact {
-    gap: 3px;
+    gap: 2px;
   }
   .seg-compact > button {
     flex: 1 1 0;
-    height: auto;
-    padding: 4px 8px;
+    height: 24px;
+    padding: 0 8px;
     font-size: 11.5px;
+  }
+  .seg > button:hover:not(:disabled) {
+    color: var(--fg);
+  }
+  .seg > button:disabled {
+    opacity: 0.55;
+  }
+  .seg > button[aria-pressed="true"] {
+    color: var(--fg);
+  }
+  /* before the pill is measured (or when it can't be): the old static look */
+  .seg:not(.seg-on) > button[aria-pressed="true"] {
+    background: var(--seg-pill);
+    box-shadow: inset 0 0 0 1px var(--seg-pill-ring);
   }
   .paste-btn {
     align-self: stretch;
@@ -589,16 +674,6 @@ button:disabled {
   .paste-btn:hover {
     color: var(--fg);
     background: var(--surface-hover);
-  }
-  .seg > button:hover {
-    color: var(--fg);
-  }
-  .seg > button[aria-pressed="true"] {
-    color: var(--fg);
-    background: var(--surface-hover);
-    box-shadow:
-      inset 0 0 0 1px var(--border-strong),
-      0 1px 2px rgb(0 0 0 / 0.25);
   }
   /* accent swatches */
   .swatch {
@@ -657,8 +732,8 @@ button:disabled {
   .screen > button[aria-checked="true"] i {
     width: 16px;
     height: 9px;
-    background: linear-gradient(160deg, var(--acc-hi), var(--acc-lo));
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12) inset;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18) inset;
   }
   .screen > button:focus-visible {
     outline: 1.5px solid var(--accent);
@@ -680,7 +755,7 @@ button:disabled {
     height: 12px;
     background: transparent;
     cursor: pointer;
-    --fill: linear-gradient(90deg, var(--acc-lo), var(--acc-hi));
+    --fill: linear-gradient(90deg, var(--accent), var(--accent));
     /* opaque, so the full-width fill underneath doesn't shine through */
     --track: color-mix(in srgb, #ffffff 9%, #0a0b12);
   }
@@ -688,7 +763,7 @@ button:disabled {
     --track: color-mix(in srgb, #101828 12%, #ffffff);
   }
   .slider.is-risky {
-    --fill: linear-gradient(90deg, var(--acc-lo) 0, var(--acc-hi) var(--safe), #f87171 var(--safe), #ef4444 100%);
+    --fill: linear-gradient(90deg, var(--accent) 0, var(--accent) var(--safe), #f87171 var(--safe), #ef4444 100%);
   }
   .slider::-webkit-slider-runnable-track {
     height: 3px;
@@ -858,7 +933,7 @@ button:disabled {
   .meter > div {
     height: 100%;
     border-radius: 2px;
-    background: linear-gradient(90deg, var(--acc-lo), var(--accent) 60%, var(--sp3));
+    background: var(--accent);
     transition: width 150ms;
     position: relative;
     overflow: hidden;
@@ -1185,15 +1260,7 @@ button:disabled {
   transform: scale(0.97);
 }
 .tool-tile .ti {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
   margin-bottom: 6px;
-  border-radius: 9px;
-  color: var(--accent);
-  background: var(--accent-soft);
 }
 .tool-tile b {
   font-size: 12.5px;
@@ -1316,4 +1383,249 @@ button:disabled {
   .sidebar { padding-top: 6px; padding-bottom: 6px; }
   .nav-item { height: 29px; }
   .nav-sep { margin-block: 4px; }
+}
+
+/* ================= v0.5 polish ================= */
+
+/* ---- one hue per tool (data-tool on a view wrapper, a tile or a nav item) ---- */
+:root {
+  --tc: var(--accent);
+  --tc-fg: color-mix(in srgb, var(--tc) calc(100% - var(--tc-amt)), var(--tc-mix));
+}
+[data-tool="convert"] { --tc: var(--accent); }
+[data-tool="compress"] { --tc: #4ade80; }
+[data-tool="image"] { --tc: #60a5fa; }
+[data-tool="video"] { --tc: #fb7185; }
+[data-tool="audio"] { --tc: #fbbf24; }
+[data-tool="pdf"] { --tc: #fb923c; }
+[data-tool="subtitles"] { --tc: #22d3ee; }
+[data-tool="metadata"] { --tc: #e879f9; }
+[data-tool="download"] { --tc: var(--sp3); }
+[data-tool] { --tc-fg: color-mix(in srgb, var(--tc) calc(100% - var(--tc-amt)), var(--tc-mix)); }
+:root:not(.dark) [data-tool="compress"] { --tc: #22a85a; }
+:root:not(.dark) [data-tool="audio"] { --tc: #d99106; }
+:root:not(.dark) [data-tool="subtitles"] { --tc: #0ea5c4; }
+:root:not(.dark) [data-tool="image"] { --tc: #3b82f6; }
+
+.tool-tile:hover .ti {
+  background: color-mix(in srgb, var(--tc) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 45%, transparent);
+  transform: translateY(-1px);
+}
+.tool-tile:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 32%, transparent);
+}
+
+/* sidebar: tool glyphs carry their hue quietly, fully when active */
+.nav-item[data-tool] svg {
+  color: color-mix(in srgb, var(--tc-fg) 62%, var(--muted));
+  transition: color 160ms;
+}
+.nav-item[data-tool]:hover svg {
+  color: var(--tc-fg);
+}
+.nav-item.is-active[data-tool] {
+  background: color-mix(in srgb, var(--tc) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 24%, transparent);
+}
+.nav-item.is-active[data-tool] svg {
+  color: var(--tc-fg);
+}
+
+/* ---- brand: prism mark with a slow light sweep, refined wordmark, spectrum hairline ---- */
+.brand {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  margin-bottom: 8px;
+  cursor: default;
+}
+.brand .wordmark {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.035em;
+}
+.brand .wordmark span {
+  background-size: 220% 100%;
+  background-position: 0% 0;
+  transition: background-position 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.brand:hover .wordmark span {
+  background-position: 100% 0;
+}
+.brand .ver {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.7;
+}
+.brand-line {
+  height: 1px;
+  margin: 0 4px 8px;
+  background: linear-gradient(90deg, transparent, var(--sp1), var(--sp2), var(--sp3), transparent);
+  opacity: 0.4;
+  background-size: 200% 100%;
+  transition: opacity 300ms;
+}
+.sidebar:hover .brand-line {
+  opacity: 0.6;
+}
+.logo-sheen {
+  transform: translateX(-30px) skewX(-18deg);
+  animation: sheen 9s cubic-bezier(0.4, 0, 0.2, 1) 2s infinite;
+}
+.brand:hover .logo-sheen {
+  animation: sheen 1.1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes sheen {
+  0% { transform: translateX(-30px) skewX(-18deg); }
+  14%, 100% { transform: translateX(34px) skewX(-18deg); }
+}
+.logo-fan {
+  opacity: 0;
+  transition: opacity 400ms;
+}
+.brand:hover .logo-fan {
+  opacity: 1;
+}
+html.is-hidden .logo-sheen,
+html.is-hidden .ambient .g1,
+html.is-hidden .stage .float,
+html.is-hidden .stage .beam {
+  animation-play-state: paused;
+}
+
+/* ---- queue row: the hover actions fade in over the filename without a dark box ---- */
+.row-actions {
+  background: none;
+  padding-left: 22px;
+  gap: 4px;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px);
+  mask-image: linear-gradient(90deg, transparent, #000 20px);
+  transition: opacity 160ms;
+}
+.row-act {
+  background: color-mix(in srgb, var(--bg-row) 80%, var(--surface-2));
+  transition:
+    color 120ms,
+    box-shadow 120ms,
+    background-color 120ms,
+    transform 120ms;
+}
+.row-act:hover {
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+.row-act:active {
+  transform: scale(0.95);
+}
+.row-act svg {
+  flex-shrink: 0;
+}
+@container queue (min-width: 700px) {
+  .row-actions {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .row-act {
+    background: var(--surface-2);
+  }
+}
+/* "Convert to" with no target yet: readable, not disabled-looking */
+.chip.is-empty {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb) / 0.22);
+}
+.chip.is-empty:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb) / 0.5);
+}
+
+/* ---- transitions: small, fast, everywhere ---- */
+.chip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--surface-hover));
+}
+.chip {
+  transition:
+    box-shadow 160ms,
+    background-color 160ms,
+    color 160ms,
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.field {
+  transition:
+    box-shadow 160ms,
+    background-color 160ms;
+}
+.field:hover:not(:focus) {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.switch {
+  transition:
+    background-color 200ms,
+    box-shadow 200ms;
+}
+.switch span {
+  transition: transform 220ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.switch:active span {
+  width: 17px;
+}
+.switch[aria-checked="true"]:active span {
+  transform: translateX(11px);
+}
+.swatch {
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 160ms;
+}
+.kind,
+.item,
+.card,
+.recent {
+  transition:
+    background-color 160ms,
+    box-shadow 160ms;
+}
+.nav-item {
+  transition:
+    color 160ms,
+    background-color 160ms,
+    box-shadow 160ms,
+    transform 120ms;
+}
+.nav-item:active {
+  transform: scale(0.98);
+}
+.paste-btn,
+.strip {
+  transition:
+    color 160ms,
+    background-color 160ms,
+    border-color 160ms;
+}
+.slider::-webkit-slider-thumb {
+  transition:
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 140ms;
+}
+.toast {
+  animation: pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.view-in {
+  animation-duration: 220ms;
+}
+:root:not(.dark) .wordmark span,
+:root:not(.dark) .hero span {
+  background-image: linear-gradient(95deg, var(--base), var(--base2));
 }
