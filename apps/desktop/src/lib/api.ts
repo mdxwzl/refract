@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioPeaks, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
 
 export interface EditsBeforeBg {
   /** Clockwise degrees: 0, 90, 180, 270. */
@@ -40,6 +40,9 @@ export const api = {
   videoRun: (req: VideoRequest) => invoke<VideoDone>("video_run", { req }),
   audioInfo: (path: string) => invoke<AudioInfo>("audio_info", { path }),
   audioRun: (req: AudioRequest) => invoke<AudioDone>("audio_run", { req }),
+  audioPeaks: (id: string, path: string, buckets: number) => invoke<AudioPeaks>("audio_peaks", { id, path, buckets }),
+  audioAllow: (path: string) => invoke<void>("audio_allow", { path }),
+  audioPreview: (id: string, path: string) => invoke<string>("audio_preview", { id, path }),
   nameExample: (pattern: string, source: string, format: string) => invoke<string>("name_example", { pattern, source, format }),
   metaRead: (path: string) => invoke<Meta>("meta_read", { path }),
   metaWrite: (path: string, changes: MetaChanges) => invoke<void>("meta_write", { path, changes }),

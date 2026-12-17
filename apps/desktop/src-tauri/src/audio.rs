@@ -281,3 +281,154 @@ pub async fn audio_run(handle: AppHandle, state: State<'_, AppState>, req: Audio
     });
     task.await.map_err(|e| e.to_string())?
 }
+
+// ───────────────────────────── waveform and in-app playback ─────────────────────────────
+
+/// Sample rate the waveform is decoded at (mono, 16-bit): plenty for an overview, and small.
+const PEAK_RATE: u32 = 4000;
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Peaks {
+    duration: f64,
+    /// `[min0, max0, min1, max1, ...]` in -1..1, one pair per bucket.
+    peaks: Vec<f32>,
+}
+
+type PeakKey = (String, u64, u64, usize);
+
+fn peak_cache() -> &'static std::sync::Mutex<Vec<(PeakKey, Peaks)>> {
+    static C: std::sync::OnceLock<std::sync::Mutex<Vec<(PeakKey, Peaks)>>> = std::sync::OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+fn file_stamp(p: &Path) -> (u64, u64) {
+    let m = std::fs::metadata(p).ok();
+    let mtime = m
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    (mtime, m.map(|m| m.len()).unwrap_or(0))
+}
+
+fn ffmpeg_exe() -> CmdResult<PathBuf> {
+    refract_core::tools::find("ffmpeg").ok_or_else(|| "FFmpeg is not installed".to_string())
+}
+
+/// Reduce 16-bit mono PCM to `buckets` min/max pairs.
+fn bucketize(pcm: &[u8], buckets: usize) -> Vec<f32> {
+    let n = pcm.len() / 2;
+    let buckets = buckets.min(n).max(1);
+    let mut out = Vec::with_capacity(buckets * 2);
+    let sample = |i: usize| i16::from_le_bytes([pcm[i * 2], pcm[i * 2 + 1]]) as f32 / 32768.0;
+    for b in 0..buckets {
+        let from = b * n / buckets;
+        let to = ((b + 1) * n / buckets).max(from + 1).min(n);
+        let (mut lo, mut hi) = (0f32, 0f32);
+        for i in from..to {
+            let v = sample(i);
+            lo = lo.min(v);
+            hi = hi.max(v);
+        }
+        out.push((lo * 1000.0).round() / 1000.0);
+        out.push((hi * 1000.0).round() / 1000.0);
+    }
+    out
+}
+
+/// Waveform overview of an audio file (cached by path and modification time). `id` can be cancelled with `cancel_job`.
+#[tauri::command]
+pub async fn audio_peaks(state: State<'_, AppState>, id: String, path: String, buckets: usize) -> CmdResult<Peaks> {
+    let pool = state.pool.clone();
+    let token = pool.token(&id);
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let p = Path::new(&path);
+        let buckets = buckets.clamp(50, 8000);
+        let (mtime, len) = file_stamp(p);
+        let key: PeakKey = (path.clone(), mtime, len, buckets);
+        if let Some((_, v)) = peak_cache().lock().unwrap().iter().find(|(k, _)| *k == key) {
+            return Ok(v.clone());
+        }
+        let probed = at::probe_audio(p, &token).ok();
+        let mut cmd = refract_core::tools::command(&ffmpeg_exe()?);
+        cmd.args(["-v", "error", "-nostdin", "-i"]).arg(p).args([
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            &PEAK_RATE.to_string(),
+            "-f",
+            "s16le",
+            "-",
+        ]);
+        let out = refract_core::tools::run("FFmpeg", cmd, &token).map_err(|e| e.to_string())?;
+        let samples = out.stdout.len() / 2;
+        let duration = probed.and_then(|i| i.duration).unwrap_or(samples as f64 / PEAK_RATE as f64);
+        let v = Peaks { duration, peaks: bucketize(&out.stdout, buckets) };
+        let mut c = peak_cache().lock().unwrap();
+        c.retain(|(k, _)| *k != key);
+        c.push((key, v.clone()));
+        if c.len() > 24 {
+            c.remove(0);
+        }
+        Ok(v)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    pool.forget(&id);
+    r
+}
+
+/// Let the webview stream this file through the asset protocol (for the in-app player).
+#[tauri::command]
+pub fn audio_allow(handle: AppHandle, path: String) -> CmdResult<()> {
+    use tauri::Manager;
+    handle.asset_protocol_scope().allow_file(&path).map_err(|e| e.to_string())
+}
+
+/// A WAV copy the webview can always play (for formats it can't decode itself). Cached in the temp folder.
+#[tauri::command]
+pub async fn audio_preview(
+    handle: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> CmdResult<String> {
+    let pool = state.pool.clone();
+    let token = pool.token(&id);
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        use std::hash::{Hash, Hasher};
+        let p = Path::new(&path);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&path, file_stamp(p)).hash(&mut h);
+        let dir = std::env::temp_dir().join("refract-audio-preview");
+        let _ = std::fs::create_dir_all(&dir);
+        let out = dir.join(format!("{:016x}.wav", h.finish()));
+        if !out.exists() {
+            let part = out.with_extension("part.wav");
+            let mut cmd = refract_core::tools::command(&ffmpeg_exe()?);
+            cmd.args(["-v", "error", "-nostdin", "-y", "-i"])
+                .arg(p)
+                .args(["-map", "0:a:0", "-vn", "-c:a", "pcm_s16le"])
+                .arg(&part);
+            if let Err(e) = refract_core::tools::run("FFmpeg", cmd, &token) {
+                let _ = std::fs::remove_file(&part);
+                return Err(e.to_string());
+            }
+            std::fs::rename(&part, &out).map_err(|e| e.to_string())?;
+        }
+        Ok(s(&out))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    pool.forget(&id);
+    if let Ok(p) = &r {
+        use tauri::Manager;
+        handle.asset_protocol_scope().allow_file(p).map_err(|e| e.to_string())?;
+    }
+    r
+}

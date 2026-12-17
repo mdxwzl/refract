@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
-  import { Check, ChevronDown, FolderOpen } from "@lucide/svelte";
+  import { Check, ChevronDown, FolderOpen, X } from "@lucide/svelte";
   import CategoryIcon from "./CategoryIcon.svelte";
   import { app, type ToolId } from "./store.svelte";
   import { toolDef } from "./tools";
@@ -41,12 +41,15 @@
 </script>
 
 {#if label}
-  <div class="relative min-w-0">
+  <div class="relative flex min-w-0 items-center gap-0.5">
     <button class="file-chip" onclick={() => (open = !open)} aria-haspopup="menu" aria-expanded={open} title={path ?? ""}>
       <FolderOpen size={12} class="shrink-0 text-muted" />
       <span class="truncate" style="max-width:min(260px, 36vw)">{label}</span>
       <ChevronDown size={12} class="shrink-0 text-muted" />
     </button>
+    {#if tool !== "convert" && (path || (multi && app.subsFor.length))}
+      <button class="ico-btn shrink-0" onclick={() => app.closeTool(tool)} title={t("tool.close_file")} aria-label={t("tool.close_file")}><X size={13} /></button>
+    {/if}
     {#if open}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="fixed inset-0 z-30" onclick={() => (open = false)}></div>

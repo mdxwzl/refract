@@ -1,6 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
-  import { ArrowDown, ArrowUp, LoaderCircle } from "@lucide/svelte";
+  import { ArrowDown, ArrowUp, LoaderCircle, Redo2, Undo2 } from "@lucide/svelte";
+  import AudioPlayer from "./AudioPlayer.svelte";
   import { api } from "./api";
   import FilePick from "./FilePick.svelte";
   import OutputLoc from "./OutputLoc.svelte";
@@ -11,20 +12,50 @@
   import type { AudioDone, AudioInfo, AudioOp, AudioRequest } from "./types";
   import { basename, formatBytes } from "./util";
 
-  const path = $derived(app.audioFor ?? "");
+  /** the file picked in Files / the header chip */
+  const base = $derived(app.audioFor ?? "");
+  /**
+   * Every single-file result is saved as its own file and becomes the working file: the next edit applies on top of
+   * it. `versions[0]` is the original, `cur` the working version (undo / redo move it), `heard` what the player plays.
+   */
+  let versions = $state<string[]>([]);
+  let cur = $state(0);
+  let heard = $state(0);
+  const path = $derived(versions[cur] ?? base);
+  const shown = $derived(versions[heard] ?? path);
+  const editing = $derived(heard === cur);
 
   let info = $state<AudioInfo | null>(null);
   let error = $state("");
   let result = $state<AudioDone | null>(null);
+  let loadedBase = "";
   let loadedFor = "";
   $effect(() => {
-    const p = path;
-    if (!p || p === loadedFor) return;
-    loadedFor = p;
+    const b = base;
+    if (!b) {
+      loadedBase = "";
+      loadedFor = "";
+      versions = [];
+      info = null;
+      return;
+    }
+    if (b === loadedBase) return;
+    loadedBase = b;
+    versions = [b];
+    cur = 0;
+    heard = 0;
     info = null;
     error = "";
     result = null;
     last = [];
+    start = "";
+    end = "";
+  });
+  $effect(() => {
+    const p = path;
+    if (!p || p === loadedFor) return;
+    loadedFor = p;
+    error = "";
     api
       .audioInfo(p)
       .then((i) => {
@@ -89,6 +120,26 @@
       (!!start.trim() && !!end.trim() && toSec(end) <= toSec(start)) ||
       (total !== null && !!start.trim() && toSec(start) >= total),
   );
+  const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  /** m:ss.cc, seconds with at most two decimals */
+  const fmtT = (sec: number) => {
+    const cs = Math.round(sec * 100);
+    const m = Math.floor(cs / 6000);
+    const r = (cs - m * 6000) / 100;
+    return `${m}:${r < 10 ? "0" : ""}${r}`;
+  };
+  /** the trim range the handles show (kept in sync with the two text fields) */
+  const trimSel = $derived.by(() => {
+    if (total === null || total <= 0) return null;
+    const s = start.trim() && !badTime(start) ? clampN(toSec(start), 0, total) : 0;
+    const e = end.trim() && !badTime(end) ? clampN(toSec(end), 0, total) : total;
+    return e > s ? { start: s, end: e } : { start: Math.min(s, Math.max(0, total - 0.1)), end: total };
+  });
+  function setSel(s: number, e: number) {
+    if (total === null) return;
+    start = s < 0.005 ? "" : fmtT(s);
+    end = e > total - 0.005 ? "" : fmtT(e);
+  }
   const trimLen = $derived.by(() => {
     if (total === null || trimBad) return null;
     const s = start.trim() ? toSec(start) : 0;
@@ -149,6 +200,12 @@
   let everyMin = $state(10);
   const splitBad = $derived(!(num(everyMin) >= 1 / 60) || (total !== null && total <= everyMin * 60));
   const parts = $derived(total && !splitBad ? Math.ceil(total / (everyMin * 60)) : null);
+  const splitMarks = $derived.by(() => {
+    if (!total || splitBad || everyMin * 60 < total / 200) return [];
+    const m: number[] = [];
+    for (let t = everyMin * 60; t < total - 0.01; t += everyMin * 60) m.push(t);
+    return m;
+  });
 
   // Running job
   let busy = $state<string | null>(null);
@@ -173,10 +230,18 @@
     progress = 0;
     jobId = `audio-${Date.now()}`;
     result = null;
+    const single = req.op !== "join" && req.op !== "split";
     try {
       const r = await api.audioRun({ ...req, id: jobId, to: outFormat || undefined, outputDir: app.outDir(), overwrite: app.settings.overwrite } as AudioRequest);
       last = r.outputs;
       result = r;
+      if (single && r.outputs.length === 1) {
+        versions = [...versions.slice(0, cur + 1), r.outputs[0]];
+        cur = versions.length - 1;
+        heard = cur;
+        start = "";
+        end = "";
+      }
       app.addHistory({ kind: "convert", name, outputs: r.outputs, to: r.format, bytes: r.outputBytes ?? undefined });
       const l = r.loudness;
       app.toast("success", `${t(label)}: ${r.outputs.length > 1 ? t("common.file_count", { count: r.outputs.length }) : basename(r.outputs[0])}${l ? ` (${lufs(l.input)} → ${lufs(l.output)} LUFS)` : ""}`);
@@ -250,7 +315,22 @@
   </div>
 {/snippet}
 
-{#if !path}
+{#snippet extra()}
+  {#if versions.length > 1}
+    {#if cur > 0}
+      <div class="seg seg-compact" role="group" aria-label={t("audio.compare")}>
+        <button aria-pressed={heard === 0} onclick={() => (heard = 0)}>{t("audio.original")}</button>
+        <button aria-pressed={heard === cur} onclick={() => (heard = cur)}>{t("audio.result")}</button>
+      </div>
+    {/if}
+    <button class="chip" onclick={() => { cur -= 1; heard = cur; result = null; start = ""; end = ""; }} disabled={!!busy || cur === 0} title={t("audio.undo")} aria-label={t("audio.undo")}><Undo2 size={13} />{t("audio.undo")}</button>
+    {#if cur < versions.length - 1}
+      <button class="chip" onclick={() => { cur += 1; heard = cur; result = null; start = ""; end = ""; }} disabled={!!busy} title={t("audio.redo")} aria-label={t("audio.redo")}><Redo2 size={13} /></button>
+    {/if}
+  {/if}
+{/snippet}
+
+{#if !base}
   <ToolLayout><FilePick tool="audio" /></ToolLayout>
 {:else}
   <ToolLayout>
@@ -267,16 +347,35 @@
       {:else if !info}
         <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
       {:else}
-        <div class="card px-3 py-2.5">
-          <div class="flex items-baseline justify-between gap-2">
-            <span class="text-[14px] font-medium tabular-nums">{total !== null ? dur(total) : "–"}</span>
-            <span class="truncate text-[11.5px] text-muted" title={path}>{basename(path)} · {formatBytes(info.sizeBytes)}</span>
+        {#if mode !== "join"}
+          <div class="card space-y-2 px-3 py-2.5">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="min-w-0 truncate text-[12px] font-medium" title={shown}>{basename(shown)}</span>
+              {#if editing}
+                <span class="flex shrink-0 flex-wrap justify-end gap-1.5 text-[11px] text-muted">
+                  <span>{formatBytes(info.sizeBytes)}</span>
+                  <span>·</span>
+                  <span>{info.channels === 1 ? t("audio.mono") : info.channels === 2 ? t("audio.stereo") : t("audio.channels_n", { count: info.channels })}</span>
+                  <span>·</span>
+                  <span>{(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz</span>
+                </span>
+              {/if}
+            </div>
+            <AudioPlayer
+              path={shown}
+              sel={editing && mode === "trim" ? trimSel : null}
+              onsel={setSel}
+              fades={editing && mode === "fade" && total ? { fin: num(fadeIn) >= 0 ? fadeIn : 0, fout: num(fadeOut) >= 0 ? fadeOut : 0 } : null}
+              onfade={(a, b) => {
+                fadeIn = a;
+                fadeOut = b;
+              }}
+              marks={editing && mode === "split" ? splitMarks : []}
+              {extra}
+            />
+            {#if !editing}<p class="text-[11px] text-muted">{t("audio.listening_original")}</p>{/if}
           </div>
-          <div class="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span class="badge-val">{info.channels === 1 ? t("audio.mono") : info.channels === 2 ? t("audio.stereo") : t("audio.channels_n", { count: info.channels })}</span>
-            <span class="badge-val">{(info.sampleRate / 1000).toFixed(info.sampleRate % 1000 ? 1 : 0)} kHz</span>
-          </div>
-        </div>
+        {/if}
 
         {#if app.status && !ffmpeg?.path}
           <div class="warn text-[12px]">{t("audio.ffmpeg_needed")}</div>

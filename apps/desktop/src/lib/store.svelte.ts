@@ -590,21 +590,64 @@ class AppStore {
     if (this.compressFor === item.id) this.compressFor = null;
     this.subsFor = this.subsFor.filter((id) => id !== item.id);
     if (this.picker?.kind === "row" && this.picker.itemId === item.id) this.picker = null;
+    this.dropStale([item.path]);
+  }
+  /** Tools that work on a path (not a queue id) let go of files that are no longer in the queue. */
+  private dropStale(removed: string[]) {
+    const gone = (p: string | null) => !!p && removed.includes(p) && !this.items.some((i) => i.path === p);
+    if (gone(this.editFor)) this.editFor = null;
+    if (gone(this.pdfFor)) this.pdfFor = null;
+    if (gone(this.videoFor)) this.videoFor = null;
+    if (gone(this.audioFor)) this.audioFor = null;
+    if (gone(this.metaFor)) this.metaFor = null;
+  }
+  /** Close the file a tool works on (the x on the header chip); the tool shows its drop zone again. */
+  closeTool(tool: ToolId) {
+    switch (tool) {
+      case "compress":
+        this.compressFor = null;
+        break;
+      case "image":
+        this.editFor = null;
+        break;
+      case "video":
+        this.videoFor = null;
+        break;
+      case "audio":
+        this.audioFor = null;
+        break;
+      case "pdf":
+        this.pdfFor = null;
+        break;
+      case "metadata":
+        this.metaFor = null;
+        break;
+      case "subtitles":
+        this.subsFor = [];
+        break;
+      case "convert":
+        this.picker = null;
+        break;
+    }
   }
   clearFinished() {
-    for (const it of this.items.filter((i) => i.status === "done")) this.byId.delete(it.id);
+    const done = this.items.filter((i) => i.status === "done");
+    for (const it of done) this.byId.delete(it.id);
     this.items = this.items.filter((i) => i.status !== "done");
     if (!this.items.some((i) => i.id === this.compressFor)) this.compressFor = null;
     this.subsFor = this.subsFor.filter((id) => this.byId.has(id));
+    this.dropStale(done.map((i) => i.path));
   }
   clearAll() {
     this.cancelAll();
+    const all = this.items.map((i) => i.path);
     this.items = [];
     this.byId.clear();
     this.optionsFor = null;
     this.compressFor = null;
     this.subsFor = [];
     this.picker = null;
+    this.dropStale(all);
   }
 
   private fail(it: QueueItem, message: string, code: string) {

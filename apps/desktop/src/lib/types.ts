@@ -325,6 +325,11 @@ export interface AudioInfo {
   channels: number;
   sizeBytes: number;
 }
+export interface AudioPeaks {
+  duration: number;
+  /** min0, max0, min1, max1, ... in -1..1 */
+  peaks: number[];
+}
 export type AudioOp =
   | { op: "normalize"; input: string; target: string }
   | { op: "trim"; input: string; start?: string; end?: string }
