@@ -32,6 +32,7 @@ which.workspace = true
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 notify = "8"
+sys-locale = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"

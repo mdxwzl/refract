@@ -2,7 +2,9 @@
   import { ChevronRight } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import OutputLoc from "./OutputLoc.svelte";
   import PresetSave from "./PresetSave.svelte";
+  import ToolLayout from "./ToolLayout.svelte";
   import type { OptionSpec } from "./types";
   let engines = $state<{ id: string; name: string }[]>([]);
 
@@ -122,7 +124,13 @@
 {/snippet}
 
 {#if item}
-  <div class="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+  <ToolLayout>
+    {#snippet footer()}
+      <OutputLoc />
+      <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">{item.name} → {item.to?.toUpperCase()}</div>
+      <button class="btn-primary shrink-0" onclick={() => (app.optionsFor = null)}>Done</button>
+    {/snippet}
+    <div class="mx-auto max-w-[640px]">
     {#if hasQuality}
       <div class="seg mb-2">
         {#each [[null, "Balanced"], [60, "Small file"], [95, "Max quality"]] as [q, label] (label)}
@@ -169,5 +177,6 @@
       </button>
     {/if}
     <div class="mt-2"><PresetSave suggest="{item.format?.id.toUpperCase()} → {item.to?.toUpperCase()}" onsave={savePreset} /></div>
-  </div>
+    </div>
+  </ToolLayout>
 {/if}

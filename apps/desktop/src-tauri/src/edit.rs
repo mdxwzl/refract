@@ -7,6 +7,8 @@ use base64::Engine as _;
 use image::DynamicImage;
 use refract_native_media::edit::{self, BgOptions, Edits, Rect, ResizeSpec};
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex};
+
 use tauri::State;
 
 use crate::AppState;
@@ -179,4 +181,99 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The last decoded source image, so dragging the feather slider does not decode the file again.
+type Decoded = Option<(String, std::time::SystemTime, Arc<DynamicImage>)>;
+static DECODED: Mutex<Decoded> = Mutex::new(None);
+
+fn decoded(path: &str) -> Result<Arc<DynamicImage>, String> {
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
+    let mut slot = DECODED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((p, t, img)) = slot.as_ref()
+        && p == path
+        && *t == mtime
+    {
+        return Ok(img.clone());
+    }
+    let img = Arc::new(edit::open(Path::new(path)).map_err(|e| e.to_string())?);
+    *slot = Some((path.to_string(), mtime, img.clone()));
+    Ok(img)
+}
+
+/// Longest side of the background-removal preview.
+const BG_PREVIEW_SIDE: u32 = 640;
+
+/// Preview of the background removal: applies the pending geometric edits (flip, rotate, crop; a resize does not
+/// change how the result looks, so it is skipped) and removes the background on a copy of at most 640 px.
+/// Returns a PNG `data:` URL. Only the latest request matters: an older one still waiting is cancelled and errors
+/// with "superseded".
+#[tauri::command]
+pub async fn edit_bg_preview(
+    path: String,
+    edits_before_bg: Option<EditsBeforeBg>,
+    color: Option<String>,
+    feather: Option<f32>,
+) -> CmdResult<String> {
+    static RUNNING: Mutex<Option<refract_core::CancelToken>> = Mutex::new(None);
+    let token = refract_core::CancelToken::new();
+    if let Some(prev) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).replace(token.clone()) {
+        prev.cancel();
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let superseded = || "superseded".to_string();
+        let color = match color.as_deref().filter(|c| !c.is_empty()) {
+            Some(c) => Some(edit::parse_color(c).map_err(|e| e.to_string())?),
+            None => None,
+        };
+        let e = edits_before_bg.unwrap_or_default();
+        let edits = Edits {
+            flip_h: e.flip_h,
+            flip_v: e.flip_v,
+            rotate: e.rotate,
+            crop: e.crop.as_ref().map(|c| Rect { x: c.x, y: c.y, w: c.w, h: c.h }),
+            ..Default::default()
+        };
+        let src = decoded(&path)?;
+        if token.is_cancelled() {
+            return Err(superseded());
+        }
+        // Geometry first at full size (cheap; crop coordinates are in full-size pixels), then shrink.
+        let geo = if edits.is_empty() {
+            (*src).clone()
+        } else {
+            edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?
+        };
+        let small = if geo.width().max(geo.height()) > BG_PREVIEW_SIDE {
+            geo.thumbnail(BG_PREVIEW_SIDE, BG_PREVIEW_SIDE)
+        } else {
+            geo
+        };
+        if token.is_cancelled() {
+            return Err(superseded());
+        }
+        let opts = BgOptions { color, feather: feather.unwrap_or(0.0).max(0.0) };
+        let out = edit::remove_background_preview(&small, &opts, BG_PREVIEW_SIDE).map_err(|e| e.to_string())?;
+        if token.is_cancelled() {
+            return Err(superseded());
+        }
+        let mut buf = std::io::Cursor::new(Vec::new());
+        out.write_to(&mut buf, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(buf.into_inner())))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The geometric edits that come before the background step.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct EditsBeforeBg {
+    #[serde(default)]
+    rotate: u16,
+    #[serde(default)]
+    flip_h: bool,
+    #[serde(default)]
+    flip_v: bool,
+    crop: Option<CropRect>,
 }

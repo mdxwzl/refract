@@ -35,8 +35,10 @@ export const api = {
   metaStrip: (paths: string[], options?: StripOptions) => invoke<StripResult[]>("meta_strip", { paths, options }),
   setWatchRules: (rules: WatchRule[]) => invoke<void>("set_watch_rules", { rules }),
   thumbnail: (path: string) => invoke<string | null>("thumbnail", { path }),
-  /** Resize + anchor the window; resolves to the max logical height. */
-  fitWindow: (height: number, corner: string) => invoke<number>("fit_window", { height, corner }),
+  /** Anchor the window at a corner with a size (logical px); the first call shows it. */
+  placeWindow: (corner: string, width?: number, height?: number) => invoke<void>("place_window", { corner, width, height }),
+  /** Window theme (null = system) and the translucent background; resolves to "mica", "acrylic" or "none". */
+  setWindowLook: (translucent: boolean, theme: string | null) => invoke<string>("set_window_look", { translucent, theme }),
   initialFiles: () => invoke<string[]>("initial_files"),
   urlInfo: (url: string) => invoke<UrlInfo>("url_info", { url }),
   downloadUrl: (id: string, url: string, kind: DownloadKind, quality: string | null, outputDir: string | null, extra?: DownloadExtra) =>

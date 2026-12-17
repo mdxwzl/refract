@@ -111,3 +111,7 @@ export function relativeTime(at: number, now = Date.now()): string {
   if (d < 30) return `${d} d ago`;
   return new Date(at).toLocaleDateString();
 }
+
+/** Formats the image editor can decode and write back (vector and exotic formats are left out). */
+export const editableImage = (id: string) =>
+  ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "tif", "avif", "heic", "qoi", "tga", "ico"].includes(id);

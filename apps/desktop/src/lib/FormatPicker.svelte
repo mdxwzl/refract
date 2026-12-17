@@ -6,7 +6,8 @@
   import type { Preset, TargetInfo } from "./types";
   import { categoryLabel, fuzzy } from "./util";
 
-  const picker = $derived(app.picker);
+  /** no row chosen = all queued files */
+  const picker = $derived(app.picker ?? ({ kind: "all" } as NonNullable<typeof app.picker>));
   let targets = $state<TargetInfo[]>([]);
   let loading = $state(true);
   let query = $state("");
@@ -113,8 +114,8 @@
   });
 
   function close() {
-    app.picker = null;
     query = "";
+    app.go("files");
   }
   function choose(t: TargetInfo) {
     if (!t.ready) {
@@ -140,7 +141,7 @@
 </script>
 
 {#if picker}
-  <div class="flex flex-col px-3 pb-3">
+  <div class="flex min-h-0 flex-1 flex-col px-4 pb-3">
     <div class="search">
       <Search size={14} class="shrink-0 text-muted" />
       <input
@@ -160,7 +161,7 @@
         {/each}
       </div>
     {/if}
-    <div bind:this={listEl} class="-mx-1 mt-1 h-[340px] overflow-y-auto px-1" role="listbox" aria-label="Target formats">
+    <div bind:this={listEl} class="-mx-1 mt-1 min-h-0 flex-1 overflow-y-auto px-1" role="listbox" aria-label="Target formats">
       {#if loading}
         <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={14} class="animate-spin" />Loading…</div>
       {:else if !flat.length}

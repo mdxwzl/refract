@@ -155,6 +155,11 @@ export interface Settings {
   checkUpdates?: boolean;
   /** epoch ms of the last update check */
   lastUpdateCheck?: number;
+  /** Mica / Acrylic window background (default on) */
+  translucent?: boolean;
+  /** remembered window size (logical px) */
+  winW?: number;
+  winH?: number;
 }
 export type Corner =
   | "top-left"

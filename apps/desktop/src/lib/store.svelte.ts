@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "./api";
-import { basename } from "./util";
+import { basename, editableImage } from "./util";
 import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
@@ -81,30 +81,37 @@ function load<T>(key: string, fallback: T): T {
 }
 
 export type MenuItem =
-  | { label: string; icon?: unknown; run: () => void; danger?: boolean; disabled?: boolean }
+  | { label: string; icon?: unknown; run: () => void; danger?: boolean; disabled?: boolean; submenu?: MenuItem[] }
   | { separator: true };
 export type MenuState = { x: number; y: number; items: MenuItem[] } | null;
 
-export type PickerState = { kind: "row"; itemId: string; rect: DOMRect } | { kind: "all"; rect: DOMRect } | null;
+export type PickerState = { kind: "row"; itemId: string; rect?: DOMRect } | { kind: "all"; rect?: DOMRect } | null;
+
+/** the pages of the sidebar */
+export type ViewId = "files" | "download" | "convert" | "compress" | "image" | "video" | "pdf" | "subtitles" | "metadata" | "history" | "settings";
+/** the tools (a view that works on a chosen file) */
+export type ToolId = "convert" | "compress" | "image" | "video" | "pdf" | "subtitles" | "metadata";
+export const TOOL_IDS: ToolId[] = ["convert", "compress", "image", "video", "pdf", "subtitles", "metadata"];
 
 class AppStore {
   items = $state<QueueItem[]>([]);
   settings = $state<Settings>(load("refract.settings", DEFAULTS));
   recent = $state<string[]>(load("refract.recent", { v: [] as string[] }).v);
   history = $state<HistoryEntry[]>(load("refract.history", { v: [] as HistoryEntry[] }).v);
-  historyOpen = $state(false);
-  /** history was opened from settings, so Back returns there */
-  historyFromSettings = false;
+  /** the page shown in the content area */
+  view = $state<ViewId>("files");
   toasts = $state<Toast[]>([]);
   dragging = $state(false);
   adding = $state(false);
   picker = $state.raw<PickerState>(null);
   menu = $state.raw<MenuState>(null);
-  settingsOpen = $state(false);
   paletteOpen = $state(false);
+  /** queue item the options sub-view (of Files) is open for */
   optionsFor = $state<string | null>(null);
-  downloadOpen = $state(false);
+  /** supported-sites sub-view (of Download) */
   sitesOpen = $state(false);
+  /** queue items the Subtitles tool works on */
+  subsFor = $state<string[]>([]);
   /** newer Refract release found on GitHub */
   appUpdate = $state<AppUpdate | null>(null);
   updateBannerHidden = $state(false);
@@ -133,8 +140,6 @@ class AppStore {
   installProgress = $state<Record<string, number>>({});
   /** bumped when tools change so cached targets are reloaded */
   toolsVersion = $state(0);
-  /** max logical window height reported by the shell; the list scrolls past it */
-  maxH = $state(640);
 
   private targetCache = new Map<string, Promise<TargetInfo[]>>();
   private targetsDone = new Map<string, TargetInfo[]>();
@@ -142,6 +147,114 @@ class AppStore {
   private batchOk = 0;
   private batchFail = 0;
   private byId = new Map<string, QueueItem>();
+
+  /** Switch page; sub-views and overlays are closed. */
+  go(v: ViewId) {
+    this.view = v;
+    this.picker = null;
+    this.optionsFor = null;
+    this.sitesOpen = false;
+    this.paletteOpen = false;
+    this.menu = null;
+  }
+  /** Queue files a tool can work on. */
+  toolItems(tool: ToolId): QueueItem[] {
+    return this.items.filter((i) => {
+      const f = i.format;
+      if (!f || i.busy) return false;
+      switch (tool) {
+        case "convert":
+        case "metadata":
+          return true;
+        case "compress":
+          return compressible(f.id);
+        case "image":
+          return f.category === "image" && editableImage(f.id);
+        case "video":
+          return f.category === "video";
+        case "pdf":
+          return f.id === "pdf";
+        case "subtitles":
+          return f.category === "audio" || f.category === "video";
+      }
+    });
+  }
+  /** Path the tool currently works on (the queue file for compress, the chosen file otherwise). */
+  toolPath(tool: ToolId): string | null {
+    switch (tool) {
+      case "compress":
+        return this.items.find((i) => i.id === this.compressFor)?.path ?? null;
+      case "image":
+        return this.editFor;
+      case "video":
+        return this.videoFor;
+      case "pdf":
+        return this.pdfFor;
+      case "metadata":
+        return this.metaFor;
+      case "subtitles":
+        return this.subItems[0]?.path ?? null;
+      case "convert":
+        return this.picker?.kind === "row" ? (this.items.find((i) => i.id === (this.picker as { itemId: string }).itemId)?.path ?? null) : null;
+    }
+  }
+  get subItems(): QueueItem[] {
+    return this.subsFor.map((id) => this.byId.get(id)).filter((i): i is QueueItem => !!i);
+  }
+  /** Work on a queue file in a tool (opens the tool's page). */
+  openTool(tool: ToolId, item: QueueItem) {
+    this.go(tool);
+    switch (tool) {
+      case "convert":
+        this.picker = { kind: "row", itemId: item.id };
+        break;
+      case "compress":
+        this.compressFor = item.id;
+        break;
+      case "image":
+        this.editFor = item.path;
+        break;
+      case "video":
+        this.videoFor = item.path;
+        break;
+      case "pdf":
+        this.pdfFor = item.path;
+        break;
+      case "metadata":
+        this.metaFor = item.path;
+        break;
+      case "subtitles":
+        this.subsFor = [item.id];
+        break;
+    }
+  }
+  /** The convert page for every queued file ("All to…"). */
+  openConvertAll() {
+    this.go("convert");
+    this.picker = { kind: "all" };
+  }
+  /** After files were added by the user: a tool page that was waiting for a file picks the first fitting one. */
+  autoSelect(added: QueueItem[]) {
+    const tool = this.view as ToolId;
+    if (!TOOL_IDS.includes(tool) || tool === "convert") return;
+    if (this.toolPath(tool) && tool !== "subtitles") return;
+    const fit = added.filter((a) => this.toolItems(tool).includes(a));
+    if (!fit.length) {
+      if (added.length) this.toast("info", "None of those files fit this tool");
+      return;
+    }
+    if (tool === "subtitles") this.subsFor = [...new Set([...this.subsFor, ...fit.map((f) => f.id)])];
+    else this.openTool(tool, fit[0]);
+  }
+  async addAndSelect(paths: string[]) {
+    this.autoSelect(await this.addPaths(paths));
+  }
+  /** Open the file dialog and select the result in a tool. */
+  async browseFor(tool: ToolId, filters?: { name: string; extensions: string[] }[]) {
+    const r = await openDialog({ multiple: tool === "subtitles", title: "Choose a file", filters });
+    if (!r) return;
+    await this.addAndSelect(Array.isArray(r) ? r : [r]);
+  }
 
   get runnableCount() {
     return this.items.filter((i) => i.runnable).length;
@@ -237,7 +350,7 @@ class AppStore {
     const added = await this.addPaths(Array.isArray(r) ? r : [r]);
     if (!opts.compress) return;
     const first = added[0];
-    if (first?.format && compressible(first.format.id)) this.compressFor = first.id;
+    if (first?.format && compressible(first.format.id)) this.openTool("compress", first);
     else if (first) this.toast("info", "This file type can't be compressed");
   }
   async browseFolder() {
@@ -464,16 +577,24 @@ class AppStore {
     this.items = this.items.filter((i) => i !== item);
     this.byId.delete(item.id);
     if (this.optionsFor === item.id) this.optionsFor = null;
+    if (this.compressFor === item.id) this.compressFor = null;
+    this.subsFor = this.subsFor.filter((id) => id !== item.id);
+    if (this.picker?.kind === "row" && this.picker.itemId === item.id) this.picker = null;
   }
   clearFinished() {
     for (const it of this.items.filter((i) => i.status === "done")) this.byId.delete(it.id);
     this.items = this.items.filter((i) => i.status !== "done");
+    if (!this.items.some((i) => i.id === this.compressFor)) this.compressFor = null;
+    this.subsFor = this.subsFor.filter((id) => this.byId.has(id));
   }
   clearAll() {
     this.cancelAll();
     this.items = [];
     this.byId.clear();
     this.optionsFor = null;
+    this.compressFor = null;
+    this.subsFor = [];
+    this.picker = null;
   }
 
   private fail(it: QueueItem, message: string, code: string) {
@@ -591,7 +712,7 @@ class AppStore {
     try {
       const paths = await api.clipboardFiles();
       if (paths.length) {
-        await this.addPaths(paths);
+        await this.addAndSelect(paths);
         return;
       }
       const img = files.find((f) => f.type.startsWith("image/"));
@@ -607,7 +728,7 @@ class AppStore {
       const p = (n: number) => String(n).padStart(2, "0");
       const name = `clipboard-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`;
       const path = await api.saveClipboardImage(new Uint8Array(await blob.arrayBuffer()), name);
-      await this.addPaths([path]);
+      await this.addAndSelect([path]);
     } catch (e) {
       this.toast("error", `Could not paste: ${e}`);
     }
@@ -615,7 +736,7 @@ class AppStore {
 
   /** Open the Edit image view for an image file. */
   openImageEdit(path: string) {
-    this.picker = null;
+    this.go("image");
     this.editFor = path;
   }
   /** Swap a queue file for an edited copy (the edited file takes its place at the end of the queue). */
@@ -626,7 +747,7 @@ class AppStore {
   }
   /** Open the Video tools view for a video. */
   openVideoTools(path: string) {
-    this.picker = null;
+    this.go("video");
     this.videoFor = path;
   }
   /** Queue videos, in queue order (what Join combines). */
@@ -662,7 +783,7 @@ class AppStore {
   }
   /** Open the PDF tools view for a PDF. */
   openPdfTools(path: string) {
-    this.picker = null;
+    this.go("pdf");
     this.pdfFor = path;
   }
   /** Queue files that can become pages of a merged PDF (PDFs and images), in queue order. */
@@ -688,7 +809,7 @@ class AppStore {
 
   /** Open the metadata view for a file (edited in place). */
   openMetadata(path: string) {
-    this.picker = null;
+    this.go("metadata");
     this.metaFor = path;
   }
   /** Remove metadata (or only the location) from a file right away. Resolves to what was removed. */
@@ -843,12 +964,12 @@ class AppStore {
       else if (p.type === "leave") this.dragging = false;
       else if (p.type === "drop") {
         this.dragging = false;
-        this.addPaths(p.paths);
+        void this.addAndSelect(p.paths);
       }
     });
     await listen<{ path: string; to: string }>("watch-file", (e) => this.watchedFile(e.payload.path, e.payload.to));
     if (this.settings.watchRules?.some((r) => r.enabled)) this.syncWatch();
-    await listen<string[]>("open-files", (e) => this.addPaths(e.payload));
+    await listen<string[]>("open-files", (e) => this.addAndSelect(e.payload));
     if (this.settings.shortcut) api.setShortcut(this.settings.shortcut).catch((e) => this.toast("error", String(e)));
     this.refreshStatus();
     setTimeout(() => this.maybeCheckAppUpdate(), 4000);

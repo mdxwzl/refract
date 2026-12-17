@@ -1,6 +1,10 @@
 <script lang="ts">
   import { Crop, Download, ExternalLink, FlipHorizontal2, FlipVertical2, FolderOpen, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, Sparkles, X } from "@lucide/svelte";
   import { api } from "./api";
+  import FilePick from "./FilePick.svelte";
+  import OutputLoc from "./OutputLoc.svelte";
+  import RunStatus from "./RunStatus.svelte";
+  import ToolLayout from "./ToolLayout.svelte";
   import { app } from "./store.svelte";
   import type { EditRequest, EditPreview, EditResize } from "./types";
   import { basename, formatBytes } from "./util";
@@ -51,8 +55,12 @@
   }
 
   // ---- preview geometry (display pixels)
-  const BW = 392;
-  const BH = 250;
+  let innerH = $state(560);
+  let frameW = $state(400);
+  /** side by side (preview left, controls right) when the body is wide enough; the frame follows the window */
+  let wide = $state(false);
+  const BW = $derived(Math.max(120, frameW - 12));
+  const BH = $derived(wide ? Math.max(200, Math.min(620, innerH - 48 - 52 - 100)) : Math.max(180, Math.min(340, Math.round(innerH * 0.4))));
   const scale = $derived(Math.min(BW / tw, BH / th, 3));
   const dispW = $derived(Math.max(1, Math.round(tw * scale)));
   const dispH = $derived(Math.max(1, Math.round(th * scale)));
@@ -72,6 +80,16 @@
   let crop = $state<R | null>(null);
   const ratio = $derived(ASPECTS.find((a) => a.id === aspect)?.r ?? null);
   const MIN = 14;
+  // the preview changed size (window resized): keep the crop frame on the same part of the picture
+  let prevDisp = 0;
+  $effect.pre(() => {
+    const w = dispW;
+    if (prevDisp && w !== prevDisp && crop) {
+      const k = w / prevDisp;
+      crop = { x: crop.x * k, y: crop.y * k, w: crop.w * k, h: crop.h * k };
+    }
+    prevDisp = w;
+  });
 
   function geometryChanged() {
     crop = null;
@@ -269,6 +287,7 @@
       if (replace) {
         await app.replaceInQueue(path, r.output);
         app.editFor = null;
+        app.go("files");
       }
     } catch (e) {
       app.toast("error", String(e));
@@ -276,18 +295,48 @@
       busy = false;
     }
   }
-  const fail = (e: unknown) => app.toast("error", String(e));
+  let bodyW = $state(0);
+  $effect(() => {
+    wide = bodyW >= 560;
+  });
   const checker = "background-color:#2a2f3a;background-image:conic-gradient(#343a47 25%,transparent 0 50%,#343a47 0 75%,transparent 0);background-size:14px 14px";
 </script>
 
-<div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3" style="max-height:520px">
-  {#if error}
-    <div class="warn text-[12px] text-danger">{error}</div>
-  {:else if !preview}
-    <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
-  {:else}
+<svelte:window bind:innerHeight={innerH} />
+
+{#if !path}
+  <ToolLayout><FilePick tool="image" /></ToolLayout>
+{:else}
+  <ToolLayout>
+    {#snippet footer()}
+      <OutputLoc />
+      {#if busy}
+        <RunStatus busy={bgOn ? "Removing" : "Saving"} progress={-1} label={bgOn ? "Removing background…" : "Saving…"} />
+      {:else if done}
+        <RunStatus last={[done.output]} />
+      {:else}
+        <div class="min-w-0 flex-1 truncate text-[12px] text-muted" title={pending ? summary : ""}>{pending ? summary : "No changes yet"}</div>
+      {/if}
+      <label class="hidden shrink-0 cursor-pointer items-center gap-1.5 text-[11.5px] text-muted sm:flex" title="Swap the original in Files for the edited copy">
+        <input type="checkbox" bind:checked={replace} disabled={busy} /> Replace in Files
+      </label>
+      {#if pending}
+        <button onclick={() => { resetAll(); done = null; }} disabled={busy} class="chip shrink-0">Reset</button>
+      {/if}
+      <button onclick={save} disabled={busy || !pending || (bgOn && !modelReady)} class="btn-primary shrink-0" title="Saves {basename(path).replace(/\.[^.]+$/, '')}-edited.{outExt}">
+        {#if busy}<LoaderCircle size={14} class="animate-spin" />{bgOn ? "Removing…" : "Saving…"}{:else}<Save size={14} />Save{/if}
+      </button>
+    {/snippet}
+    <div bind:clientWidth={bodyW}>
+    {#if error}
+      <div class="warn text-[12px] text-danger">{error}</div>
+    {:else if !preview}
+      <div class="flex h-24 items-center justify-center text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
+    {:else}
+      <div class="split">
+        <div class="split-pin min-w-0">
     <div class="card p-1.5">
-      <div class="flex items-center justify-center" style="height:{BH}px;{checker};border-radius:8px">
+      <div bind:clientWidth={frameW} class="flex items-center justify-center" style="height:{BH}px;{checker};border-radius:8px">
         <div bind:this={wrapEl} class="relative select-none overflow-hidden" style="width:{dispW}px;height:{dispH}px;touch-action:none">
           <img
             src={preview.dataUrl}
@@ -330,6 +379,8 @@
       </div>
     </div>
 
+        </div>
+        <div class="min-w-0 space-y-2.5">
     <section>
       <h3 class="sect">Rotate & flip</h3>
       <div class="card px-3 py-2.5">
@@ -427,34 +478,10 @@
       </div>
     </section>
 
-    {#if done}
-      <div class="card flex items-center gap-2 px-3 py-2 text-[12px]">
-        <span class="min-w-0 flex-1 truncate" title={done.output}>{basename(done.output)} <span class="text-muted tabular-nums">· {done.width}×{done.height} · {formatBytes(done.bytes)}</span></span>
-        <button onclick={() => api.openPath(done!.output).catch(fail)} class="chip"><ExternalLink size={12} />Open</button>
-        <button onclick={() => api.revealPath(done!.output).catch(fail)} class="chip"><FolderOpen size={12} />Show</button>
+        </div>
       </div>
+      <p class="mt-3 px-1 text-[11px] text-muted">Saved as <span class="tabular-nums">…-edited.{outExt}</span> next to the original; the file itself is never changed.</p>
     {/if}
-
-    <div class="card flex items-center gap-2 px-3 py-2.5">
-      <div class="min-w-0 flex-1">
-        <div class="text-[11.5px] font-medium leading-tight">{pending ? summary : "No changes yet"}</div>
-        <label class="mt-0.5 flex cursor-pointer items-center gap-1.5 text-[11px] text-muted">
-          <input type="checkbox" bind:checked={replace} disabled={busy} /> Replace in queue
-        </label>
-      </div>
-      {#if pending}
-        <button
-          onclick={() => {
-            resetAll();
-            done = null;
-          }}
-          disabled={busy}
-          class="chip">Reset</button>
-      {/if}
-      <button onclick={save} disabled={busy || !pending || (bgOn && !modelReady)} class="btn-primary shrink-0" title="Saves {basename(path).replace(/\.[^.]+$/, '')}-edited.{outExt}">
-        {#if busy}<LoaderCircle size={14} class="animate-spin" />{bgOn ? "Removing…" : "Saving…"}{:else}<Save size={14} />Save{/if}
-      </button>
     </div>
-    <p class="px-1 text-[11px] text-muted">Saved as <span class="tabular-nums">…-edited.{outExt}</span> next to the original; the file itself is never changed.</p>
-  {/if}
-</div>
+  </ToolLayout>
+{/if}

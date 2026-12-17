@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Copy, FolderOpen, Search, Trash2, Download, RefreshCw, Upload } from "@lucide/svelte";
   import { api } from "./api";
+  import ToolLayout from "./ToolLayout.svelte";
   import { app } from "./store.svelte";
   import { historyMenu } from "./menus";
   import { dragOut } from "./dragout";
@@ -30,15 +31,20 @@
   const missing = (p: string) => exists[p] === false;
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
-  <div class="flex items-center gap-1.5">
-    <div class="search min-w-0 flex-1">
-      <Search size={14} class="shrink-0 text-muted" />
-      <input bind:value={query} placeholder="Search history…" aria-label="Search history" class="w-full bg-transparent outline-none placeholder:text-muted" />
+<ToolLayout>
+  {#snippet header()}
+    <div class="mx-auto max-w-[760px]">
+      <div class="search">
+        <Search size={14} class="shrink-0 text-muted" />
+        <input bind:value={query} placeholder="Search history…" aria-label="Search history" class="w-full bg-transparent outline-none placeholder:text-muted" />
+      </div>
     </div>
+  {/snippet}
+  {#snippet footer()}
+    <div class="min-w-0 flex-1 truncate text-[12px] text-muted">{app.history.length} finished {app.history.length === 1 ? "file" : "files"}{query.trim() ? ` · ${shown.length} shown` : ""}</div>
     <button onclick={() => app.clearHistory()} disabled={!app.history.length} class="chip shrink-0 !gap-1"><Trash2 size={12} />Clear history</button>
-  </div>
-  <div class="-mx-1 mt-1.5 h-[300px] overflow-y-auto px-1">
+  {/snippet}
+  <div class="mx-auto max-w-[760px]">
     {#each shown as h (h.id)}
       {@const out = h.outputs[0]}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -58,4 +64,4 @@
       <div class="py-8 text-center text-muted">{app.history.length ? "No matches" : "Nothing here yet"}</div>
     {/each}
   </div>
-</div>
+</ToolLayout>

@@ -2,12 +2,14 @@
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import OutputLoc from "./OutputLoc.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
+  import ToolLayout from "./ToolLayout.svelte";
   import { X } from "@lucide/svelte";
   import { PALETTES } from "./palettes";
 
   $effect(() => {
-    if (app.settingsOpen) app.refreshStatus();
+    app.refreshStatus();
   });
   function save() {
     app.persist();
@@ -72,12 +74,12 @@
   let watchTo = $state("pdf");
   let formatGroups = $state<{ label: string; ids: string[] }[]>([]);
   $effect(() => {
-    if (app.settingsOpen && !formatGroups.length)
+    if (!formatGroups.length)
       api.listFormats().then((g) => (formatGroups = g.map((c) => ({ label: c.label, ids: c.formats.map((f) => f.id) })))).catch(() => {});
   });
   let explorer = $state(false);
   $effect(() => {
-    if (app.settingsOpen) api.explorerMenuEnabled().then((v) => (explorer = v)).catch(() => {});
+    api.explorerMenuEnabled().then((v) => (explorer = v)).catch(() => {});
   });
   async function toggleExplorer() {
     const want = !explorer;
@@ -105,8 +107,18 @@
   const risky = $derived(jobs > SAFE_JOBS);
 </script>
 
-{#if app.settingsOpen}
-  <div class="stagger min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3" style="max-height:500px">
+<ToolLayout>
+  {#snippet footer()}
+    <OutputLoc />
+    <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">
+      Refract {app.status?.version ?? ""}{#if app.appUpdate} · {app.appUpdate.version} is available{/if}
+    </div>
+    {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip shrink-0">View release</button>{/if}
+    <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="btn-primary shrink-0">
+      {#if app.checkingUpdate}<LoaderCircle size={13} class="animate-spin" />Checking…{:else}<RefreshCw size={13} />Check for updates{/if}
+    </button>
+  {/snippet}
+  <div class="stagger mx-auto max-w-[680px] space-y-3">
     <section>
       <h3 class="sect">Appearance</h3>
       <div class="card divide-y divide-line">
@@ -119,6 +131,18 @@
               </button>
             {/each}
           </div>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>Translucent window</div>
+            <div class="text-[11px] text-muted">Lets the desktop shine through (Windows 11 Mica)</div>
+          </div>
+          <button
+            role="switch"
+            aria-checked={app.settings.translucent !== false}
+            aria-label="Translucent window"
+            onclick={() => { app.settings.translucent = app.settings.translucent === false; save(); }}
+            class="switch shrink-0"><span></span></button>
         </div>
         <div class="row">
           <span>Accent</span>
@@ -258,7 +282,7 @@
             <div>History</div>
             <div class="text-[11px] text-muted">{app.history.length} finished {app.history.length === 1 ? "file" : "files"}</div>
           </div>
-          <button onclick={() => { app.historyFromSettings = true; app.settingsOpen = false; app.historyOpen = true; }} class="chip shrink-0">Open</button>
+          <button onclick={() => app.go("history")} class="chip shrink-0">Open</button>
         </div>
         <div class="row">
           <div class="min-w-0">
@@ -404,4 +428,4 @@
       {/if}
     </section>
   </div>
-{/if}
+</ToolLayout>

@@ -280,6 +280,21 @@ pub fn remove_background(img: &DynamicImage, opts: &BgOptions) -> Result<Dynamic
     Ok(DynamicImage::ImageRgba8(rgba))
 }
 
+/// Fast background removal for on-screen previews: shrinks the image to at most `max_side` pixels on its long edge
+/// first (the model only sees 320 px anyway), then removes the background. The model session is cached, so repeated
+/// calls only pay for inference.
+pub fn remove_background_preview(img: &DynamicImage, opts: &BgOptions, max_side: u32) -> Result<DynamicImage> {
+    let max_side = max_side.max(16);
+    if img.width().max(img.height()) > max_side {
+        let small = img.thumbnail(max_side, max_side);
+        // The feather is in pixels of the full image; scale it with the preview.
+        let k = small.width() as f32 / img.width().max(1) as f32;
+        remove_background(&small, &BgOptions { feather: opts.feather * k.max(0.05), ..*opts })
+    } else {
+        remove_background(img, opts)
+    }
+}
+
 /// Parse `#rgb`, `#rrggbb` (with or without `#`) or a few names (`white`, `black`).
 pub fn parse_color(s: &str) -> Result<[u8; 3]> {
     let t = s.trim().trim_start_matches('#').to_ascii_lowercase();
@@ -409,6 +424,15 @@ mod tests {
     }
 
     #[test]
+    fn preview_without_model_downscales_or_errors_cleanly() {
+        // Without the model installed this must be an error, never a panic; with it, the size is capped.
+        match remove_background_preview(&img(1200, 800), &BgOptions::default(), 640) {
+            Ok(i) => assert_eq!(i.width().max(i.height()), 640),
+            Err(_) => {}
+        }
+    }
+
+    #[test]
     fn save_and_derive_names() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("a.png");
@@ -444,5 +468,18 @@ mod tests {
         let centre = out.get_pixel(200, 150)[3];
         let corner = out.get_pixel(5, 5)[3];
         assert!(centre > 200 && corner < 60, "centre alpha {centre}, corner alpha {corner}");
+    }
+
+    /// Needs the model. Prints the preview time (cold, then warm) for a 1200x800 image.
+    #[test]
+    #[ignore]
+    fn bg_preview_timing() {
+        let src = img(1200, 800);
+        let o = BgOptions { color: None, feather: 2.0 };
+        for label in ["cold", "warm", "warm"] {
+            let t = std::time::Instant::now();
+            let out = remove_background_preview(&src, &o, 640).unwrap();
+            println!("bg preview {label}: {:?} -> {}x{}", t.elapsed(), out.width(), out.height());
+        }
     }
 }

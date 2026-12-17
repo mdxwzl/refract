@@ -5,6 +5,7 @@
   import type { TargetInfo } from "./types";
   import { fuzzy } from "./util";
   import { compressible } from "./store.svelte";
+  import { TOOLS } from "./tools";
 
   let query = $state("");
   let active = $state(0);
@@ -26,14 +27,16 @@
   const base: Cmd[] = [
     { id: "add", label: "Add files…", hint: "Ctrl+O", run: () => app.browseFiles() },
     { id: "folder", label: "Add folder…", run: () => app.browseFolder() },
-    { id: "download", label: "Download from URL…", run: () => (app.downloadOpen = true) },
-    { id: "convert", label: "Convert all files", hint: "Ctrl+Enter", run: () => app.start() },
+    { id: "files", label: "Go to Files", run: () => app.go("files") },
+    { id: "download", label: "Download from URL…", hint: "Download", run: () => app.go("download") },
+    ...TOOLS.map((t): Cmd => ({ id: "tool-" + t.id, label: t.label, hint: t.desc, run: () => app.go(t.id) })),
+    { id: "convert-all", label: "Convert all files", hint: "Ctrl+Enter", run: () => app.start() },
     { id: "clear", label: "Clear finished", run: () => app.clearFinished() },
     { id: "clear-all", label: "Clear queue", run: () => app.clearAll() },
     { id: "cancel", label: "Cancel all conversions", run: () => app.cancelAll() },
     { id: "out", label: "Choose output folder…", run: () => app.chooseOutputDir() },
-    { id: "history", label: "History", run: () => { app.historyFromSettings = false; app.historyOpen = true; } },
-    { id: "settings", label: "Open settings", hint: "Ctrl+,", run: () => (app.settingsOpen = true) },
+    { id: "history", label: "History", run: () => app.go("history") },
+    { id: "settings", label: "Open settings", hint: "Ctrl+,", run: () => app.go("settings") },
     { id: "theme", label: "Toggle dark mode", run: () => { app.settings.theme = document.documentElement.classList.contains("dark") ? "light" : "dark"; app.persist(); } },
   ];
   const cmds = $derived.by(() => {
@@ -82,12 +85,12 @@
 </script>
 
 {#if app.paletteOpen}
-  <div class="flex flex-col px-3 pb-3">
+  <div class="flex flex-col">
     <div class="search">
       <Search size={14} class="shrink-0 text-muted" />
       <input bind:this={inputEl} bind:value={query} onkeydown={onkey} placeholder="Type a command…" aria-label="Command" class="w-full bg-transparent outline-none placeholder:text-muted" />
     </div>
-    <div class="-mx-1 mt-1.5 h-[300px] overflow-y-auto px-1" role="listbox" aria-label="Commands">
+    <div class="-mx-1 mt-1.5 max-h-[min(340px,calc(100vh-170px))] overflow-y-auto px-1" role="listbox" aria-label="Commands">
       {#each cmds as c, i (c.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div role="option" tabindex="-1" aria-selected={i === active} onclick={() => run(c)} onmousemove={() => (active = i)} class="opt justify-between">

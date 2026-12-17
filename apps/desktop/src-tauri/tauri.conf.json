@@ -14,11 +14,16 @@
       {
         "label": "main",
         "title": "Refract",
-        "width": 440,
-        "height": 190,
+        "width": 820,
+        "height": 560,
+        "minWidth": 480,
+        "minHeight": 440,
+        "maxWidth": 1400,
+        "maxHeight": 1000,
         "decorations": false,
+        "transparent": true,
         "shadow": true,
-        "resizable": false,
+        "resizable": true,
         "maximizable": false,
         "visible": false
       }

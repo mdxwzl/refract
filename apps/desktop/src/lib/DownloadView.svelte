@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { Check, Download, FolderOpen, Globe, Link, LoaderCircle, RefreshCw, X } from "@lucide/svelte";
   import { api } from "./api";
+  import OutputLoc from "./OutputLoc.svelte";
+  import ToolLayout from "./ToolLayout.svelte";
   import { app, isExtractorError } from "./store.svelte";
   import type { DownloadKind, Site, UrlInfo } from "./types";
 
@@ -149,7 +151,17 @@
   const statusText = (s: string) => (s === "done" ? "Done" : s === "error" ? "Failed" : s === "cancelled" ? "Cancelled" : "");
 </script>
 
-<div class="stagger min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
+<ToolLayout>
+{#snippet footer()}
+  <OutputLoc />
+  <div class="min-w-0 flex-1 truncate text-right text-[12px] text-muted">
+    {#if app.downloads.some((d) => d.status === "running")}
+      <LoaderCircle size={12} class="mr-1 inline animate-spin text-accent" />{app.downloads.filter((d) => d.status === "running").length} downloading
+    {/if}
+  </div>
+  <button onclick={go} disabled={!canGo} class="btn-primary shrink-0"><Download size={14} />Download</button>
+{/snippet}
+<div class="stagger mx-auto max-w-[640px] space-y-2.5">
   <div class="search !pr-0">
     <Link size={14} class="shrink-0 text-muted" />
     <input
@@ -294,7 +306,6 @@
       </div>
     </div>
 
-    <button onclick={go} disabled={!canGo} class="btn-primary w-full"><Download size={14} />Download</button>
   {/if}
 
   {#if app.downloads.length}
@@ -345,6 +356,7 @@
 
   <p class="px-1 text-[10.5px] text-muted">Only download content you have the rights to.</p>
 </div>
+</ToolLayout>
 
 {#snippet installBtn(key: string)}
   <button onclick={() => app.install(key)} disabled={app.installing.includes(key)} class="btn-primary !h-7 !gap-1 !px-2.5 !text-[11.5px]">

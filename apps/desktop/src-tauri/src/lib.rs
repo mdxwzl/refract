@@ -48,6 +48,7 @@ pub fn run() {
         })
         // Closing only hides to the tray; "Quit" in the tray menu exits.
         .on_window_event(|window, event| {
+            window::track(window, event);
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();
@@ -79,6 +80,7 @@ pub fn run() {
             commands::thumbnail,
             edit::edit_preview,
             edit::edit_run,
+            edit::edit_bg_preview,
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,
@@ -89,8 +91,10 @@ pub fn run() {
             downloads::url_info,
             downloads::download_url,
             downloads::cancel_download,
-            window::fit_window,
+            window::place_window,
+            window::set_window_look,
             tray::hide_window,
+            tray::set_locale,
             tray::set_shortcut,
             tray::set_app_icon,
             sharex::sharex_available,

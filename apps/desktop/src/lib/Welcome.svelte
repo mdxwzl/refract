@@ -45,7 +45,8 @@
   }
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
+<div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+<div class="mx-auto flex w-full max-w-[560px] flex-col">
   <div class="stage stagger-item flex flex-col items-center px-4 pt-5 pb-4 text-center">
     <div class="float"><Logo size={56} glow /></div>
     <h1 class="hero mt-3 !text-[21px]">Welcome to <span>Refract</span></h1>
@@ -60,7 +61,7 @@
   {#if !app.status || !picked}
     <div class="card flex items-center gap-2 px-3 py-3 text-muted"><LoaderCircle size={13} class="animate-spin" />Looking for installed engines…</div>
   {:else}
-    <div class="stagger grid min-h-0 grid-cols-2 gap-1.5 overflow-y-auto">
+    <div class="stagger grid grid-cols-2 gap-1.5">
       {#each tools as t (t.key)}
         {@const on = picked.includes(t.key)}
         {@const busy = app.installing.includes(t.key)}
@@ -99,4 +100,5 @@
       {/if}
     </div>
   {/if}
+</div>
 </div>

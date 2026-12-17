@@ -6,6 +6,47 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
+use std::sync::RwLock;
+
+static LOCALE: RwLock<String> = RwLock::new(String::new());
+
+/// `"en"` or `"de"`: what the frontend last set, else the OS language.
+pub fn current_locale() -> String {
+    let set = LOCALE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    if !set.is_empty() {
+        return set;
+    }
+    normalize(&sys_locale::get_locale().unwrap_or_default())
+}
+
+fn normalize(l: &str) -> String {
+    if l.to_ascii_lowercase().starts_with("de") { "de" } else { "en" }.to_string()
+}
+
+/// Tray strings: (open, quit).
+fn labels(locale: &str) -> (&'static str, &'static str) {
+    if locale == "de" { ("Refract \u{f6}ffnen", "Beenden") } else { ("Open Refract", "Quit") }
+}
+
+fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let (open_l, quit_l) = labels(&current_locale());
+    let open = MenuItem::with_id(app, "open", open_l, true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", quit_l, true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &sep, &quit])
+}
+
+/// Sets the UI language (`"en"` or `"de"`): rebuilds the tray menu and updates the Explorer entry's label.
+#[tauri::command]
+pub fn set_locale(app: AppHandle, locale: String) -> Result<(), String> {
+    *LOCALE.write().unwrap_or_else(|e| e.into_inner()) = normalize(&locale);
+    if let Some(t) = app.tray_by_id("main") {
+        t.set_menu(Some(build_menu(&app).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
+    }
+    crate::explorer::refresh();
+    Ok(())
+}
+
 fn main_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
     app.get_webview_window("main")
 }
@@ -32,12 +73,9 @@ pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
 
 /// Creates the tray icon: left click toggles the window, right click shows Open / Quit.
 pub fn init<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open refract", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &sep, &quit])?;
+    let menu = build_menu(app)?;
     let mut builder = TrayIconBuilder::with_id("main")
-        .tooltip("refract")
+        .tooltip("Refract")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, e| match e.id().as_ref() {
@@ -106,4 +144,19 @@ pub async fn set_app_icon(app: AppHandle, palette: String) -> Result<(), String>
         t.set_icon(Some(icon)).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn locale_normalizes_and_labels() {
+        assert_eq!(normalize("de-DE"), "de");
+        assert_eq!(normalize("DE"), "de");
+        assert_eq!(normalize("en-US"), "en");
+        assert_eq!(normalize(""), "en");
+        assert_eq!(labels("de"), ("Refract \u{f6}ffnen", "Beenden"));
+        assert_eq!(labels("en"), ("Open Refract", "Quit"));
+    }
 }

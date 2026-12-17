@@ -1,26 +1,48 @@
-//! Window placement: a small fixed-width window anchored to one of nine spots of the work area.
+//! Window placement and look: a resizable window anchored to one of nine spots of the work area, and the
+//! translucent (Mica / Acrylic) background.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::window::{Color, Effect, EffectsBuilder};
+use tauri::{Emitter, PhysicalPosition, PhysicalSize, Theme, WebviewWindow, Window, WindowEvent};
 
-/// The window is created hidden and shown by the first fit, so it never flashes at the wrong size.
-/// Later fits leave visibility alone: a window hidden to the tray stays hidden.
+/// The window is created hidden and shown by the first placement, so it never flashes at the wrong spot or size.
+/// Later placements leave visibility alone: a window hidden to the tray stays hidden.
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// Logical width of the window.
-const WIDTH: f64 = 440.0;
-/// Smallest logical height.
-const MIN_HEIGHT: f64 = 140.0;
+/// Set while the window is hidden (to the tray); the next focus tells the page to put it back at its spot.
+static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// Called for every window event: when the window comes back from the tray the page gets `window-shown` and
+/// re-applies the placement setting (the user may have dragged the window elsewhere before hiding it).
+pub fn track(window: &Window, event: &WindowEvent) {
+    match event {
+        WindowEvent::CloseRequested { .. } => HIDDEN.store(true, Ordering::SeqCst),
+        WindowEvent::Focused(false) if !window.is_visible().unwrap_or(true) => HIDDEN.store(true, Ordering::SeqCst),
+        WindowEvent::Focused(true) if HIDDEN.swap(false, Ordering::SeqCst) => {
+            let _ = window.emit("window-shown", ());
+        }
+        _ => {}
+    }
+}
+
+/// Default and limits (logical px); keep in step with `tauri.conf.json`.
+const DEFAULT_SIZE: (f64, f64) = (820.0, 560.0);
+const MIN_SIZE: (f64, f64) = (480.0, 440.0);
+const MAX_SIZE: (f64, f64) = (1400.0, 1000.0);
 /// Logical gap between the window and the work-area edge.
 const MARGIN: f64 = 16.0;
-/// Share of the work-area height the window may use.
-const MAX_SHARE: f64 = 0.75;
 
-/// Resizes the window to `WIDTH` x `height` (logical px, clamped) and anchors it to `corner` (one of nine spots) of the current
-/// monitor's work area. Shows the window on the first call. Returns the maximum logical height, so the UI can scroll
-/// its list instead of growing past it.
+/// Places the window at `corner` (one of nine spots) of the current monitor's work area, using `width` x `height`
+/// (logical px, clamped to the limits and the work area) or, when absent, the window's current size. Shows the window
+/// on the first call.
 #[tauri::command]
-pub fn fit_window(window: WebviewWindow, height: f64, corner: Option<String>) -> Result<f64, String> {
+pub fn place_window(
+    window: WebviewWindow,
+    corner: Option<String>,
+    width: Option<f64>,
+    height: Option<f64>,
+) -> Result<(), String> {
     let monitor = window
         .current_monitor()
         .map_err(|e| e.to_string())?
@@ -31,16 +53,26 @@ pub fn fit_window(window: WebviewWindow, height: f64, corner: Option<String>) ->
     let (ax, ay) = (area.position.x as f64, area.position.y as f64);
     let (aw, ah) = (area.size.width as f64, area.size.height as f64);
 
-    let max_h = (ah / scale * MAX_SHARE).floor().max(MIN_HEIGHT);
-    let h = if height.is_finite() { height } else { MIN_HEIGHT }.clamp(MIN_HEIGHT, max_h).round();
+    let current = window.outer_size().map_err(|e| e.to_string())?;
+    let want = |v: Option<f64>, cur: u32, default: f64| match v {
+        Some(v) if v.is_finite() => v,
+        _ if cur > 0 => cur as f64 / scale,
+        _ => default,
+    };
+    let lw = want(width, current.width, DEFAULT_SIZE.0)
+        .clamp(MIN_SIZE.0, MAX_SIZE.0)
+        .min((aw / scale - 2.0 * MARGIN).max(MIN_SIZE.0));
+    let lh = want(height, current.height, DEFAULT_SIZE.1)
+        .clamp(MIN_SIZE.1, MAX_SIZE.1)
+        .min((ah / scale - 2.0 * MARGIN).max(MIN_SIZE.1));
 
-    let (pw, ph) = ((WIDTH * scale).round(), (h * scale).round());
+    let (pw, ph) = ((lw * scale).round(), (lh * scale).round());
     let m = (MARGIN * scale).round();
     let corner = corner.unwrap_or_default();
     // "top-left" … "bottom-right", "top-center", "middle-left", "center", … (unknown → bottom-right).
     let x = if corner.ends_with("left") {
         ax + m
-    } else if corner.ends_with("center") {
+    } else if corner.ends_with("center") || corner == "center" {
         ax + (aw - pw) / 2.0
     } else {
         ax + aw - pw - m
@@ -59,5 +91,31 @@ pub fn fit_window(window: WebviewWindow, height: f64, corner: Option<String>) ->
         window.show().map_err(|e| e.to_string())?;
         let _ = window.set_focus();
     }
-    Ok(max_h)
+    Ok(())
+}
+
+/// Sets the window theme (`"dark"`, `"light"` or `None` for the system's) and switches the translucent background
+/// on or off. Resolves to what is active: `"mica"`, `"acrylic"` or `"none"`.
+#[tauri::command]
+pub fn set_window_look(window: WebviewWindow, translucent: bool, theme: Option<String>) -> Result<String, String> {
+    let theme = match theme.as_deref() {
+        Some("dark") => Some(Theme::Dark),
+        Some("light") => Some(Theme::Light),
+        _ => None,
+    };
+    let _ = window.set_theme(theme);
+    if !translucent {
+        window.set_effects(None::<WindowEffectsConfig>).map_err(|e| e.to_string())?;
+        return Ok("none".into());
+    }
+    let mica = EffectsBuilder::new().effect(Effect::Mica).build();
+    if window.set_effects(mica).is_ok() {
+        return Ok("mica".into());
+    }
+    // Windows 10 has no Mica: Acrylic with a dark tint keeps text readable.
+    let acrylic = EffectsBuilder::new().effect(Effect::Acrylic).color(Color(10, 12, 18, 150)).build();
+    match window.set_effects(acrylic) {
+        Ok(()) => Ok("acrylic".into()),
+        Err(e) => Err(e.to_string()),
+    }
 }

@@ -2,11 +2,12 @@
   import { onMount } from "svelte";
   import { Check, LoaderCircle, Search, X } from "@lucide/svelte";
   import { api } from "./api";
+  import ToolLayout from "./ToolLayout.svelte";
   import { app } from "./store.svelte";
   import type { Site, UrlCheck } from "./types";
 
   const ROW = 32;
-  const VIEW = 300;
+  let VIEW = $state(300);
 
   let sites = $state.raw<Site[]>([]);
   let loading = $state(true);
@@ -81,8 +82,9 @@
   const siteName = (id: string | null) => (id ? (sites.find((s) => s.id === id)?.name ?? id) : null);
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col px-3 pb-3">
-  <div class="search">
+<ToolLayout scroll={false}>
+<div class="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col">
+  <div class="search shrink-0">
     <Search size={14} class="shrink-0 text-muted" />
     <input
       bind:this={inputEl}
@@ -116,8 +118,8 @@
   <div
     bind:this={scroller}
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
-    class="card mt-1.5 overflow-y-auto"
-    style="height:{VIEW}px"
+    bind:clientHeight={VIEW}
+    class="card mt-1.5 min-h-0 flex-1 overflow-y-auto"
   >
     {#if loading}
       <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={13} class="animate-spin" />Loading the list…</div>
@@ -139,3 +141,4 @@
     {/if}
   </div>
 </div>
+</ToolLayout>

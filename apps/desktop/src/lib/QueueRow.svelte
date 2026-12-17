@@ -5,92 +5,114 @@
   import { app, compressible, type MenuItem, type QueueItem } from "./store.svelte";
   import { api } from "./api";
   import { dragOut } from "./dragout";
-  import { categoryColor, formatBytes, formatMs, isPhotoPath } from "./util";
+  import { categoryColor, editableImage, formatBytes, formatMs, isPhotoPath } from "./util";
 
   let { item }: { item: QueueItem } = $props();
-  /** Formats the editor can decode and write back (vector and exotic formats are left out). */
-  const editableImage = (id: string) => ["jpg", "jpeg", "png", "webp", "gif", "bmp", "tiff", "tif", "avif", "heic", "qoi", "tga", "ico"].includes(id);
   let toBtn = $state<HTMLButtonElement>();
 
   let rowEl = $state<HTMLDivElement>();
-  function pick(rect?: DOMRect) {
-    const r = rect ?? toBtn?.getBoundingClientRect();
-    if (!r || item.busy || !item.format) return;
-    app.picker = { kind: "row", itemId: item.id, rect: r };
+  function pick() {
+    if (item.busy || !item.format) return;
+    app.openTool("convert", item);
   }
-  function menuItems(anchor?: DOMRect): MenuItem[] {
+  /** a finished row works on the file it produced, otherwise on the file that was added */
+  const workPath = $derived(item.status === "done" && item.outputs[0] ? item.outputs[0] : item.path);
+
+  /** the top actions for this type (icons on hover, with labels when the list is wide) */
+  const chips = $derived.by(() => {
+    const f = item.format;
+    if (!f || item.busy) return [];
+    const list: { label: string; icon: any; run: () => void }[] = [{ label: "Convert", icon: Wand2, run: pick }];
+    if (compressible(f.id)) list.push({ label: "Compress", icon: FoldVertical, run: () => app.openTool("compress", item) });
+    const cat = f.category;
+    if (cat === "image" && editableImage(f.id)) {
+      const t = item.status === "done" && editableImage(workPath.split(".").pop()?.toLowerCase() ?? "") ? workPath : item.path;
+      list.push({ label: "Edit", icon: Crop, run: () => app.openImageEdit(t) });
+    }
+    if (cat === "video") list.push({ label: "Clip", icon: Clapperboard, run: () => app.openVideoTools(item.path) });
+    if (f.id === "pdf") list.push({ label: "PDF tools", icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
+    if (cat === "video" || cat === "audio") list.push({ label: "Subtitles", icon: Captions, run: () => app.openTool("subtitles", item) });
+    if (list.length < 4) list.push({ label: "Metadata", icon: Tags, run: () => app.openMetadata(workPath) });
+    return list.slice(0, 4);
+  });
+
+  function menuItems(): MenuItem[] {
     const out = item.outputs[0];
     const fail = (e: unknown) => app.toast("error", String(e));
-    const r = anchor ?? rowEl?.getBoundingClientRect();
-    const canCompress = !!item.format && compressible(item.format.id) && !item.busy;
-    const list: MenuItem[] = [];
-    if (item.status === "done" && out) {
-      list.push(
-        { label: "Open", icon: ExternalLink, run: () => api.openPath(out).catch(fail) },
-        { label: "Show in folder", icon: FolderOpen, run: () => api.revealPath(out).catch(fail) },
-        { label: "Copy file", icon: Copy, run: () => app.copyFiles(item.outputs) },
-      );
-      if (app.sharex) list.push({ label: "Upload with ShareX", icon: Upload, run: () => app.uploadSharex(item.outputs) });
-      list.push({ separator: true });
+    const f = item.format;
+    const idle = !!f && !item.busy;
+    const src = item.status === "done" && out ? out : item.path;
+    const sep: MenuItem = { separator: true };
+    const groups: MenuItem[][] = [];
+
+    // 1. open
+    groups.push([
+      { label: "Open", icon: ExternalLink, run: () => api.openPath(src).catch(fail) },
+      { label: "Show in folder", icon: FolderOpen, run: () => api.revealPath(src).catch(fail) },
+    ]);
+
+    // 2. tools for this file
+    const tools: MenuItem[] = [];
+    if (idle) {
+      tools.push({ label: item.status === "done" ? "Convert again to…" : "Convert to…", icon: Wand2, run: pick });
+      if (item.status !== "done" && item.to) tools.push({ label: "Options", icon: SlidersHorizontal, run: () => (app.optionsFor = item.id) });
+      if (compressible(f.id)) tools.push({ label: "Compress…", icon: FoldVertical, run: () => app.openTool("compress", item) });
+      if (f.id === "pdf") tools.push({ label: "PDF tools…", icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
+      if (f.category === "image" && editableImage(f.id)) {
+        const t = item.status === "done" && editableImage(out?.split(".").pop()?.toLowerCase() ?? "") ? out! : item.path;
+        tools.push({ label: "Edit image…", icon: Crop, run: () => app.openImageEdit(t) });
+      }
+      if (f.category === "video") {
+        tools.push(
+          { label: "Video tools…", icon: Clapperboard, run: () => app.openVideoTools(item.path) },
+          { label: "Mute video", icon: VolumeX, run: () => void app.videoQuick("Muted", item.name, { op: "mute", input: item.path }) },
+          { label: "Extract audio (MP3)", icon: AudioLines, run: () => void app.videoQuick("Audio saved", item.name, { op: "audio", input: item.path, to: "mp3" }) },
+        );
+        const join = app.joinable;
+        if (join.length > 1) tools.push({ label: `Join videos (${join.length})`, icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
+      }
+      if (f.category === "audio" || f.category === "video") tools.push({ label: "Generate subtitles…", icon: Captions, run: () => app.openTool("subtitles", item) });
+      tools.push({ label: "Edit metadata…", icon: Tags, run: () => app.openMetadata(workPath) });
+      const merge = app.mergeable;
+      if (merge.length > 1 && (f.id === "pdf" || f.category === "image")) {
+        tools.push({ label: `Merge all PDFs & images (${merge.length})`, icon: Combine, disabled: app.merging, run: () => void app.mergeQueue() });
+      }
     }
-    if (item.format && !item.busy) {
-      list.push({ label: item.status === "done" ? "Convert again to…" : "Convert to…", icon: Wand2, run: () => pick(r) });
-      if (item.status !== "done") list.push({ label: "Options", icon: SlidersHorizontal, disabled: !item.to, run: () => (app.optionsFor = item.id) });
+    groups.push(tools);
+
+    // 3. presets
+    const fits = idle ? app.presets.filter((p) => app.presetFits(p, f.id)) : [];
+    groups.push(
+      fits.length
+        ? [{ label: "Presets", icon: Bookmark, run: () => {}, submenu: fits.map((p) => ({ label: p.name, icon: Bookmark, run: () => app.applyPreset(p, item) })) }]
+        : [],
+    );
+
+    // 4. copy and upload
+    const files = item.status === "done" && item.outputs.length ? item.outputs : [item.path];
+    const share: MenuItem[] = [{ label: "Copy file", icon: Copy, run: () => app.copyFiles(files) }];
+    if (app.sharex) share.push({ label: "Upload with ShareX", icon: Upload, run: () => app.uploadSharex(files) });
+    groups.push(share);
+
+    // 5. metadata clean-up
+    const clean: MenuItem[] = [];
+    if (idle) {
+      clean.push({ label: "Remove metadata", icon: Eraser, run: () => void app.stripMetadata(workPath) });
+      if (isPhotoPath(workPath)) clean.push({ label: "Remove location", icon: MapPinOff, run: () => void app.stripMetadata(workPath, true) });
     }
-    if (item.format && !item.busy && (item.format.category === "audio" || item.format.category === "video")) {
-      list.push({
-        label: "Generate subtitles (SRT)",
-        icon: Captions,
-        run: () => {
-          app.setTarget(item, "srt");
-          app.start([item]);
-        },
-      });
-    }
-    if (canCompress) list.push({ label: "Compress", icon: FoldVertical, run: () => (app.compressFor = item.id) });
-    if (item.format?.id === "pdf" && !item.busy) {
-      list.push({ label: "PDF tools…", icon: FileText, run: () => app.openPdfTools(item.status === "done" && out && out.toLowerCase().endsWith(".pdf") ? out : item.path) });
-    }
-    if (item.format?.category === "image" && !item.busy && editableImage(item.format.id)) {
-      const target = item.status === "done" && out && editableImage(out.split(".").pop()?.toLowerCase() ?? "") ? out : item.path;
-      list.push({ label: "Edit image…", icon: Crop, run: () => app.openImageEdit(target) });
-    }
-    if (item.format?.category === "video" && !item.busy) {
-      list.push(
-        { label: "Video tools…", icon: Clapperboard, run: () => app.openVideoTools(item.path) },
-        { label: "Mute video", icon: VolumeX, run: () => void app.videoQuick("Muted", item.name, { op: "mute", input: item.path }) },
-        { label: "Extract audio (MP3)", icon: AudioLines, run: () => void app.videoQuick("Audio saved", item.name, { op: "audio", input: item.path, to: "mp3" }) },
-      );
-      const join = app.joinable;
-      if (join.length > 1) list.push({ label: `Join videos (${join.length})`, icon: Merge, disabled: app.joining, run: () => void app.joinQueue() });
-    }
-    const merge = app.mergeable;
-    if (merge.length > 1 && !item.busy && (item.format?.id === "pdf" || item.format?.category === "image")) {
-      list.push({ label: `Merge all PDFs & images (${merge.length})`, icon: Combine, disabled: app.merging, run: () => void app.mergeQueue() });
-    }
-    const fits = item.format && !item.busy ? app.presets.filter((p) => app.presetFits(p, item.format!.id)) : [];
-    if (fits.length) {
-      list.push({ separator: true });
-      for (const p of fits.slice(0, 5)) list.push({ label: `Preset: ${p.name}`, icon: Bookmark, run: () => app.applyPreset(p, item) });
-    }
-    if (item.format && !item.busy) {
-      // a finished row edits the file it produced, otherwise the file that was added
-      const target = item.status === "done" && out ? out : item.path;
-      list.push(
-        { separator: true },
-        { label: "Edit metadata…", icon: Tags, run: () => app.openMetadata(target) },
-        { label: "Remove metadata", icon: Eraser, run: () => void app.stripMetadata(target) },
-      );
-      if (isPhotoPath(target)) list.push({ label: "Remove location", icon: MapPinOff, run: () => void app.stripMetadata(target, true) });
-    }
-    if (item.status === "error") list.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
-    list.push({ separator: true });
-    list.push(
+    groups.push(clean);
+
+    // 6. remove
+    const last: MenuItem[] = [];
+    if (item.status === "error") last.push({ label: "Retry", icon: RotateCcw, run: () => app.retry(item) });
+    last.push(
       item.busy
         ? { label: "Cancel", icon: X, danger: true, run: () => app.cancel(item) }
         : { label: "Remove from list", icon: Trash2, danger: true, run: () => app.remove(item) },
     );
-    return list;
+    groups.push(last);
+
+    return groups.filter((g) => g.length).flatMap((g, i) => (i ? [sep, ...g] : g));
   }
   $effect(() => {
     if (item.format && app.presets.length) app.warmTargets(item.format.id);
@@ -121,6 +143,7 @@
     {/if}
   </div>
 
+  <div class="row-main">
   <div class="min-w-0 flex-1">
     <div class="truncate text-[13px] font-medium" title={item.path}>{item.name}</div>
     <div class="mt-px flex h-4 items-center gap-1.5 text-[11.5px] text-muted">
@@ -145,10 +168,19 @@
     </div>
   </div>
 
+  {#if chips.length}
+    <div class="row-actions">
+      {#each chips as c (c.label)}
+        <button class="row-act" onclick={c.run} title={c.label} aria-label={c.label}><c.icon size={12} /><span class="lbl">{c.label}</span></button>
+      {/each}
+    </div>
+  {/if}
+  </div>
+
   {#if item.status === "done" && item.outputs[0]}
     <button onclick={() => api.openPath(item.outputs[0]).catch((e) => app.toast("error", String(e)))} class="chip shrink-0 !gap-1" title="Open" aria-label="Open output"><ExternalLink size={12} />Open</button>
     <button
-      onclick={(e) => app.openMenu(e, menuItems((e.currentTarget as HTMLElement).getBoundingClientRect()))}
+      onclick={(e) => app.openMenu(e, menuItems())}
       class="ico-btn"
       title="More"
       aria-label="More actions"
@@ -158,7 +190,7 @@
   {#if item.format && item.status !== "done"}
     <button
       bind:this={toBtn}
-      onclick={() => pick()}
+      onclick={pick}
       disabled={item.busy}
       class="chip shrink-0 !gap-1 !pr-1.5 !pl-2.5 {item.to ? 'is-set font-mono !text-[11.5px] !font-semibold uppercase' : 'text-muted'}"
       aria-label="Choose target format"
@@ -167,9 +199,6 @@
       {#if item.to}{item.to}{:else}Convert to{/if}
       <ChevronDown size={12} class="text-muted" />
     </button>
-    {#if compressible(item.format.id)}
-      <button onclick={() => (app.compressFor = item.id)} disabled={item.busy} title="Compress" aria-label="Compress" class="ico-btn"><FoldVertical size={13} /></button>
-    {/if}
     <button
       onclick={() => (app.optionsFor = item.id)}
       disabled={!item.to || item.busy}

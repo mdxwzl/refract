@@ -2,7 +2,10 @@
   import { ChevronRight, Download, LoaderCircle, FoldVertical } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
+  import FilePick from "./FilePick.svelte";
+  import OutputLoc from "./OutputLoc.svelte";
   import PresetSave from "./PresetSave.svelte";
+  import ToolLayout from "./ToolLayout.svelte";
   import type { CompressPlan, OptionSpec } from "./types";
   import { formatBytes } from "./util";
 
@@ -145,6 +148,7 @@
     const o = $state.snapshot(opts);
     app.settings.compressOpts = { ...(app.settings.compressOpts ?? {}), [fid]: o };
     app.startCompress([item], level, o);
+    app.go("files");
     app.compressFor = null;
   }
   const alternatives: Record<string, [string, string][]> = {
@@ -156,6 +160,7 @@
     if (!item) return;
     app.setTarget(item, to);
     app.compressFor = null;
+    app.go("files");
     app.toast("info", `Target set to ${to.toUpperCase()}. Press Convert to run it.`);
   }
   const pctOf = (s: OptionSpec) => {
@@ -173,8 +178,19 @@
   {/if}
 {/snippet}
 
-{#if item}
-  <div class="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 pb-3">
+{#if !item}
+  <ToolLayout><FilePick tool="compress" /></ToolLayout>
+{:else}
+  <ToolLayout>
+    {#snippet footer()}
+      <OutputLoc />
+      <div class="min-w-0 flex-1 truncate text-right text-[12px] tabular-nums text-muted" title="Saved as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}">
+        {#if estimating}<LoaderCircle size={12} class="mr-1 inline animate-spin" />{/if}
+        {#if est !== null}{formatBytes(item.size)} → <b class="font-semibold text-fg">{formatBytes(est)}</b>{#if saved !== null} <span class="{saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>{/if}{/if}
+      </div>
+      <button onclick={run} class="btn-primary shrink-0"><FoldVertical size={14} />Compress</button>
+    {/snippet}
+    <div class="mx-auto max-w-[640px] space-y-2.5">
     <div class="card px-3 py-3">
       <div class="flex items-baseline justify-between">
         <span class="text-[12px] font-medium">Compression</span>
@@ -298,7 +314,7 @@
     </div>
 
     <PresetSave suggest="{fid.toUpperCase()} compress {level}" onsave={savePreset} />
-    <button onclick={run} class="btn-primary w-full justify-center"><FoldVertical size={14} />Compress</button>
     <p class="px-1 text-[11px] text-muted">Saved next to the original as {item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`)}.</p>
-  </div>
+    </div>
+  </ToolLayout>
 {/if}

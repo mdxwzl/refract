@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { ChevronRight } from "@lucide/svelte";
   import { app } from "./store.svelte";
 
   let el = $state<HTMLDivElement>();
   let pos = $state({ x: 0, y: 0 });
+  /** index of the open submenu */
+  let sub = $state<number | null>(null);
+  let flip = $state(false);
   const menu = $derived(app.menu);
+  const SUB_W = 220;
 
   // Place at the cursor, then nudge inside the window once measured.
   $effect(() => {
@@ -14,6 +19,11 @@
       x: Math.max(m, Math.min(menu.x, window.innerWidth - r.width - m)),
       y: Math.max(m, Math.min(menu.y, window.innerHeight - r.height - m)),
     };
+    flip = pos.x + r.width + SUB_W > window.innerWidth;
+  });
+  $effect(() => {
+    void menu;
+    sub = null;
   });
 
   $effect(() => {
@@ -49,20 +59,55 @@
     class="toast pop-in fixed z-[91] w-max min-w-[170px] rounded-[10px] p-1 text-[12.5px]"
     style="left:{pos.x}px;top:{pos.y}px"
   >
-    {#each menu.items as it}
+    {#each menu.items as it, i}
       {#if "separator" in it}
         <div class="my-1 h-px bg-line"></div>
       {:else}
         {@const Icon = it.icon as any}
-        <button
-          role="menuitem"
-          disabled={it.disabled}
-          class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left whitespace-nowrap hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40 {it.danger ? 'text-danger' : ''}"
-          onclick={() => { app.closeMenu(); it.run(); }}
-        >
-          {#if Icon}<Icon size={13} class="shrink-0 {it.danger ? '' : 'text-muted'}" />{:else}<span class="size-[13px] shrink-0"></span>{/if}
-          {it.label}
-        </button>
+        {#if it.submenu}
+          <div class="relative" onmouseenter={() => (sub = i)} role="presentation">
+            <button
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={sub === i}
+              class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left whitespace-nowrap hover:bg-surface-2 {sub === i ? 'bg-surface-2' : ''}"
+              onclick={() => (sub = sub === i ? null : i)}
+            >
+              {#if Icon}<Icon size={13} class="shrink-0 text-muted" />{:else}<span class="size-[13px] shrink-0"></span>{/if}
+              <span class="flex-1">{it.label}</span>
+              <ChevronRight size={12} class="shrink-0 text-muted" />
+            </button>
+            {#if sub === i}
+              <div class="toast pop-in absolute top-[-5px] z-[92] w-max min-w-[170px] max-w-[260px] rounded-[10px] p-1 {flip ? 'right-full mr-1' : 'left-full ml-1'}" role="menu">
+                {#each it.submenu as sit}
+                  {#if !("separator" in sit)}
+                    {@const SIcon = sit.icon as any}
+                    <button
+                      role="menuitem"
+                      disabled={sit.disabled}
+                      class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left whitespace-nowrap hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40"
+                      onclick={() => { app.closeMenu(); sit.run(); }}
+                    >
+                      {#if SIcon}<SIcon size={13} class="shrink-0 text-muted" />{/if}
+                      <span class="truncate">{sit.label}</span>
+                    </button>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {:else}
+          <button
+            role="menuitem"
+            disabled={it.disabled}
+            class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left whitespace-nowrap hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40 {it.danger ? 'text-danger' : ''}"
+            onmouseenter={() => (sub = null)}
+            onclick={() => { app.closeMenu(); it.run(); }}
+          >
+            {#if Icon}<Icon size={13} class="shrink-0 {it.danger ? '' : 'text-muted'}" />{:else}<span class="size-[13px] shrink-0"></span>{/if}
+            {it.label}
+          </button>
+        {/if}
       {/if}
     {/each}
   </div>
