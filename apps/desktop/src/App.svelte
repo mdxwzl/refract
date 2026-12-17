@@ -70,7 +70,7 @@
       .catch(() => document.documentElement.classList.remove("translucent"));
   });
 
-  // ---- window: placement and remembered size
+  // ---- window: placement and the size saved in Settings
   let innerW = $state(innerWidth);
   const rail = $derived(innerW < 640);
   let placedCorner = "";
@@ -80,21 +80,10 @@
     const first = !placedCorner;
     placedCorner = corner;
     api
-      .placeWindow(corner, first ? app.settings.winW : undefined, first ? app.settings.winH : undefined)
+      .placeWindow(corner, first ? (app.settings.savedW ?? 820) : undefined, first ? (app.settings.savedH ?? 560) : undefined)
       .then(() => (shown = true))
       .catch(() => {});
   });
-  let sizeTimer: ReturnType<typeof setTimeout> | undefined;
-  function onresize() {
-    clearTimeout(sizeTimer);
-    sizeTimer = setTimeout(() => {
-      if (innerWidth < 480 || innerHeight < 400) return;
-      if (app.settings.winW === innerWidth && app.settings.winH === innerHeight) return;
-      app.settings.winW = innerWidth;
-      app.settings.winH = innerHeight;
-      app.persist();
-    }, 400);
-  }
   // back from the tray: put the window at its spot again (the shell sends this when a hidden window gets focus)
   onMount(() => {
     const off = listen("window-shown", () => api.placeWindow(app.settings.corner).catch(() => {}));
@@ -179,7 +168,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onpaste} {onresize} bind:innerWidth={innerW} />
+<svelte:window {onkeydown} {onpaste} bind:innerWidth={innerW} />
 
 <div class="ambient" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="grain"></i></div>
 <div class="frame" aria-hidden="true"></div>

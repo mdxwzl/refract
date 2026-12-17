@@ -159,9 +159,9 @@ export interface Settings {
   language?: "auto" | "en" | "de";
   /** Mica / Acrylic window background (default on) */
   translucent?: boolean;
-  /** remembered window size (logical px) */
-  winW?: number;
-  winH?: number;
+  /** window size saved by the user in Settings (logical px); unset = 820x560 */
+  savedW?: number;
+  savedH?: number;
 }
 export type Corner =
   | "top-left"

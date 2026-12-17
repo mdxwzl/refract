@@ -16,6 +16,17 @@
   function save() {
     app.persist();
   }
+  function saveSize() {
+    app.settings.savedW = innerWidth;
+    app.settings.savedH = innerHeight;
+    save();
+  }
+  function resetSize() {
+    app.settings.savedW = undefined;
+    app.settings.savedH = undefined;
+    save();
+    api.placeWindow(app.settings.corner, 820, 560).catch(() => {});
+  }
   // Output file name pattern
   const NAME_TOKENS: [string, TKey][] = [
     ["{name}", "settings.token.name"],
@@ -176,6 +187,16 @@
                 class="spot-{v}"
               ><i></i></button>
             {/each}
+          </div>
+        </div>
+        <div class="row">
+          <div class="min-w-0">
+            <div>{t("settings.window_size")}</div>
+            <div class="text-[11px] text-muted">{app.settings.savedW && app.settings.savedH ? `${app.settings.savedW} × ${app.settings.savedH}` : t("settings.window_size_default")}</div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick={saveSize} class="btn-primary !h-7 !px-2.5 !text-[11px]">{t("settings.window_size_save")}</button>
+            <button onclick={resetSize} disabled={!app.settings.savedW} class="btn-primary !h-7 !px-2.5 !text-[11px] opacity-80">{t("settings.window_size_reset")}</button>
           </div>
         </div>
         <div class="row">

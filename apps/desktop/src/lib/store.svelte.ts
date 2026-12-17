@@ -64,7 +64,7 @@ export interface Toast {
   text: string;
 }
 
-const DEFAULTS: Settings = { theme: "system", outputMode: "source", outputDir: "", overwrite: false, concurrency: 0, corner: "bottom-right" };
+const DEFAULTS: Settings = { theme: "system", outputMode: "source", outputDir: "", overwrite: false, concurrency: 0, corner: "center" };
 
 // Keys were "ts.*" before the rename to Refract; move old data over once.
 for (const k of ["settings", "recent", "history"]) {
