@@ -18,6 +18,7 @@
     "core:window:allow-inner-size",
     "core:window:allow-outer-size",
     "core:window:allow-set-theme",
+    "core:window:allow-set-fullscreen",
     "dialog:default",
     "opener:default",
     "drag:default"

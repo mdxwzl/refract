@@ -1,6 +1,7 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { ChevronLeft, ChevronRight, Pause, Play, Undo2, Volume, Volume1, Volume2, VolumeX } from "@lucide/svelte";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { ChevronLeft, ChevronRight, Maximize, Minimize, SquareSplitHorizontal, Pause, Play, Undo2, Volume, Volume1, Volume2, VolumeX } from "@lucide/svelte";
   import type { Snippet } from "svelte";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
@@ -58,6 +59,125 @@
       });
     return () => (stale = true);
   });
+  // ---- zoom (wheel, around the pointer) and pan (drag when zoomed)
+  let z = $state(1);
+  let tx = $state(0);
+  let ty = $state(0);
+  let zw = $state(1);
+  let zh = $state(1);
+  const zt = $derived(z > 1 ? `transform:translate(${tx}px,${ty}px) scale(${z});transform-origin:0 0` : "");
+  /** where the divider falls on the (zoomed) picture, in its own percent */
+  const clipPct = $derived(Math.min(100, Math.max(0, ((split / 100) * zw - tx) / z / Math.max(zw, 1) * 100)));
+  function clampPan() {
+    tx = Math.min(0, Math.max(zw - zw * z, tx));
+    ty = Math.min(0, Math.max(zh - zh * z, ty));
+  }
+  function zoomAt(px: number, py: number, nz: number) {
+    nz = Math.min(8, Math.max(1, nz));
+    tx = px - ((px - tx) * nz) / z;
+    ty = py - ((py - ty) * nz) / z;
+    z = nz;
+    clampPan();
+  }
+  function resetZoom() {
+    z = 1;
+    tx = 0;
+    ty = 0;
+  }
+  $effect(() => {
+    const box = cmpBox;
+    if (!box) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = box.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, z * Math.exp(-e.deltaY * 0.0015));
+    };
+    box.addEventListener("wheel", wheel, { passive: false });
+    return () => box.removeEventListener("wheel", wheel);
+  });
+  // a new file starts unzoomed
+  $effect(() => {
+    void original.path;
+    resetZoom();
+  });
+  /** drag pans when zoomed; a plain click plays/pauses a video or moves the divider on a picture */
+  function boxDown(ev: PointerEvent) {
+    if (ev.button !== 0) return;
+    const sx = ev.clientX;
+    const sy = ev.clientY;
+    const ox = tx;
+    const oy = ty;
+    let moved = false;
+    const mv = (e: PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - sx, e.clientY - sy) < 4) return;
+      moved = true;
+      if (z > 1) {
+        tx = ox + e.clientX - sx;
+        ty = oy + e.clientY - sy;
+        clampPan();
+      } else if (comparing) splitAt(e);
+    };
+    const up = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", up);
+      if (moved) return;
+      if (isVid) toggle();
+      else if (comparing) splitAt(e);
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+  }
+  function boxDbl(ev: MouseEvent) {
+    if (isVid) return; // two clicks already played and paused
+    if (z > 1) return resetZoom();
+    const r = (ev.currentTarget as HTMLElement).getBoundingClientRect();
+    zoomAt(ev.clientX - r.left, ev.clientY - r.top, 2.5);
+  }
+
+  // ---- fullscreen: the preview covers the window and the window covers the screen
+  let fs = $state(false);
+  function toggleFs() {
+    fs = !fs;
+    getCurrentWindow().setFullscreen(fs).catch(() => {});
+  }
+  $effect(() => () => {
+    if (fs) getCurrentWindow().setFullscreen(false).catch(() => {});
+  });
+  /** while fullscreen the card lives at the end of <body>, out of any scrolling or transformed parent */
+  // Esc leaves fullscreen first (caught before the app's own Esc, which would leave the view)
+  $effect(() => {
+    if (!fs) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toggleFs();
+    };
+    window.addEventListener("keydown", esc, true);
+    return () => window.removeEventListener("keydown", esc, true);
+  });
+  function portal(node: HTMLElement, on: boolean) {
+    const mark = document.createComment("preview");
+    const move = (v: boolean) => {
+      const wasPlaying = !!video && !video.paused;
+      if (v && node.parentNode !== document.body) {
+        node.before(mark);
+        document.body.appendChild(node);
+      } else if (!v && mark.parentNode) {
+        mark.replaceWith(node);
+      }
+      if (wasPlaying) void video?.play().catch(() => {});
+    };
+    move(on);
+    return {
+      update: move,
+      destroy() {
+        if (mark.parentNode) mark.remove();
+        if (node.parentNode === document.body) node.remove();
+      },
+    };
+  }
+
   function splitAt(ev: PointerEvent) {
     if (!cmpBox) return;
     const r = cmpBox.getBoundingClientRect();
@@ -225,7 +345,7 @@
 
   // a new result switches the preview to it; losing it goes back to the original
   $effect(() => {
-    which = result ? (canCompare ? "compare" : "result") : "original";
+    which = result ? "result" : "original";
     split = 50;
   });
   $effect(() => {
@@ -244,56 +364,61 @@
 
 <svelte:window onkeydown={onKey} />
 
-{#snippet slider(vid: boolean)}
-  <div class="cmp" bind:this={cmpBox} style="--x:{split}%">
+{#snippet view(vid: boolean)}
+  <!-- the picture (and, when comparing, the result over it), zoomable with the wheel and pannable by dragging -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="cmp" class:zoomed={z > 1} bind:this={cmpBox} bind:clientWidth={zw} bind:clientHeight={zh} onpointerdown={boxDown} ondblclick={boxDbl}>
     {#if vid}
-      <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact onclick={toggle}></video>
-      {#if rsrc}
+      <!-- svelte-ignore a11y_media_has_caption -->
+      <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact style={zt}></video>
+      {#if comparing && rsrc}
         <!-- svelte-ignore a11y_media_has_caption -->
-        <video bind:this={rvideo} src={rsrc} preload="auto" muted class="cmp-top" aria-hidden="true"></video>
+        <video bind:this={rvideo} src={rsrc} preload="auto" muted class="cmp-top" style="{zt};clip-path:inset(0 0 0 {clipPct}%)" aria-hidden="true"></video>
       {/if}
     {:else}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <img {src} alt={t("preview.original")} class="pv-media" class:compact draggable="false" onpointerdown={splitDown} />
-      {#if rsrc}<img src={rsrc} alt={t("preview.result")} class="cmp-top" draggable="false" />{/if}
+      <img {src} alt={t("preview.original")} class="pv-media" class:compact draggable="false" style={zt} />
+      {#if comparing && rsrc}<img src={rsrc} alt={t("preview.result")} class="cmp-top" draggable="false" style="{zt};clip-path:inset(0 0 0 {clipPct}%)" />{/if}
     {/if}
-    <span class="cmp-tag l">{t("preview.original")}{#if original.bytes}{" · "}{formatBytes(original.bytes)}{/if}</span>
-    <span class="cmp-tag r">{t("preview.result")}{#if result?.bytes}{" · "}{formatBytes(result.bytes)}{/if}</span>
-    <div
-      class="cmp-line"
-      role="slider"
-      tabindex="0"
-      aria-label={t("preview.slider")}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(split)}
-      onpointerdown={splitDown}
-      onkeydown={splitKey}
-    >
-      <span class="cmp-knob"><ChevronLeft size={11} strokeWidth={2.5} /><ChevronRight size={11} strokeWidth={2.5} /></span>
-    </div>
+    {#if comparing}
+      <span class="cmp-tag l">{t("preview.original")}{#if original.bytes}{" · "}{formatBytes(original.bytes)}{/if}</span>
+      <span class="cmp-tag r">{t("preview.result")}{#if result?.bytes}{" · "}{formatBytes(result.bytes)}{/if}</span>
+      <div
+        class="cmp-line"
+        style="left:{split}%"
+        role="slider"
+        tabindex="0"
+        aria-label={t("preview.slider")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(split)}
+        onpointerdown={splitDown}
+        onkeydown={splitKey}
+      >
+        <span class="cmp-knob"><ChevronLeft size={11} strokeWidth={2.5} /><ChevronRight size={11} strokeWidth={2.5} /></span>
+      </div>
+    {/if}
+    {#if z > 1}
+      <button class="pv-zoom" onpointerdown={(e) => e.stopPropagation()} onclick={resetZoom} title={t("preview.zoom_reset")}>{Math.round(z * 100)} %</button>
+    {/if}
+    {#if !vid}
+      <button class="pv-fsbtn" onpointerdown={(e) => e.stopPropagation()} onclick={toggleFs} title={fs ? t("preview.fullscreen_exit") : t("preview.fullscreen")} aria-label={fs ? t("preview.fullscreen_exit") : t("preview.fullscreen")}>
+        {#if fs}<Minimize size={14} />{:else}<Maximize size={14} />{/if}
+      </button>
+    {/if}
   </div>
 {/snippet}
 
-<div class="card overflow-hidden p-0">
+<div class="card overflow-hidden p-0" class:pv-full={fs} use:portal={fs}>
   <div class="pv-stage" class:compact>
     {#if !src}
       <span></span>
-    {:else if isImg && comparing}
-      {@render slider(false)}
     {:else if isImg}
-      <img {src} alt="" class="pv-media" class:compact draggable="false" />
+      {@render view(false)}
     {:else if isVid}
       {#key src}
         <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
         <div class="pv-wrap" class:idle={playing && !hover} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
-          <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events -->
-          {#if comparing}
-            {@render slider(true)}
-          {:else}
-            <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact onclick={toggle}></video>
-          {/if}
+          {@render view(true)}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="pv-ov" onclick={(e) => e.stopPropagation()}>
             <div class="pv-row">
@@ -318,6 +443,9 @@
               </div>
               <span class="flex-1"></span>
               {#if showTrim && range}<span class="pv-sel tabular-nums">{t("video.trim.selected", { time: fmt(Math.max(0, range.end - range.start)) })}</span>{/if}
+              <button class="pv-mute" onclick={toggleFs} title={fs ? t("preview.fullscreen_exit") : t("preview.fullscreen")} aria-label={fs ? t("preview.fullscreen_exit") : t("preview.fullscreen")}>
+                {#if fs}<Minimize size={15} />{:else}<Maximize size={15} />{/if}
+              </button>
             </div>
           </div>
         </div>
@@ -340,9 +468,6 @@
   {#if result}
     <div class="flex items-center gap-2 border-t border-line px-3 py-2">
       <div class="seg seg-compact pv-seg" role="group" aria-label={t("preview.compare")}>
-        {#if canCompare}
-          <button aria-pressed={which === "compare"} onclick={() => (which = "compare")}>{t("preview.side_by_side")}</button>
-        {/if}
         <button aria-pressed={which === "original"} onclick={() => (which = "original")}>
           {t("preview.original")}{#if original.bytes && !canCompare}{" · "}{formatBytes(original.bytes)}{/if}
         </button>
@@ -350,6 +475,11 @@
           {t("preview.result")}{#if result.bytes && !canCompare}{" · "}{formatBytes(result.bytes)}{/if}
         </button>
       </div>
+      {#if canCompare}
+        <button class="chip" class:is-on={comparing} aria-pressed={comparing} onclick={() => (which = comparing ? "result" : "compare")} title={t("preview.slider_hint")}>
+          <SquareSplitHorizontal size={13} />{t("preview.side_by_side")}
+        </button>
+      {/if}
       <div class="flex-1"></div>
       <button class="chip" onclick={onrevert}><Undo2 size={13} />{t("preview.back")}</button>
     </div>
@@ -509,6 +639,11 @@
     flex: none;
     padding: 0 10px;
   }
+  .chip.is-on {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+    box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb) / 0.5);
+  }
   /* ---- before/after slider ---- */
   .cmp {
     position: relative;
@@ -517,20 +652,89 @@
     line-height: 0;
     user-select: none;
   }
+  .cmp {
+    overflow: hidden;
+    touch-action: none;
+  }
+  .cmp.zoomed {
+    cursor: grab;
+  }
+  .cmp.zoomed:active {
+    cursor: grabbing;
+  }
+  .cmp .pv-media {
+    cursor: inherit;
+  }
+  .pv-zoom {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgb(0 0 0 / 0.6);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .pv-fsbtn {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  .cmp:hover .pv-fsbtn,
+  .pv-fsbtn:focus-visible,
+  .pv-full .pv-fsbtn {
+    opacity: 1;
+  }
+  /* ---- fullscreen ---- */
+  .pv-full {
+    position: fixed;
+    inset: 0;
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    border-radius: 0 !important;
+    background: #05070c;
+  }
+  .pv-full .pv-stage {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    background: #05070c;
+  }
+  .pv-full .pv-wrap {
+    height: 100%;
+    align-items: center;
+    border-radius: 0;
+    background: transparent;
+  }
+  .pv-full .pv-media {
+    max-height: calc(100vh - 110px);
+    background: transparent;
+  }
   .cmp-top {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: contain;
-    clip-path: inset(0 0 0 var(--x));
     pointer-events: none;
   }
   .cmp-line {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: var(--x);
     width: 24px;
     margin-left: -12px;
     cursor: ew-resize;
