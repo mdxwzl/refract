@@ -40,9 +40,10 @@ directories = "6"
 
 
 [profile.release]
-# Thin LTO with the default 16 codegen units: much faster (and parallel) release
-# builds than codegen-units = 1, for a few percent of runtime speed.
-lto = "thin"
+# No LTO: thin LTO re-optimised every dependency on each link, 2-4 minutes per
+# binary even when only our own code changed (5 s without). The heavy work runs
+# inside optimised dependencies either way, so the app is not noticeably slower.
+lto = false
 strip = true
 
 # Image codecs are painfully slow unoptimised; optimise deps even in dev.
