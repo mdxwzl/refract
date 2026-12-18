@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "./i18n.svelte";
-  import { Search } from "@lucide/svelte";
+  import { Download, FilePlus, FolderPlus, History, Inbox, Search, Settings, SunMoon } from "@lucide/svelte";
   import { api } from "./api";
   import { app } from "./store.svelte";
   import type { TargetInfo } from "./types";
@@ -13,7 +13,7 @@
   let common = $state<TargetInfo[]>([]);
   let inputEl = $state<HTMLInputElement>();
 
-  interface Cmd { id: string; label: string; hint?: string; run: () => void }
+  interface Cmd { id: string; label: string; hint?: string; icon?: any; tool?: string; run: () => void }
 
   $effect(() => {
     if (!app.paletteOpen) return;
@@ -26,19 +26,19 @@
   });
 
   const base = $derived<Cmd[]>([
-    { id: "add", label: t("cmd.add_files"), hint: "Ctrl+O", run: () => app.browseFiles() },
-    { id: "folder", label: t("cmd.add_folder"), run: () => app.browseFolder() },
-    { id: "files", label: t("cmd.go_files"), run: () => app.go("files") },
-    { id: "download", label: t("cmd.download"), hint: t("nav.download"), run: () => app.go("download") },
-    ...TOOLS.map((tool): Cmd => ({ id: "tool-" + tool.id, label: tool.label, hint: tool.desc, run: () => app.go(tool.id) })),
+    { id: "add", icon: FilePlus, label: t("cmd.add_files"), hint: "Ctrl+O", run: () => app.browseFiles() },
+    { id: "folder", icon: FolderPlus, label: t("cmd.add_folder"), run: () => app.browseFolder() },
+    { id: "files", icon: Inbox, label: t("cmd.go_files"), run: () => app.go("files") },
+    { id: "download", icon: Download, tool: "download", label: t("cmd.download"), hint: t("nav.download"), run: () => app.go("download") },
+    ...TOOLS.map((tool): Cmd => ({ id: "tool-" + tool.id, icon: tool.icon, tool: tool.id, label: tool.label, hint: tool.desc, run: () => app.go(tool.id) })),
     { id: "convert-all", label: t("cmd.convert_all"), hint: "Ctrl+Enter", run: () => app.start() },
     { id: "clear", label: t("cmd.clear_finished"), run: () => app.clearFinished() },
     { id: "clear-all", label: t("cmd.clear_queue"), run: () => app.clearAll() },
     { id: "cancel", label: t("cmd.cancel_all"), run: () => app.cancelAll() },
     { id: "out", label: t("cmd.choose_output"), run: () => app.chooseOutputDir() },
-    { id: "history", label: t("cmd.open_history"), run: () => app.go("history") },
-    { id: "settings", label: t("cmd.open_settings"), hint: "Ctrl+,", run: () => app.go("settings") },
-    { id: "theme", label: t("cmd.toggle_dark"), run: () => { app.settings.theme = document.documentElement.classList.contains("dark") ? "light" : "dark"; app.persist(); } },
+    { id: "history", icon: History, label: t("cmd.open_history"), run: () => app.go("history") },
+    { id: "settings", icon: Settings, label: t("cmd.open_settings"), hint: "Ctrl+,", run: () => app.go("settings") },
+    { id: "theme", icon: SunMoon, label: t("cmd.toggle_dark"), run: () => { app.settings.theme = document.documentElement.classList.contains("dark") ? "light" : "dark"; app.persist(); } },
   ]);
   const cmds = $derived.by(() => {
     const dyn: Cmd[] = common.map((tg) => ({
@@ -95,7 +95,8 @@
       {#each cmds as c, i (c.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <div role="option" tabindex="-1" aria-selected={i === active} onclick={() => run(c)} onmousemove={() => (active = i)} class="opt justify-between">
-          <span class="truncate">{c.label}</span>
+          {#if c.icon}{@const I = c.icon}<span class="cmd-ico" data-tool={c.tool}><I size={14} /></span>{:else}<span class="cmd-ico"></span>{/if}
+          <span class="min-w-0 flex-1 truncate">{c.label}</span>
           {#if c.hint}<span class={c.hint.startsWith("Ctrl") ? "kbd" : "shrink-0 text-[11px] text-muted"}>{c.hint}</span>{/if}
         </div>
       {:else}
@@ -104,3 +105,16 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .cmd-ico {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 18px;
+    color: var(--muted);
+  }
+  .cmd-ico[data-tool] {
+    color: var(--tc-fg);
+  }
+</style>
