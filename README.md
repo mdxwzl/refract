@@ -16,6 +16,10 @@
   <img alt="Made with Claude" src="https://img.shields.io/badge/made%20with-Claude-a78bfa">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/home.webp" width="760" alt="Refract start page with all tools" />
+</p>
+
 ---
 
 ## Why Refract?
@@ -29,12 +33,22 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 - **Download videos and music.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud or 1,000+ other sites and get an MP4 or MP3. Trim it, grab whole playlists or subtitles, or convert it straight into something else.
 - **Subtitles from speech.** Turn any video or song into SRT, VTT or a plain transcript with Whisper, fully offline.
 - **PDF tools.** Merge PDFs and images, split, extract, delete or rotate pages, make scans searchable (OCR) and shrink big PDFs.
-- **Edit images.** Crop, rotate, flip, resize and remove the background with a small local AI model.
-- **Video tools.** Cut clips into GIF, MP4 or WebM, mute, extract audio, join videos, burn in subtitles and change the speed.
+- **Edit images.** Crop, rotate, flip, resize, remove the background with a small local AI model and copy the text out of any picture (or just the part you mark).
+- **Video tools.** Cut clips into MP4, GIF or WebM on a filmstrip timeline, mute, extract audio, join videos, burn in subtitles and change the speed.
+- **Audio tools.** Even out loudness (streaming, podcast, broadcast), trim on the waveform, fade in and out, cut silence, change tempo or pitch, join and split.
 - **Metadata.** See and edit dates (created, modified, date taken), tags and document info, or strip everything (including GPS) in one click.
 - **Presets.** Save the settings you use all the time and apply them with one click.
 - **Lives in your tray.** A small window in the screen spot you choose, a global shortcut to open it, and it stays out of your way.
 - **Fast and native.** Written in Rust. Most conversions happen in-process, heavy lifting is handed to proven tools such as FFmpeg and LibreOffice.
+
+## A quick tour
+
+| | |
+|---|---|
+| <img src="docs/screenshots/queue.webp" alt="File queue with a target format per file" /> **Convert anything.** Drop a mix of files, pick a target for each or one for all. | <img src="docs/screenshots/download.webp" alt="Download view" /> **Download.** Paste a link, choose MP4 or MP3 and the quality the video really has. |
+| <img src="docs/screenshots/compress.webp" alt="Compress view with size estimate" /> **Compress.** One slider, the new size before you start, and a before / after preview. | <img src="docs/screenshots/video.webp" alt="Video tools with filmstrip timeline" /> **Video.** Cut on the filmstrip, extract or remove sound, subtitles, speed. |
+| <img src="docs/screenshots/image.webp" alt="Image editor" /> **Image.** Remove the background, crop, resize, read text from the picture. | <img src="docs/screenshots/audio.webp" alt="Audio tools with waveform" /> **Audio.** Loudness, trim, fades, silence, tempo, pitch, join and split. |
+| <img src="docs/screenshots/pdf.webp" alt="PDF tools with page thumbnails" /> **PDF.** Rotate, extract, split, merge and OCR with page previews. | <img src="docs/screenshots/metadata.webp" alt="Metadata editor" /> **Metadata.** Edit dates, camera info and tags, or strip it all. |
 
 ## Install
 
@@ -50,11 +64,12 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 |---|---|
 | Convert files | Drop them on the window (or click **Files** / **Folder**), choose a target, press **Convert** |
 | Convert everything to one format | **All to…** in the bottom bar |
-| Download a video or song (YouTube, TikTok, Instagram…) | Click **Download from link**, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
-| Make a file smaller | **Compress** on the home page, or right-click a file |
+| Download a video or song (YouTube, TikTok, Instagram…) | **Download** in the sidebar, or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a link on your clipboard |
+| Make a file smaller | **Compress** in the sidebar, or right-click a file |
 | Fit a file under a size | **Fit under** 8 / 10 / 25 / 50 MB in the Compress view |
 | Subtitles from speech | Right-click a video or song → **Generate subtitles** |
-| PDF, image and video tools | Right-click a file → **PDF tools…**, **Edit image…** or **Video tools…** |
+| Image, video, audio and PDF tools | Pick the tool in the sidebar, or right-click a file |
+| Copy text out of a picture | **Image** → **Text in picture** (whole picture or a marked area) |
 | Edit or remove metadata | Right-click a file → **Edit metadata…** / **Remove metadata** |
 | Merge PDFs or join videos | Queue them, then right-click → **Merge** / **Join** |
 | Is my site supported? | Download view → **supported sites**, or `refract sites <name>` |
@@ -62,6 +77,7 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 | Tweak quality, size, bitrate… | The sliders icon on a file |
 | Everything else | <kbd>Ctrl</kbd>+<kbd>K</kbd> opens the command palette |
 | Show / hide Refract from anywhere | Set your own shortcut in **Settings → Open shortcut** |
+| Keep your window size | **Settings → Window size → Save current size** |
 
 Closing the window sends Refract to the tray. Left-click the tray icon to bring it back, right-click → **Quit** to exit.
 
