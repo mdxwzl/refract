@@ -71,7 +71,7 @@
   });
 
   $effect(() => {
-    document.documentElement.style.setProperty("--veil", `${app.settings.windowOpacity ?? 60}%`);
+    document.documentElement.style.setProperty("--veil", `${app.settings.windowOpacity ?? 75}%`);
   });
 
   // ---- window: placement and the size saved in Settings

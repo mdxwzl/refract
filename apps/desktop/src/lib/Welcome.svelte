@@ -207,7 +207,7 @@
                 onclick={() => { app.settings.translucent = app.settings.translucent === false; save(); }} class="switch shrink-0"><span></span></button>
             </div>
             {#if app.settings.translucent !== false}
-              {@const op = app.settings.windowOpacity ?? 60}
+              {@const op = app.settings.windowOpacity ?? 75}
               <div class="row !block">
                 <div class="flex items-center justify-between">
                   <span>{t("settings.opacity")}</span>

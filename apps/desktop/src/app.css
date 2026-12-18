@@ -138,12 +138,12 @@ html.translucent .ambient {
   background:
     linear-gradient(150deg, var(--glow-2) 0%, transparent 45%),
     linear-gradient(var(--tint), var(--tint)),
-    color-mix(in srgb, var(--bg) var(--veil, 60%), transparent);
+    color-mix(in srgb, var(--bg) var(--veil, 75%), transparent);
 }
 html.translucent:not(.dark) .ambient {
   background:
     linear-gradient(150deg, var(--glow-2) 0%, transparent 45%),
-    color-mix(in srgb, var(--bg) var(--veil, 60%), transparent);
+    color-mix(in srgb, var(--bg) var(--veil, 75%), transparent);
 }
 body {
   margin: 0;
@@ -1860,4 +1860,25 @@ input[type="checkbox"]:disabled {
 }
 .field.is-empty:not(:focus) {
   color: color-mix(in srgb, var(--muted) 75%, transparent);
+}
+
+/* ---- translucent window: keep icons and boxes readable over bright wallpapers ----
+   (white-alpha surfaces vanish when the desktop behind is light, so give them a solid-ish base) */
+html.translucent.dark {
+  --tc-mix: #fff;
+  --tc-amt: 22%;
+}
+html.translucent .drop-icon,
+html.translucent .chip.is-empty {
+  background:
+    radial-gradient(120% 120% at 30% 0%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%),
+    color-mix(in srgb, color-mix(in srgb, var(--tc) 12%, var(--bg)) 88%, transparent);
+}
+html.translucent.dark .stage,
+html.translucent.dark .card {
+  background-color: color-mix(in srgb, var(--bg) 45%, transparent);
+}
+html.translucent:not(.dark) .stage,
+html.translucent:not(.dark) .card {
+  background-color: color-mix(in srgb, #fff 70%, transparent);
 }
