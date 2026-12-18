@@ -72,6 +72,7 @@
 
   $effect(() => {
     document.documentElement.style.setProperty("--veil", `${app.settings.windowOpacity ?? 75}%`);
+    document.documentElement.classList.toggle("see-through", (app.settings.windowOpacity ?? 75) < 25);
   });
 
   // ---- window: placement and the size saved in Settings

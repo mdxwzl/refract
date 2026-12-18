@@ -1862,27 +1862,20 @@ input[type="checkbox"]:disabled {
   color: color-mix(in srgb, var(--muted) 75%, transparent);
 }
 
-/* ---- translucent window: keep icons and boxes readable over bright wallpapers ----
-   (white-alpha surfaces vanish when the desktop behind is light, so give them a solid-ish base) */
+/* ---- translucent window: keep icons readable over bright wallpapers ---- */
 html.translucent.dark {
   --tc-mix: #fff;
   --tc-amt: 22%;
 }
-html.translucent .drop-icon,
-html.translucent .chip.is-empty {
+html.translucent .drop-icon {
   background:
     radial-gradient(120% 120% at 30% 0%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%),
     color-mix(in srgb, color-mix(in srgb, var(--tc) 12%, var(--bg)) 88%, transparent);
 }
-html.translucent.dark .stage,
-html.translucent.dark .card,
-html.translucent.dark .item,
-html.translucent.dark .search,
-html.translucent.dark .seg {
-  background-color: color-mix(in srgb, var(--bg) 45%, transparent);
+/* very see-through (below 25 %): a soft shadow keeps text readable on any wallpaper */
+html.translucent.see-through.dark body {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
 }
-html.translucent:not(.dark) .stage,
-html.translucent:not(.dark) .card,
-html.translucent:not(.dark) .item {
-  background-color: color-mix(in srgb, #fff 70%, transparent);
+html.translucent.see-through:not(.dark) body {
+  text-shadow: 0 1px 3px rgb(255 255 255 / 0.7);
 }
