@@ -264,6 +264,7 @@ export const de: Record<keyof Dict, string> = {
   "download.update_ytdlp": "yt-dlp aktualisieren (behebt die meisten Download-Fehler)",
   "download.cancelled": "Abgebrochen",
   "download.failed": "Fehlgeschlagen",
+  "download.h264_note_short": "H.264, läuft überall.",
   "download.h264_note": "H.264, läuft überall (YouTube bietet es bis 1080p).",
   "download.item_of": "Video {index} von {total}",
   "download.keep": "{format} behalten",

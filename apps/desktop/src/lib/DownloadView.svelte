@@ -35,8 +35,7 @@
   const VIDEO_T = ["webm", "mkv", "mov", "gif", "mp3", "wav"];
   const AUDIO_T = ["wav", "flac", "ogg", "m4a", "opus"];
 
-  const qualities = $derived(kind === "video" ? VIDEO_Q : AUDIO_Q);
-  /** Options above what the video offers are greyed out; "best" is always available. */
+  /** Options above what the video offers are hidden; "best" is always there. */
   const tooHigh = (k: "video" | "audio", v: string) => {
     const n = Number(v);
     if (!info || !Number.isFinite(n)) return false;
@@ -44,7 +43,7 @@
     // video heights are rarely exact (e.g. 1076 for "1080"), so allow a little slack
     return max != null && n > (k === "video" ? max * 1.05 : max * 1.1);
   };
-  const unavailable = (v: string) => tooHigh(kind, v);
+  const qualities = $derived((kind === "video" ? VIDEO_Q : AUDIO_Q).filter(([v]) => !tooHigh(kind, v)));
   $effect(() => {
     if (tooHigh("video", videoQ)) videoQ = "best";
     if (tooHigh("audio", audioQ)) audioQ = "best";
@@ -264,16 +263,16 @@
         {#each qualities as [v, label] (v)}
           <button
             onclick={() => (kind === "video" ? (videoQ = v) : (audioQ = v))}
-            disabled={unavailable(v)}
-            title={unavailable(v) ? t("download.q_unavailable") : undefined}
-            aria-pressed={quality === v}>{label}</button>
+            aria-pressed={quality === v}>{v === "best" && kind === "video" && qualities.length === 1 && info?.maxHeight ? `${label} · ${info.maxHeight}p` : label}</button>
         {/each}
       </div>
       {#if kind === "video"}
         <p class="mt-1.5 px-1 text-[11px] leading-snug text-muted">
           {quality === "2160"
             ? t("download.4k_note")
-            : t("download.h264_note")}
+            : info?.maxHeight != null && info.maxHeight <= 1100
+              ? t("download.h264_note_short")
+              : t("download.h264_note")}
         </p>
       {/if}
     </section>

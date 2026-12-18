@@ -263,6 +263,7 @@ export const en = {
   "download.update_ytdlp": "Update yt-dlp (fixes most download errors)",
   "download.cancelled": "Cancelled",
   "download.failed": "Failed",
+  "download.h264_note_short": "H.264, plays everywhere.",
   "download.h264_note": "H.264, plays everywhere (YouTube offers it up to 1080p).",
   "download.item_of": "Item {index} of {total}",
   "download.keep": "Keep {format}",
