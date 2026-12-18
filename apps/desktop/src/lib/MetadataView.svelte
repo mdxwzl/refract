@@ -201,7 +201,7 @@
                 {:else if !f.editable}
                   <span id={"m-" + f.key} class="min-w-0 flex-1 truncate text-[12px] text-muted" title={f.value ?? ""}>{showValue(f)}</span>
                 {:else if f.kind === "datetime"}
-                  <input id={"m-" + f.key} type="datetime-local" step="1" bind:value={vals[f.key]} class="field min-w-0 flex-1" />
+                  <input id={"m-" + f.key} type="datetime-local" step="1" bind:value={vals[f.key]} class="field min-w-0 flex-1 {vals[f.key] ? '' : 'is-empty'}" />
                 {:else if f.kind === "number"}
                   <input id={"m-" + f.key} type="number" min="1" max="8" value={vals[f.key] ?? ""} oninput={(e) => (vals[f.key] = e.currentTarget.value)} class="field min-w-0 flex-1" placeholder={t("meta.not_set")} />
                 {:else}
