@@ -107,7 +107,7 @@
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-sans: var(--font-ui, "Geist Variable"), system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
@@ -149,7 +149,7 @@ body {
   margin: 0;
   background: transparent;
   color: var(--fg);
-  font-family: "Inter Variable", system-ui, sans-serif;
+  font-family: var(--font-ui, "Geist Variable"), system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.35;
   letter-spacing: -0.006em;
@@ -211,7 +211,7 @@ button:disabled {
   top: -62%;
   background: radial-gradient(closest-side, rgb(var(--acc-rgb) / var(--glow-a)), rgb(var(--acc-rgb) / calc(var(--glow-a) * 0.4)) 50%, transparent);
   filter: blur(24px);
-  animation: drift 26s ease-in-out infinite alternate;
+  animation: sway 18s ease-in-out infinite alternate;
 }
 .ambient .g2 {
   width: 70%;
@@ -220,7 +220,7 @@ button:disabled {
   top: -36%;
   background: radial-gradient(closest-side, rgb(var(--sp3-rgb) / var(--glow-b)), transparent);
   filter: blur(30px);
-  animation: drift2 32s ease-in-out infinite alternate;
+  animation: orbit 24s ease-in-out infinite;
 }
 .ambient::after {
   content: "";
@@ -228,9 +228,24 @@ button:disabled {
   inset: 0;
   background: linear-gradient(to bottom, transparent 45%, rgb(0 0 0 / var(--falloff)));
 }
-@keyframes drift2 {
-  to {
-    transform: translate(-40px, 10px) scale(1.08);
+@keyframes sway {
+  0% {
+    transform: translate(-14%, 0) scale(1);
+  }
+  100% {
+    transform: translate(12%, 6%) scale(1.12);
+  }
+}
+@keyframes orbit {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(-45%, 18%) scale(1.15);
+  }
+  66% {
+    transform: translate(-90%, -4%) scale(0.95);
   }
 }
 .ambient .grain {
@@ -1151,11 +1166,12 @@ button:disabled {
   height: 34px;
   padding: 0 10px;
   border-radius: 9px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
+  letter-spacing: 0;
   text-align: left;
   white-space: nowrap;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--fg) 62%, transparent);
   transition:
     color 120ms,
     background-color 120ms;
@@ -1167,6 +1183,9 @@ button:disabled {
 .nav-item:hover {
   color: var(--fg);
   background: var(--surface-2);
+}
+.nav-item.is-active {
+  font-weight: 600;
 }
 .nav-item.is-active {
   color: var(--fg);
