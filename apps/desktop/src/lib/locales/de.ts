@@ -483,6 +483,8 @@ export const de: Record<keyof Dict, string> = {
   "pdf.was_protected": "War geschützt",
   "pdf.extract": "Seiten extrahieren",
   "pdf.delete": "Seiten löschen",
+  "pdf.thumb_more": "+{n} weitere Seiten",
+  "pdf.thumb_page": "Seite {n}",
   "pdf.pages_hint": "Ein Bindestrich am Ende läuft bis zur letzten Seite (7- = Seite 7 bis zum Ende). Beim Extrahieren bleibt deine Reihenfolge erhalten.",
   "pdf.split": "Teilen",
   "pdf.split_every": "Jede Seite",

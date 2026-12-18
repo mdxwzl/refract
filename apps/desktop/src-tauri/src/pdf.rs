@@ -19,6 +19,19 @@ pub async fn pdf_info(path: String) -> CmdResult<refract_pdf::PdfInfo> {
         .map_err(|e| e.to_string())?
 }
 
+/// Small page previews as PNG data URLs; empty when pdfium is not available.
+#[tauri::command]
+pub async fn pdf_thumbs(path: String, max_pages: usize, height: u32) -> CmdResult<Vec<String>> {
+    use base64::Engine;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (_, pngs) = refract_native_media::pdf::render_thumbs(Path::new(&path), max_pages.min(60), height.clamp(32, 400))
+            .unwrap_or_default();
+        pngs.iter().map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))).collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Installed Tesseract languages; an error (with the install hint) when Tesseract is missing.
 #[tauri::command]
 pub async fn pdf_langs() -> CmdResult<Vec<String>> {

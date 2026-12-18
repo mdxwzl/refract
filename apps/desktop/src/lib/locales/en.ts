@@ -482,6 +482,8 @@ export const en = {
   "pdf.was_protected": "Was protected",
   "pdf.extract": "Extract pages",
   "pdf.delete": "Delete pages",
+  "pdf.thumb_more": "+{n} more pages",
+  "pdf.thumb_page": "Page {n}",
   "pdf.pages_hint": "A trailing dash runs to the last page (7- = page 7 to the end). Extract keeps the order you type.",
   "pdf.split": "Split",
   "pdf.split_every": "Every page",

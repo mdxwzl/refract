@@ -16,6 +16,25 @@
   const path = $derived(app.pdfFor ?? "");
 
   let info = $state<PdfInfo | null>(null);
+  const THUMB_MAX = 30;
+  let thumbs = $state<string[]>([]);
+  // Page numbers selected by a field like "1-3, 5, 7-" (empty = all when emptyAll)
+  function inSpec(spec: string, n: number, total: number, emptyAll = false) {
+    if (!spec.trim()) return emptyAll;
+    return spec.split(/[,;\s]+/).some((part) => {
+      const m = part.match(/^(\d*)(-?)(\d*)$/);
+      if (!m || (!m[1] && !m[3])) return false;
+      const a = m[1] ? +m[1] : 1;
+      const b = m[2] ? (m[3] ? +m[3] : total) : a;
+      return n >= Math.min(a, b) && n <= Math.max(a, b);
+    });
+  }
+  function addPage(n: number) {
+    if (busy) return;
+    if (mode === "pages") pages = pages.trim() ? `${pages.trim().replace(/,$/, "")}, ${n}` : String(n);
+    else if (mode === "split" && splitMode === "ranges") ranges = ranges.trim() ? `${ranges.trim().replace(/,$/, "")}, ${n}` : String(n);
+    else if (mode === "rotate") rotatePages = rotatePages.trim() ? `${rotatePages.trim().replace(/,$/, "")}, ${n}` : String(n);
+  }
   let error = $state("");
   let loadedFor = "";
   $effect(() => {
@@ -25,6 +44,13 @@
     info = null;
     error = "";
     last = [];
+    thumbs = [];
+    api
+      .pdfThumbs(p, THUMB_MAX, 180)
+      .then((r) => {
+        if (p === path) thumbs = r;
+      })
+      .catch(() => {});
     rotatePages = pages = ranges = "";
     api
       .pdfInfo(p)
@@ -196,6 +222,24 @@
             {#if info.encrypted}<span class="badge-val is-risky">{t("pdf.was_protected")}</span>{/if}
           </div>
         </div>
+
+        {#if thumbs.length}
+          <div class="card flex gap-2 overflow-x-auto px-2.5 py-2.5">
+            {#each thumbs as src, k (k)}
+              {@const n = k + 1}
+              {@const hit = mode === "rotate" ? inSpec(rotatePages, n, info.pages, true) : mode === "pages" ? inSpec(pages, n, info.pages) : mode === "split" && splitMode === "ranges" ? inSpec(ranges, n, info.pages) : false}
+              <button type="button" onclick={() => addPage(n)} title={t("pdf.thumb_page", { n })} class="flex shrink-0 flex-col items-center gap-1 {hit && mode !== 'rotate' ? 'opacity-100' : mode === 'pages' || mode === 'split' ? 'opacity-60' : ''}">
+                <span class="flex h-[96px] w-[80px] items-center justify-center overflow-hidden">
+                  <img {src} alt={t("pdf.thumb_page", { n })} draggable="false" class="max-h-[90px] max-w-[76px] rounded-sm shadow-sm transition-transform duration-200 {hit && mode === 'pages' ? 'ring-2 ring-[var(--color-accent,currentColor)]' : ''}" style:transform={mode === "rotate" && hit ? `rotate(${angle}deg)` : undefined} />
+                </span>
+                <span class="text-[10.5px] tabular-nums text-muted">{n}</span>
+              </button>
+            {/each}
+            {#if info.pages > thumbs.length}
+              <span class="flex shrink-0 items-center px-2 text-[11px] text-muted">{t("pdf.thumb_more", { n: info.pages - thumbs.length })}</span>
+            {/if}
+          </div>
+        {/if}
 
         <div class="seg seg-compact">
           {#each MODES as [m, label] (m)}
