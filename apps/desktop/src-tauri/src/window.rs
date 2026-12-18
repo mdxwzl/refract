@@ -108,14 +108,15 @@ pub fn set_window_look(window: WebviewWindow, translucent: bool, theme: Option<S
         window.set_effects(None::<WindowEffectsConfig>).map_err(|e| e.to_string())?;
         return Ok("none".into());
     }
-    let mica = EffectsBuilder::new().effect(Effect::Mica).build();
-    if window.set_effects(mica).is_ok() {
-        return Ok("mica".into());
+    // Acrylic blurs what is behind the window (Mica only tints with the wallpaper, so nothing shows through).
+    // No tint here: the page paints its own veil, whose strength the user sets in Settings.
+    let acrylic = EffectsBuilder::new().effect(Effect::Acrylic).color(Color(0, 0, 0, 0)).build();
+    if window.set_effects(acrylic).is_ok() {
+        return Ok("acrylic".into());
     }
-    // Windows 10 has no Mica: Acrylic with a dark tint keeps text readable.
-    let acrylic = EffectsBuilder::new().effect(Effect::Acrylic).color(Color(10, 12, 18, 150)).build();
-    match window.set_effects(acrylic) {
-        Ok(()) => Ok("acrylic".into()),
+    let mica = EffectsBuilder::new().effect(Effect::Mica).build();
+    match window.set_effects(mica) {
+        Ok(()) => Ok("mica".into()),
         Err(e) => Err(e.to_string()),
     }
 }

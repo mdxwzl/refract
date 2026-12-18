@@ -159,6 +159,8 @@ export interface Settings {
   language?: "auto" | "en" | "de";
   /** Mica / Acrylic window background (default on) */
   translucent?: boolean;
+  /** how opaque the translucent window is, 0–100 (default 60) */
+  windowOpacity?: number;
   /** window size saved by the user in Settings (logical px); unset = 820x560 */
   savedW?: number;
   savedH?: number;

@@ -148,6 +148,28 @@
             onclick={() => { app.settings.translucent = app.settings.translucent === false; save(); }}
             class="switch shrink-0"><span></span></button>
         </div>
+        {#if app.settings.translucent !== false}
+          {@const op = app.settings.windowOpacity ?? 60}
+          <div class="row !block">
+            <div class="flex items-center justify-between">
+              <span>{t("settings.opacity")}</span>
+              <span class="text-[11.5px] text-muted tabular-nums">{op} %</span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="95"
+              step="1"
+              value={op}
+              oninput={(e) => (app.settings.windowOpacity = Number(e.currentTarget.value))}
+              onchange={save}
+              class="slider mt-2.5"
+              style="--pct:calc(6px + (100% - 12px) * {(op - 10) / 85})"
+              aria-label={t("settings.opacity")}
+            />
+            <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("settings.opacity_clear")}</span><span>{t("settings.opacity_solid")}</span></div>
+          </div>
+        {/if}
         <div class="row">
           <span>{t("settings.accent")}</span>
           <div class="flex gap-2" role="radiogroup" aria-label={t("settings.accent")}>

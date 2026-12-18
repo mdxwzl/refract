@@ -70,6 +70,10 @@
       .catch(() => document.documentElement.classList.remove("translucent"));
   });
 
+  $effect(() => {
+    document.documentElement.style.setProperty("--veil", `${app.settings.windowOpacity ?? 60}%`);
+  });
+
   // ---- window: placement and the size saved in Settings
   let innerW = $state(innerWidth);
   const rail = $derived(innerW < 640);

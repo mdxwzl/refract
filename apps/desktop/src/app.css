@@ -138,12 +138,12 @@ html.translucent .ambient {
   background:
     linear-gradient(150deg, var(--glow-2) 0%, transparent 45%),
     linear-gradient(var(--tint), var(--tint)),
-    color-mix(in srgb, var(--bg) 56%, transparent);
+    color-mix(in srgb, var(--bg) var(--veil, 60%), transparent);
 }
 html.translucent:not(.dark) .ambient {
   background:
     linear-gradient(150deg, var(--glow-2) 0%, transparent 45%),
-    color-mix(in srgb, var(--bg) 55%, transparent);
+    color-mix(in srgb, var(--bg) var(--veil, 60%), transparent);
 }
 body {
   margin: 0;
