@@ -1794,3 +1794,75 @@ input[type="checkbox"]:disabled {
   opacity: 0.45;
   cursor: default;
 }
+
+/* ---- sidebar v2: calm monochrome list, the active entry is a lifted pill and the only coloured icon ---- */
+.sidebar {
+  background: rgb(0 0 0 / 0.1);
+}
+.nav-sep {
+  height: 0;
+  margin: 6px 0;
+  background: none;
+}
+.brand-line {
+  display: none;
+}
+.brand {
+  margin-bottom: 14px;
+}
+.brand .wordmark {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.brand .ver {
+  font-family: inherit;
+  letter-spacing: 0;
+  font-size: 10px;
+  opacity: 0.7;
+}
+.nav-item[data-tool] svg,
+.nav-item svg {
+  color: currentColor;
+  opacity: 0.75;
+  transition:
+    color 160ms,
+    opacity 160ms;
+}
+.nav-item:hover svg {
+  opacity: 1;
+}
+.nav-item.is-active,
+.nav-item.is-active[data-tool] {
+  color: var(--fg);
+  background: rgb(255 255 255 / 0.075);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+:root:not(.dark) .nav-item.is-active,
+:root:not(.dark) .nav-item.is-active[data-tool] {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 0.1);
+}
+.nav-item.is-active::before,
+.nav-item.is-active[data-tool]::before {
+  display: none;
+}
+.nav-item.is-active svg {
+  opacity: 1;
+  color: var(--accent);
+}
+.nav-item.is-active[data-tool] svg {
+  color: var(--tc-fg);
+}
+.nav-item .count {
+  min-width: 17px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--fg);
+  background: rgb(255 255 255 / 0.1);
+}
+.nav-item.is-active .count {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
