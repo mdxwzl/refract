@@ -4,6 +4,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { Combine, Download, LoaderCircle, RotateCw, ScanText, Scissors, Trash2, FileOutput } from "@lucide/svelte";
   import { api } from "./api";
+  import { pdfThumbs } from "./pdfThumbs";
   import FilePick from "./FilePick.svelte";
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
@@ -45,8 +46,7 @@
     error = "";
     last = [];
     thumbs = [];
-    api
-      .pdfThumbs(p, THUMB_MAX, 180)
+    pdfThumbs(p, THUMB_MAX, 180)
       .then((r) => {
         if (p === path) thumbs = r;
       })
