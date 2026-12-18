@@ -770,7 +770,7 @@ export const en = {
   "settings.language.de": "Deutsch",
   "settings.window_position": "Window position",
   "settings.window_size": "Window size",
-  "settings.window_size_default": "Default (820 × 560)",
+  "settings.window_size_default": "Default (920 × 700)",
   "settings.window_size_save": "Save current size",
   "settings.window_size_reset": "Reset",
   "settings.pos.top-left": "Top left",

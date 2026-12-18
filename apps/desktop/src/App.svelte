@@ -80,7 +80,7 @@
     const first = !placedCorner;
     placedCorner = corner;
     api
-      .placeWindow(corner, first ? (app.settings.savedW ?? 820) : undefined, first ? (app.settings.savedH ?? 560) : undefined)
+      .placeWindow(corner, first ? (app.settings.savedW ?? 920) : undefined, first ? (app.settings.savedH ?? 700) : undefined)
       .then(() => (shown = true))
       .catch(() => {});
   });

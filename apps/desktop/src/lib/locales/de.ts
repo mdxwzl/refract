@@ -771,7 +771,7 @@ export const de: Record<keyof Dict, string> = {
   "settings.language.de": "Deutsch",
   "settings.window_position": "Fensterposition",
   "settings.window_size": "Fenstergröße",
-  "settings.window_size_default": "Standard (820 × 560)",
+  "settings.window_size_default": "Standard (920 × 700)",
   "settings.window_size_save": "Aktuelle Größe speichern",
   "settings.window_size_reset": "Zurücksetzen",
   "settings.pos.top-left": "Oben links",

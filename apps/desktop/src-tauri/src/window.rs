@@ -27,7 +27,7 @@ pub fn track(window: &Window, event: &WindowEvent) {
 }
 
 /// Default and limits (logical px); keep in step with `tauri.conf.json`.
-const DEFAULT_SIZE: (f64, f64) = (820.0, 560.0);
+const DEFAULT_SIZE: (f64, f64) = (920.0, 700.0);
 const MIN_SIZE: (f64, f64) = (480.0, 440.0);
 const MAX_SIZE: (f64, f64) = (1400.0, 1000.0);
 /// Logical gap between the window and the work-area edge.

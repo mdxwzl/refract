@@ -25,7 +25,7 @@
     app.settings.savedW = undefined;
     app.settings.savedH = undefined;
     save();
-    api.placeWindow(app.settings.corner, 820, 560).catch(() => {});
+    api.placeWindow(app.settings.corner, 920, 700).catch(() => {});
   }
   // Output file name pattern
   const NAME_TOKENS: [string, TKey][] = [
