@@ -24,18 +24,18 @@
   const chips = $derived.by(() => {
     const f = item.format;
     if (!f || item.busy) return [];
-    const list: { label: string; icon: any; run: () => void }[] = [{ label: t("files.chip.convert"), icon: Wand2, run: pick }];
-    if (compressible(f.id)) list.push({ label: t("files.chip.compress"), icon: FoldVertical, run: () => app.openTool("compress", item) });
+    const list: { label: string; icon: any; tool: string; run: () => void }[] = [{ label: t("files.chip.convert"), icon: Wand2, tool: "convert", run: pick }];
+    if (compressible(f.id)) list.push({ label: t("files.chip.compress"), icon: FoldVertical, tool: "compress", run: () => app.openTool("compress", item) });
     const cat = f.category;
     if (cat === "image" && editableImage(f.id)) {
       const target = item.status === "done" && editableImage(workPath.split(".").pop()?.toLowerCase() ?? "") ? workPath : item.path;
-      list.push({ label: t("files.chip.edit"), icon: Crop, run: () => app.openImageEdit(target) });
+      list.push({ label: t("files.chip.edit"), icon: Crop, tool: "image", run: () => app.openImageEdit(target) });
     }
-    if (cat === "video") list.push({ label: t("files.chip.clip"), icon: Clapperboard, run: () => app.openVideoTools(item.path) });
-    if (cat === "audio") list.push({ label: t("files.chip.audio_tools"), icon: AudioWaveform, run: () => app.openAudioTools(item.path) });
-    if (f.id === "pdf") list.push({ label: t("files.chip.pdf_tools"), icon: FileText, run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
-    if (cat === "video" || cat === "audio") list.push({ label: t("files.chip.subtitles"), icon: Captions, run: () => app.openTool("subtitles", item) });
-    if (list.length < 4) list.push({ label: t("files.chip.metadata"), icon: Tags, run: () => app.openMetadata(workPath) });
+    if (cat === "video") list.push({ label: t("files.chip.clip"), icon: Clapperboard, tool: "video", run: () => app.openVideoTools(item.path) });
+    if (cat === "audio") list.push({ label: t("files.chip.audio_tools"), icon: AudioWaveform, tool: "audio", run: () => app.openAudioTools(item.path) });
+    if (f.id === "pdf") list.push({ label: t("files.chip.pdf_tools"), icon: FileText, tool: "pdf", run: () => app.openPdfTools(workPath.toLowerCase().endsWith(".pdf") ? workPath : item.path) });
+    if (cat === "video" || cat === "audio") list.push({ label: t("files.chip.subtitles"), icon: Captions, tool: "subtitles", run: () => app.openTool("subtitles", item) });
+    if (list.length < 4) list.push({ label: t("files.chip.metadata"), icon: Tags, tool: "metadata", run: () => app.openMetadata(workPath) });
     return list.slice(0, 4);
   });
 
@@ -175,7 +175,7 @@
   {#if chips.length}
     <div class="row-actions">
       {#each chips as c (c.label)}
-        <button class="row-act" onclick={c.run} title={c.label} aria-label={c.label}><c.icon size={13} strokeWidth={2} /><span class="lbl">{c.label}</span></button>
+        <button class="row-act" data-tool={c.tool} onclick={c.run} title={c.label} aria-label={c.label}><c.icon size={13} strokeWidth={2} /><span class="lbl">{c.label}</span></button>
       {/each}
     </div>
   {/if}
