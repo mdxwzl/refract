@@ -224,7 +224,7 @@
     justify-content: center;
     width: 100%;
     max-width: 100%;
-    border-radius: 10px;
+    border-radius: 10px 10px 0 0;
     overflow: hidden;
     background: var(--pv-bg);
   }
