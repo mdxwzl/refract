@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { friendlyError } from "./errors";
   import Select from "./Select.svelte";
   import { locale, t } from "./i18n.svelte";
   import { onMount } from "svelte";
@@ -107,7 +108,7 @@
           if (!stale) info = r;
         })
         .catch((e) => {
-          if (!stale) infoError = String(e);
+          if (!stale) infoError = friendlyError(e);
         })
         .finally(() => {
           if (!stale) loading = false;
@@ -200,7 +201,7 @@
   {:else if validUrl && matched !== undefined}
     <div class="flex items-center gap-1 px-1 text-[11.5px] {matched ? 'text-ok' : 'text-muted'}">
       {#if matched}
-        <Check size={12} />{matched.name}
+        <Check size={12} />{matched.name.charAt(0).toUpperCase() + matched.name.slice(1)}
       {:else}
         {t("download.not_known")} <span class="text-muted/80">{t("download.may_work")}</span>
         <button class="text-accent hover:underline" onclick={() => (app.sitesOpen = true)}>{t("download.browse_sites")}</button>
@@ -352,7 +353,7 @@
               {/if}
             </div>
             {#if d.status === "error" && d.message}
-              <div class="mt-1 line-clamp-2 text-[11px] leading-snug text-danger/80" title={d.message}>{d.message}</div>
+              <div class="mt-1 line-clamp-2 text-[11px] leading-snug text-danger/80" title={d.message}>{friendlyError(d.message)}</div>
               {#if isExtractorError(d.message)}
                 <button class="chip mt-1.5 !gap-1" disabled={app.updatingYtdlp} onclick={() => app.updateYtdlp(d)}>
                   {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />{t("download.updating")}{:else}<RefreshCw size={11} />{t("download.update_retry")}{/if}

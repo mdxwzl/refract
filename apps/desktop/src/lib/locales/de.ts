@@ -713,6 +713,10 @@ export const de: Record<keyof Dict, string> = {
   "meta.cover_present": "Vorhanden",
   "meta.cover_present_many": "Vorhanden ({count})",
   // ---- friendly backend errors ----
+  "err.dl_bot": "YouTube möchte bestätigen, dass du kein Bot bist. Das passiert meist über ein VPN oder einen Proxy: Schalte es aus (oder nimm Refract per Split-Tunneling aus) und versuch es erneut.",
+  "err.dl_unavailable": "Dieses Video ist nicht verfügbar oder privat.",
+  "err.dl_unsupported": "Diese Seite oder dieser Link wird nicht unterstützt.",
+  "err.dl_age": "Dieses Video ist altersbeschränkt und braucht ein angemeldetes Konto.",
   "err.tool_missing": "Für {from} → {to} brauchst du {tool}, das nicht installiert ist. Du kannst es in den Einstellungen installieren.",
   "err.no_route": "Von {from} nach {to} kann nicht konvertiert werden.",
   "err.unknown_format": "Unbekanntes Format „{format}“.",

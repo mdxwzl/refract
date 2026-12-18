@@ -22,6 +22,11 @@ export function friendlyError(raw: unknown): string {
   if (/encrypted PDFs cannot be edited/i.test(msg)) return t("err.pdf_encrypted");
   if (/^could not read the PDF/i.test(msg)) return t("err.pdf_read");
 
+  if (/confirm you're not a bot/i.test(msg)) return t("err.dl_bot");
+  if (/video is unavailable or private/i.test(msg)) return t("err.dl_unavailable");
+  if (/site or link isn't supported/i.test(msg)) return t("err.dl_unsupported");
+  if (/age-restricted/i.test(msg)) return t("err.dl_age");
+
   // operating system errors (message text is localized by Windows itself, so match the code)
   if (/os error (2|3)\)|no such file or directory|cannot find the (file|path)/i.test(msg)) return t("err.file_not_found");
   if (/os error (5|13)\)|access is denied|permission denied/i.test(msg)) return t("err.permission");

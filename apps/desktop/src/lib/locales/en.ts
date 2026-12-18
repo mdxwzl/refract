@@ -712,6 +712,10 @@ export const en = {
   "meta.cover_present": "Present",
   "meta.cover_present_many": "Present ({count})",
   // ---- friendly backend errors ----
+  "err.dl_bot": "YouTube wants to confirm you're not a bot. This usually happens over a VPN or proxy: turn it off (or exclude Refract in your VPN's split tunneling) and try again.",
+  "err.dl_unavailable": "This video is unavailable or private.",
+  "err.dl_unsupported": "This site or link isn't supported.",
+  "err.dl_age": "This video is age-restricted and needs a signed-in account.",
   "err.tool_missing": "Converting {from} → {to} needs {tool}, which isn't installed. You can install it in Settings.",
   "err.no_route": "There is no way to convert {from} to {to}.",
   "err.unknown_format": "Unknown format “{format}”.",
