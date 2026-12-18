@@ -33,7 +33,7 @@ function New-Art([int]$w, [int]$h, [string]$out, [bool]$sidebar) {
         $sz = $g.MeasureString("re", $f)
         $g.DrawString("fract", $f, $blue, 20 + $sz.Width - 9, 100)
         $s = New-Object System.Drawing.Font "Segoe UI", 8.5
-        $g.DrawString("Convert, download, share.`nAll on your PC.", $s, $muted, 23, 136)
+        $g.DrawString("Convert, compress`nand download.`nAll on your PC.", $s, $muted, (New-Object System.Drawing.RectangleF 23, 136, 132, 60))
     } else {
         $g.DrawImage($icon, $w - 46, 12, 32, 32)
     }
