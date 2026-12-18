@@ -1,4 +1,4 @@
-//! LibreOffice (`soffice --headless --convert-to`): office documents, spreadsheets, presentations, drawings.
+//! `LibreOffice` (`soffice --headless --convert-to`): office documents, spreadsheets, presentations, drawings.
 
 use refract_core::{
     Availability, Backend, COST_HEAVY, COST_LOSSY_PENALTY, Ctx, Edge, Error, Result, StepRequest, tools,
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 pub struct LibreOffice;
 
-/// Which LibreOffice application opens the input.
+/// Which `LibreOffice` application opens the input.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Domain {
     Writer,

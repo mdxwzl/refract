@@ -1,4 +1,4 @@
-//! Optional ShareX integration: upload finished files by handing them to `ShareX.exe`.
+//! Optional `ShareX` integration: upload finished files by handing them to `ShareX.exe`.
 
 use std::path::{Path, PathBuf};
 
@@ -57,7 +57,7 @@ pub async fn sharex_available() -> bool {
     find().is_some()
 }
 
-/// Starts ShareX once per file (it uploads with the user's after-upload settings); does not wait for it.
+/// Starts `ShareX` once per file (it uploads with the user's after-upload settings); does not wait for it.
 #[tauri::command]
 pub fn sharex_upload(paths: Vec<String>) -> Result<(), String> {
     let exe = find().ok_or("ShareX was not found")?;

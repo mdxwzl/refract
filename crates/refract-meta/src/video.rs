@@ -50,7 +50,7 @@ pub fn read(path: &Path) -> Result<Group> {
 /// Run ffmpeg into a temp file next to `path` and swap it in.
 fn rewrite(path: &Path, extra: &[String], bitexact: bool) -> Result<()> {
     let ffmpeg = tool("ffmpeg")?;
-    let ext = path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = path.extension().map_or_default(|e| e.to_string_lossy().into_owned());
     let tmp = path.with_extension(format!("refract-tmp.{ext}"));
     let mut cmd = tools::command(&ffmpeg);
     cmd.args(["-y", "-v", "error", "-i"]).arg(path);

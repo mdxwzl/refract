@@ -110,7 +110,7 @@ fn out_ext(input: &Path, bg_transparent: bool) -> String {
     if bg_transparent {
         return if input.extension().is_some_and(|e| e.eq_ignore_ascii_case("webp")) { "webp" } else { "png" }.into();
     }
-    let ext = input.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = input.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
     match ext.as_str() {
         "jpeg" | "jpe" => "jpg".into(),
         "png" | "jpg" | "webp" | "gif" | "bmp" | "tiff" | "tif" | "avif" | "qoi" | "tga" => ext,
@@ -148,7 +148,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
         }
         let transparent = edits.remove_bg.is_some_and(|b| b.color.is_none());
         let ext = out_ext(&input, transparent);
-        let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "image".into());
+        let stem = input.file_stem().map_or_else(|| "image".into(), |s| s.to_string_lossy().into_owned());
         let dir = req
             .output_dir
             .as_deref()
@@ -164,7 +164,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
         // An exact target (often the source itself) is written next to it first and then moved over it.
         let write_to = match &exact {
             Some(o) => {
-                let name = o.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = o.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
                 o.with_file_name(format!(".refract-tmp-{name}"))
             }
             None => out.clone(),
@@ -189,7 +189,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
                     output: out.to_string_lossy().into_owned(),
                     width,
                     height,
-                    bytes: std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0),
+                    bytes: std::fs::metadata(&out).map_or(0, |m| m.len()),
                     elapsed_ms: started.elapsed().as_millis() as u64,
                 })
             }
@@ -209,7 +209,7 @@ static DECODED: Mutex<Decoded> = Mutex::new(None);
 
 fn decoded(path: &str) -> Result<Arc<DynamicImage>, String> {
     let mtime = std::fs::metadata(path).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
-    let mut slot = DECODED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut slot = DECODED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some((p, t, img)) = slot.as_ref()
         && p == path
         && *t == mtime
@@ -237,7 +237,7 @@ pub async fn edit_bg_preview(
 ) -> CmdResult<String> {
     static RUNNING: Mutex<Option<refract_core::CancelToken>> = Mutex::new(None);
     let token = refract_core::CancelToken::new();
-    if let Some(prev) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).replace(token.clone()) {
+    if let Some(prev) = RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(token.clone()) {
         prev.cancel();
     }
     tauri::async_runtime::spawn_blocking(move || {

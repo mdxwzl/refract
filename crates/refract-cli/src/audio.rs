@@ -1,4 +1,4 @@
-//! `refract audio`: normalize, trim, fade, silence, volume, speed, pitch, mono/stereo, join and split (FFmpeg).
+//! `refract audio`: normalize, trim, fade, silence, volume, speed, pitch, mono/stereo, join and split (`FFmpeg`).
 
 use anyhow::Result;
 use refract_core::{CancelToken, Ctx, Error, unique_path};
@@ -102,8 +102,7 @@ fn base_target(o: &AudioOut, input: &Path, suffix: &str, ext: &str) -> Result<Pa
     Ok(match o.name.as_deref().filter(|p| !p.trim().is_empty()) {
         Some(pattern) => crate::convert::named_output(input, ext, dir, pattern, 1),
         None => {
-            let d =
-                dir.map(Path::to_path_buf).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
+            let d = dir.map_or_else(|| input.parent().map_or_default(Path::to_path_buf), Path::to_path_buf);
             d.join(at::derived_name(input, suffix, ext))
         }
     })
@@ -123,7 +122,7 @@ fn target(o: &AudioOut, input: &Path, suffix: &str) -> Result<PathBuf> {
 }
 
 fn size(p: &Path) -> u64 {
-    std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+    std::fs::metadata(p).map_or(0, |m| m.len())
 }
 
 /// Remove a half-written output after a failure and turn user mistakes into usage errors.
@@ -238,12 +237,8 @@ fn split(a: &crate::cli::AudioSplitArgs, cancel: &CancelToken) -> Result<()> {
     let ext = out_ext(&a.out, &a.file)?;
     // `-o` names the stem (its extension is the format); otherwise `<name>-part-01`.
     let base = base_target(&a.out, &a.file, "", &ext)?;
-    let dir = base
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let stem = base.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "audio".into());
+    let dir = base.parent().filter(|p| !p.as_os_str().is_empty()).map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let stem = base.file_stem().map_or_else(|| "audio".into(), |s| s.to_string_lossy().into_owned());
     let stem = at::split_stem(&dir, &stem, &ext);
     let r = with_ctx(cancel, |ctx| at::split(&a.file, &dir, &stem, &ext, every, ctx));
     let parts = match r {

@@ -16,7 +16,7 @@ pub fn describe(id: &str, o: &Options) -> String {
     }
     let sr = o.i64_or("sample-rate", 0);
     if sr > 0 {
-        p.push(format!("{} Hz", sr));
+        p.push(format!("{sr} Hz"));
     }
     p.join(", ")
 }

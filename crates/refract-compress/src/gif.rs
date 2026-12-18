@@ -77,7 +77,7 @@ pub(crate) fn target_fps(o: &Options, src_fps: f64) -> Option<f64> {
     (fps < src_fps - 0.01).then_some(fps.max(1.0))
 }
 
-/// FFmpeg filter graph: fewer frames, smaller, palette with `colors` entries.
+/// `FFmpeg` filter graph: fewer frames, smaller, palette with `colors` entries.
 pub(crate) fn ffmpeg_filter(o: &Options, src_fps: f64, colors: u32, scale: bool) -> String {
     let mut f = Vec::new();
     if let Some(fps) = target_fps(o, src_fps) {

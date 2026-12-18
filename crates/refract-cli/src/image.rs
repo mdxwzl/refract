@@ -31,7 +31,7 @@ fn load(file: &Path) -> Result<DynamicImage> {
 
 /// The extension an edited file keeps: the input's when we can write it, else png.
 fn same_ext(input: &Path) -> String {
-    let ext = input.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = input.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
     match ext.as_str() {
         "jpeg" | "jpe" => "jpg".into(),
         "png" | "jpg" | "webp" | "gif" | "bmp" | "tiff" | "tif" | "avif" | "qoi" | "tga" => ext,
@@ -61,7 +61,7 @@ fn finish(img: DynamicImage, input: &Path, suffix: &str, ext: &str, o: &ImageOut
     let tmp = dest.with_file_name(format!(
         ".refract-{}.{}",
         std::process::id(),
-        dest.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_else(|| "png".into())
+        dest.extension().map_or_else(|| "png".into(), |e| e.to_string_lossy().into_owned())
     ));
     let saved = edit::save(img, &tmp);
     if let Err(e) = saved {
@@ -72,7 +72,7 @@ fn finish(img: DynamicImage, input: &Path, suffix: &str, ext: &str, o: &ImageOut
         let _ = std::fs::remove_file(&dest);
     }
     std::fs::rename(&tmp, &dest)?;
-    let size = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+    let size = std::fs::metadata(&dest).map_or(0, |m| m.len());
     eprintln!("{} {what} -> {w}x{h}, {}", ui::green("done"), human_size(size));
     println!("{}", dest.display());
     Ok(())
@@ -130,7 +130,7 @@ fn resize(a: &crate::cli::ImageResizeArgs) -> Result<()> {
 fn remove_bg(a: &crate::cli::ImageRemoveBgArgs) -> Result<()> {
     let color = a.color.as_deref().map(edit::parse_color).transpose().map_err(|e| UsageError(e.to_string()))?;
     // Transparency needs an alpha format; a solid fill can stay in the original format.
-    let target_ext = |p: &Path| p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let target_ext = |p: &Path| p.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
     let alpha_ok = |e: &str| matches!(e, "png" | "webp");
     if color.is_none() {
         let chosen = if a.out.in_place { Some(target_ext(&a.file)) } else { a.out.out.as_deref().map(target_ext) };

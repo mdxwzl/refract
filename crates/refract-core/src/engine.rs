@@ -248,8 +248,7 @@ impl Engine {
             .output
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         std::fs::create_dir_all(&out_dir)?;
         if !req.overwrite && req.output.exists() {
             return Err(Error::OutputExists(req.output.clone()));
@@ -264,7 +263,7 @@ impl Engine {
         let n = route.steps.len();
         let mut current_input = req.input.clone();
         let mut produced: Vec<PathBuf> = Vec::new();
-        let final_name = req.output.file_name().map(|s| s.to_os_string()).unwrap_or_else(|| "output".into());
+        let final_name = req.output.file_name().map_or_else(|| "output".into(), std::ffi::OsStr::to_os_string);
 
         for (i, step) in route.steps.iter().enumerate() {
             if cancel.is_cancelled() {
@@ -359,8 +358,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Default output path: `<out_dir or input dir>/<input stem>.<target ext>`.
 /// Handles double extensions (`a.tar.gz` → stem `a`).
 pub fn default_output(input: &Path, to: &Format, out_dir: Option<&Path>) -> PathBuf {
-    let dir =
-        out_dir.map(Path::to_path_buf).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
+    let dir = out_dir.map_or_else(|| input.parent().map_or_default(Path::to_path_buf), Path::to_path_buf);
     dir.join(format!("{}.{}", source_stem(input), to.primary_ext()))
 }
 

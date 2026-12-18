@@ -85,10 +85,6 @@ export function fuzzy(query: string, ...fields: string[]): number {
   return best;
 }
 
-export function dirname(p: string): string {
-  const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
-  return i > 0 ? p.slice(0, i) : p;
-}
 /** Image types whose EXIF (and GPS) can be edited. */
 export function isPhotoPath(p: string): boolean {
   return /\.(jpe?g|png|webp|tiff?|heic|heif|avif)$/i.test(p);

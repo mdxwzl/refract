@@ -192,7 +192,7 @@ pub fn write_value(fmt: &str, v: &Value, opts: &Options) -> Result<Vec<u8>> {
         }
         "bson" => {
             let docs: Vec<&Value> = match v {
-                Value::Array(a) if a.iter().all(|x| x.is_object()) && !a.is_empty() => a.iter().collect(),
+                Value::Array(a) if a.iter().all(serde_json::Value::is_object) && !a.is_empty() => a.iter().collect(),
                 o => vec![o],
             };
             let mut out = Vec::new();
@@ -489,7 +489,7 @@ fn value_to_xml(v: &Value, root: &str, pretty: bool, indent: usize) -> Result<St
         Value::Object(m)
             if m.len() == 1
                 && !m.keys().next().is_some_and(|k| k.starts_with('@') || k == "#text")
-                && !m.values().next().is_some_and(|x| x.is_array()) =>
+                && !m.values().next().is_some_and(serde_json::Value::is_array) =>
         {
             let (k, val) = m.iter().next().unwrap();
             write_el(&mut w, &xml_name(k), val)?;

@@ -196,14 +196,14 @@ pub fn install_bg_model(progress: &mut dyn FnMut(f32)) -> Result<String> {
         match child.try_wait()? {
             Some(s) => break s,
             None => {
-                let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                let got = std::fs::metadata(&part).map_or(0, |m| m.len());
                 progress((got as f64 / BG_MODEL_SIZE as f64).min(0.99) as f32);
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
         }
     };
     let err = reader.join().unwrap_or_default();
-    let size = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+    let size = std::fs::metadata(&part).map_or(0, |m| m.len());
     if !status.success() || size < 1_000_000 {
         let _ = std::fs::remove_file(&part);
         return Err(Error::tool("curl", crate::tail_lines(&err, 4)));
@@ -329,7 +329,7 @@ pub fn install_whisper_model(name: &str, progress: &mut dyn FnMut(f32)) -> Resul
         match child.try_wait()? {
             Some(s) => break s,
             None => {
-                let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
+                let got = std::fs::metadata(&part).map_or(0, |m| m.len());
                 progress((got as f64 / expected as f64).min(0.99) as f32);
                 std::thread::sleep(std::time::Duration::from_millis(250));
             }
@@ -399,7 +399,7 @@ fn ghostscript_asset(json: &str) -> Option<String> {
 fn winget_args(id: &str) -> Vec<String> {
     ["install", "--id", id, "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements"]
         .iter()
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect()
 }
 

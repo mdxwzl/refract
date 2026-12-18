@@ -6,7 +6,6 @@ license.workspace = true
 
 [dependencies]
 refract-core.workspace = true
-tracing.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "tga", "pnm", "qoi", "hdr", "exr", "dds", "ff"] }
 ravif = { version = "0.13", default-features = false, features = ["threading"] }
 rgb = "0.8"
@@ -30,3 +29,6 @@ tract-onnx = "0.23"
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

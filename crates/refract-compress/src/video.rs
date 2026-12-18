@@ -70,7 +70,7 @@ pub(crate) fn audio_kbps(o: &Options) -> Option<f64> {
     }
 }
 
-/// FFmpeg arguments for one run. `sample` = (start, length) seconds for estimates; `src_fps` is
+/// `FFmpeg` arguments for one run. `sample` = (start, length) seconds for estimates; `src_fps` is
 /// needed for the frame rate cap; `vkbps` switches from CRF to a bitrate target.
 pub(crate) fn build_args(
     input: &Path,

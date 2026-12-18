@@ -83,7 +83,7 @@ pub fn run(engine: &Engine, args: &WatchArgs, cancel: &CancelToken) -> Result<i3
     while !cancel.is_cancelled() {
         match rx.recv_timeout(Duration::from_millis(500)) {
             Ok(path) => {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = path.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
                 let target_ext = path
                     .extension()
                     .and_then(|e| e.to_str())
@@ -92,7 +92,7 @@ pub fn run(engine: &Engine, args: &WatchArgs, cancel: &CancelToken) -> Result<i3
                     pending.insert(path, Pending { last_event: Instant::now(), size: None });
                 }
                 while let Ok(p) = rx.try_recv() {
-                    let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let n = p.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
                     if !n.is_empty() && !is_temp_name(&n) && p.is_file() && !own.contains(&p) {
                         pending.entry(p).or_insert(Pending { last_event: Instant::now(), size: None }).last_event =
                             Instant::now();

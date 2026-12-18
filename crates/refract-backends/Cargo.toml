@@ -10,3 +10,6 @@ refract-core.workspace = true
 refract-native-media.workspace = true
 refract-native-data.workspace = true
 refract-external.workspace = true
+
+[lints]
+workspace = true

@@ -1,4 +1,4 @@
-//! Tabular model, CSV/TSV, spreadsheets (calamine / rust_xlsxwriter), HTML and Markdown tables.
+//! Tabular model, CSV/TSV, spreadsheets (calamine / `rust_xlsxwriter`), HTML and Markdown tables.
 
 use crate::util::{err, escape_html, read_text, write_file};
 use refract_core::{
@@ -30,14 +30,14 @@ fn flatten(prefix: &str, v: &Value, out: &mut Vec<(String, Value)>) {
 impl Table {
     /// Build a table from a JSON-like value: array of objects (nested keys flattened with dots),
     /// array of arrays, array of scalars or a single object.
-    pub fn from_value(v: &Value) -> Table {
+    pub fn from_value(v: &Value) -> Self {
         let items: Vec<&Value> = match v {
             Value::Array(a) => a.iter().collect(),
             other => vec![other],
         };
-        let mut t = Table::default();
+        let mut t = Self::default();
         if items.iter().all(|i| i.is_array()) && !items.is_empty() {
-            let width = items.iter().map(|i| i.as_array().map_or(0, |a| a.len())).max().unwrap_or(0);
+            let width = items.iter().map(|i| i.as_array().map_or(0, Vec::len)).max().unwrap_or(0);
             t.headers = (1..=width).map(|i| format!("col{i}")).collect();
             for i in items {
                 let mut row: Vec<Value> = i.as_array().cloned().unwrap_or_default();
@@ -142,9 +142,9 @@ pub fn parse_delimited(text: &str, delimiter: u8, header: bool) -> Result<Table>
     let mut recs: Vec<Vec<String>> = Vec::new();
     for r in rdr.records() {
         let r = r.map_err(err)?;
-        recs.push(r.iter().map(|s| s.to_string()).collect());
+        recs.push(r.iter().map(std::string::ToString::to_string).collect());
     }
-    let width = recs.iter().map(|r| r.len()).max().unwrap_or(0);
+    let width = recs.iter().map(Vec::len).max().unwrap_or(0);
     let mut t = Table::default();
     let mut iter = recs.into_iter();
     if header {
@@ -386,7 +386,7 @@ impl Backend for NativeTable {
                         s.push('\n');
                     }
                 }
-                write_file(req.output, s.as_bytes())?
+                write_file(req.output, s.as_bytes())?;
             }
             "html" => write_file(req.output, to_html(&t, header).as_bytes())?,
             "md" => write_file(req.output, to_md(&t).as_bytes())?,

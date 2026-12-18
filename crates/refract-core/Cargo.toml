@@ -16,3 +16,6 @@ zip.workspace = true
 which.workspace = true
 directories.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+
+[lints]
+workspace = true

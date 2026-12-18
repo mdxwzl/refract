@@ -1,4 +1,4 @@
-//! FFmpeg: audio, video, animated images and frame extraction.
+//! `FFmpeg`: audio, video, animated images and frame extraction.
 
 use refract_core::{
     Availability, Backend, COST_EXTERNAL, Ctx, Edge, Error, Format, OptionSpec, Options, Result, StepRequest, tools,
@@ -32,13 +32,13 @@ enum VCodec {
 impl VCodec {
     fn encoder(self) -> &'static str {
         match self {
-            VCodec::H264 => "libx264",
-            VCodec::Vp9 => "libvpx-vp9",
-            VCodec::Mpeg4 => "mpeg4",
-            VCodec::Mpeg2 => "mpeg2video",
-            VCodec::Wmv2 => "wmv2",
-            VCodec::Theora => "libtheora",
-            VCodec::Raw => "rawvideo",
+            Self::H264 => "libx264",
+            Self::Vp9 => "libvpx-vp9",
+            Self::Mpeg4 => "mpeg4",
+            Self::Mpeg2 => "mpeg2video",
+            Self::Wmv2 => "wmv2",
+            Self::Theora => "libtheora",
+            Self::Raw => "rawvideo",
         }
     }
 }
@@ -174,7 +174,7 @@ fn parse_encoders(text: &str) -> HashSet<String> {
     set
 }
 
-/// Encoders of the installed FFmpeg (cached after the first successful query).
+/// Encoders of the installed `FFmpeg` (cached after the first successful query).
 fn encoders() -> Option<&'static HashSet<String>> {
     static E: OnceLock<HashSet<String>> = OnceLock::new();
     if let Some(e) = E.get() {
@@ -192,7 +192,7 @@ fn encoders() -> Option<&'static HashSet<String>> {
 
 /// Unknown (no ffmpeg) counts as available so the GUI can still show the edge.
 pub fn has_encoder(name: &str) -> bool {
-    encoders().map(|e| e.contains(name)).unwrap_or(true)
+    encoders().is_none_or(|e| e.contains(name))
 }
 
 fn target_encoders_ok(to: &str) -> bool {
@@ -200,7 +200,7 @@ fn target_encoders_ok(to: &str) -> bool {
         return has_encoder(t.codec);
     }
     if let Some(t) = video_target(to) {
-        return has_encoder(t.v.encoder()) && t.a.map(has_encoder).unwrap_or(true);
+        return has_encoder(t.v.encoder()) && t.a.is_none_or(has_encoder);
     }
     match to {
         "gif" => has_encoder("gif"),
@@ -253,7 +253,7 @@ fn trim_window(o: &Options) -> Result<(Timed, Timed)> {
     if dur.is_none()
         && let Some((_, end)) = time_opt(o, "end")?
     {
-        let from = start.as_ref().map(|s| s.1).unwrap_or(0.0);
+        let from = start.as_ref().map_or(0.0, |s| s.1);
         if end <= from {
             return Err(Error::InvalidOption { key: "end".into(), message: "must be after the start time".into() });
         }
@@ -347,7 +347,7 @@ fn is_still(to: &str, o: &Options) -> bool {
     FRAME_TARGETS.contains(&to) || (to == "webp" && !o.bool_or("animated", true))
 }
 
-/// Build the full FFmpeg command line (without the program) for one conversion.
+/// Build the full `FFmpeg` command line (without the program) for one conversion.
 pub(crate) fn build_args(input: &Path, output: &Path, from: &str, to: &str, o: &Options) -> Result<Vec<OsString>> {
     let mut a = Args(Vec::new());
     a.many(&["-hide_banner", "-nostdin", "-v", "error", "-progress", "pipe:1", "-nostats", "-y"]);
@@ -562,7 +562,7 @@ pub fn run_ffmpeg_in(path: &Path, args: &[OsString], ctx: &Ctx, total: Option<f6
 
     let (tx, rx) = mpsc::channel::<String>();
     let t_out = std::thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(|l| l.ok()) {
+        for line in BufReader::new(stdout).lines().map_while(std::result::Result::ok) {
             if tx.send(line).is_err() {
                 break;
             }
@@ -943,7 +943,7 @@ mod tests {
             )
             .unwrap_or_else(|e| panic!("convert to {to} failed: {e}"));
         for o in &rep.outputs {
-            assert!(std::fs::metadata(o).map(|m| m.len() > 0).unwrap_or(false), "{} empty", o.display());
+            assert!(std::fs::metadata(o).is_ok_and(|m| m.len() > 0), "{} empty", o.display());
         }
         rep.outputs
     }

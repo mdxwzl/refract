@@ -156,7 +156,7 @@ impl Options {
         self.0.is_empty()
     }
     pub fn str(&self, key: &str) -> Option<&str> {
-        self.0.get(key).map(|s| s.as_str())
+        self.0.get(key).map(String::as_str)
     }
     pub fn str_or<'a>(&'a self, key: &str, default: &'a str) -> &'a str {
         self.str(key).unwrap_or(default)
@@ -180,7 +180,7 @@ impl Options {
         self.bool(key).unwrap_or(default)
     }
     /// Merge `other` on top of `self` (other wins).
-    pub fn merged(&self, other: &Options) -> Options {
+    pub fn merged(&self, other: &Self) -> Self {
         let mut m = self.clone();
         for (k, v) in &other.0 {
             m.0.insert(k.clone(), v.clone());

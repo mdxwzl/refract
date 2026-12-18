@@ -1,9 +1,9 @@
 # refract — notes for contributors (human and AI)
 
-Local-first file toolbox: convert between formats, compress images/GIFs/video/audio, and download video or audio from YouTube, TikTok and 1000+ other sites (yt-dlp). Rust workspace + Tauri 2 desktop app + `refract` CLI. See PLAN.md for the vision.
+Local-first file toolbox: convert between formats, compress images/GIFs/video/audio, and download video or audio from YouTube, TikTok and 1000+ other sites (yt-dlp). Rust workspace + Tauri 2 desktop app + `refract` CLI.
 
 ## Layout
-- `crates/refract-core` — format registry (`formats_table.rs`), detection, `Backend` trait, route planner (`graph.rs`), `Engine` (runs routes), external tool discovery (`tools.rs`). **Owned by the architect; change its public API only when necessary and keep it backwards compatible.**
+- `crates/refract-core` — format registry (`formats_table.rs`), detection, `Backend` trait, route planner (`graph.rs`), `Engine` (runs routes), external tool discovery (`tools.rs`). Change its public API only when necessary and keep it backwards compatible.
 - `crates/refract-native-media` — in-process image / vector / PDF / audio backends.
 - `crates/refract-native-data` — in-process data, archive, subtitle, font, text backends.
 - `crates/refract-external` — backends that spawn external tools (ffmpeg, soffice, pandoc, ebook-convert, gs, inkscape, magick, 7z).
@@ -28,6 +28,6 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 - Errors: `refract_core::Error::other(e)` / `Error::tool(..)`; no panics on bad input.
 
 ## Conventions
-- `cargo fmt` (max_width 120), `cargo clippy --workspace -- -D warnings` clean.
+- `cargo fmt` (max_width 120), `cargo clippy --workspace --all-targets -- -D warnings` clean (extra lints are set in the root `Cargo.toml`).
 - Tests next to code; sample files are generated in tests (don't commit large binaries). Small fixtures go in `tests/corpus/`.
 - Windows is the primary platform; keep code cross-platform.

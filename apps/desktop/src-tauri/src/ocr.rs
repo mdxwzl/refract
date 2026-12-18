@@ -8,7 +8,7 @@ pub fn recognize(img: &DynamicImage) -> Result<String, String> {
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::Streams::DataWriter;
 
-    let err = |e: windows::core::Error| e.message().to_string();
+    let err = |e: windows::core::Error| e.message().clone();
     let engine = OcrEngine::TryCreateFromUserProfileLanguages()
         .map_err(|_| "Text recognition is not available: no OCR language is installed in Windows".to_string())?;
     let max = OcrEngine::MaxImageDimension().map_err(err)?.max(1);

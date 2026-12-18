@@ -2,9 +2,9 @@
 //! advanced options (every setting is a kebab-case option key; see [`settings::specs`]).
 //!
 //! * images (jpg, png, webp, avif): re-encode at a lower quality; PNG optimised losslessly or palette-quantised.
-//! * GIF: gifsicle (lossy LZW, colours, frame optimisation) with an FFmpeg fallback.
+//! * GIF: gifsicle (lossy LZW, colours, frame optimisation) with an `FFmpeg` fallback.
 //! * PDF: Ghostscript (`pdfwrite` presets plus an image DPI override).
-//! * video (mp4, mov, mkv, webm) and audio (mp3, m4a, ogg, opus, wav, flac): FFmpeg re-encode.
+//! * video (mp4, mov, mkv, webm) and audio (mp3, m4a, ogg, opus, wav, flac): `FFmpeg` re-encode.
 
 mod audio;
 mod gif;
@@ -117,7 +117,7 @@ pub fn output_format(id: &str, o: &Options) -> String {
 
 /// Where the compressed copy of `input` goes by default: `<name>-compressed.<ext>`.
 pub fn default_output(input: &Path, dir: Option<&Path>, ext: Option<&str>) -> PathBuf {
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let stem = input.file_stem().map_or_else(|| "file".into(), |s| s.to_string_lossy().into_owned());
     let ext = ext
         .map(String::from)
         .or_else(|| input.extension().map(|s| s.to_string_lossy().into_owned()))

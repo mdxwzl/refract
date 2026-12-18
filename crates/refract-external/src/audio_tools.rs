@@ -1,10 +1,10 @@
-//! Audio tools on FFmpeg: loudness normalizing (EBU R128), trim, fades, silence removal, volume, speed, pitch,
+//! Audio tools on `FFmpeg`: loudness normalizing (EBU R128), trim, fades, silence removal, volume, speed, pitch,
 //! channel / sample-rate conversion, joining and splitting.
 //!
 //! Every operation takes `input`, `output`, an options value and a [`Ctx`] (progress, cancel, scratch folder). The
 //! output container and codec follow the extension of `output` (mp3, m4a, opus, ogg, flac, wav); use
 //! [`target_ext`] to keep the input's format or apply a `--to` choice, and [`derived_name`] for `-normalized` style
-//! names. Argument vectors are built by pure functions so they can be unit-tested without FFmpeg.
+//! names. Argument vectors are built by pure functions so they can be unit-tested without `FFmpeg`.
 
 use crate::ffmpeg::run_ffmpeg_in;
 pub use crate::video_tools::derived_name;
@@ -146,7 +146,7 @@ pub fn probe_audio(input: &Path, cancel: &CancelToken) -> Result<AudioInfo> {
 
 // ───────────────────────────── shared argument builder ─────────────────────────────
 
-/// One re-encoding FFmpeg run: optional seek (`-ss`/`-t` on the input), an audio filter, sample rate and channel
+/// One re-encoding `FFmpeg` run: optional seek (`-ss`/`-t` on the input), an audio filter, sample rate and channel
 /// count; the codec comes from the output extension. Cover art, subtitles and data streams are dropped.
 pub fn edit_args(
     input: &Path,
@@ -210,7 +210,7 @@ fn duration_of(input: &Path, ctx: &Ctx) -> Option<f64> {
 /// Loudness target presets.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LoudnessTarget {
-    /// -14 LUFS (Spotify, YouTube, Apple Music).
+    /// -14 LUFS (Spotify, `YouTube`, Apple Music).
     Streaming,
     /// -16 LUFS (podcasts).
     Podcast,
@@ -289,7 +289,7 @@ pub struct LoudnessReport {
     pub output_true_peak: f64,
 }
 
-/// Parse the JSON block `loudnorm=print_format=json` prints at the end of FFmpeg's log.
+/// Parse the JSON block `loudnorm=print_format=json` prints at the end of `FFmpeg`'s log.
 pub fn parse_loudnorm(log: &str) -> Option<Loudness> {
     let end = log.rfind('}')?;
     let start = log[..end].rfind('{')?;
@@ -704,7 +704,7 @@ pub fn split(input: &Path, dir: &Path, stem: &str, ext: &str, every: f64, ctx: &
     {
         return Err(invalid("every", format!("the audio is only {}s long, so there is nothing to split", secs(t))));
     }
-    let copy = input.extension().map(|e| e.to_string_lossy().eq_ignore_ascii_case(ext)).unwrap_or(false);
+    let copy = input.extension().is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case(ext));
     std::fs::create_dir_all(dir)?;
     let args = split_args(input, dir, stem, ext, every, copy)?;
     ctx.check_cancel()?;

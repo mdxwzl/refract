@@ -72,7 +72,7 @@ pub fn save_clipboard_image(request: Request<'_>) -> CmdResult<String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Files copied in Explorer (CF_HDROP), as paths. Empty when the clipboard holds none.
+/// Files copied in Explorer (`CF_HDROP`), as paths. Empty when the clipboard holds none.
 #[tauri::command]
 pub fn clipboard_files() -> Vec<String> {
     #[cfg(windows)]

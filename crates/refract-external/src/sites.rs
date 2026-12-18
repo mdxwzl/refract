@@ -82,7 +82,7 @@ pub fn supported_sites() -> Result<Vec<Site>> {
         && !print.is_empty()
         && c.fingerprint == print
     {
-        return Ok(cached.map(|c| c.sites).unwrap_or_default());
+        return Ok(cached.map_or_default(|c| c.sites));
     }
     let version = ytdlp_version()?;
     if let Some(c) = cached
@@ -160,7 +160,7 @@ pub fn match_host<'a>(sites: &'a [Site], url: &str) -> Option<&'a Site> {
     for i in 0..host_labels.len() {
         cands.push(host_labels[i..].concat());
     }
-    cands.extend(host_labels.iter().map(|l| l.to_string()));
+    cands.extend(host_labels.iter().map(std::string::ToString::to_string));
     sites.iter().find(|s| {
         let k = norm(&s.id);
         k.len() >= 3 && cands.contains(&k)

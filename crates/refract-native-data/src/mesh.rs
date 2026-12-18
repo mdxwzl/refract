@@ -332,7 +332,7 @@ fn write_ply(m: &Mesh, ascii: bool) -> Vec<u8> {
             f.extend(m.uvs[i]);
         }
         if ascii {
-            let line: Vec<String> = f.iter().map(|x| x.to_string()).collect();
+            let line: Vec<String> = f.iter().map(std::string::ToString::to_string).collect();
             out.extend_from_slice(format!("{}\n", line.join(" ")).as_bytes());
         } else {
             for x in f {
@@ -432,12 +432,12 @@ fn parse_gltf(path: &Path) -> Result<Mesh> {
             if prim.mode() != gltf::mesh::Mode::Triangles {
                 continue;
             }
-            let r = prim.reader(|b| buffers.get(b.index()).map(|v| v.as_slice()));
+            let r = prim.reader(|b| buffers.get(b.index()).map(Vec::as_slice));
             let Some(pos) = r.read_positions() else { continue };
             let base_idx = m.positions.len() as u32;
             let pos: Vec<[f32; 3]> = pos.collect();
             let n = pos.len();
-            let normals: Option<Vec<[f32; 3]>> = r.read_normals().map(|i| i.collect());
+            let normals: Option<Vec<[f32; 3]>> = r.read_normals().map(std::iter::Iterator::collect);
             let uvs: Option<Vec<[f32; 2]>> = r.read_tex_coords(0).map(|t| t.into_f32().collect());
             m.positions.extend(pos);
             // Keep per-vertex attributes aligned: pad missing ones with zeros if any primitive has them.
@@ -489,7 +489,7 @@ fn write_gltf(m: &Mesh, binary: bool) -> Result<Vec<u8>> {
         accessors.push(a);
         accessors.len() - 1
     };
-    let f32s = |it: &mut dyn Iterator<Item = f32>| it.flat_map(|f| f.to_le_bytes()).collect::<Vec<u8>>();
+    let f32s = |it: &mut dyn Iterator<Item = f32>| it.flat_map(f32::to_le_bytes).collect::<Vec<u8>>();
     let mut mn = [f32::MAX; 3];
     let mut mx = [f32::MIN; 3];
     for p in &m.positions {

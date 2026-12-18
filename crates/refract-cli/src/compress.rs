@@ -18,7 +18,7 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
     let params = build_params(args)?;
     let _ = engine;
     let mut failed = 0;
-    let pattern = args.name.as_deref().map(str::trim).unwrap_or("");
+    let pattern = args.name.as_deref().map_or("", str::trim);
     for (idx, input) in args.files.iter().enumerate() {
         let fmt = match refract_core::detect::detect(input) {
             Ok(f) => f,
@@ -28,7 +28,7 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
                 continue;
             }
         };
-        let id = format::get(fmt.id).map(|f| f.id).unwrap_or(fmt.id);
+        let id = format::get(fmt.id).map_or(fmt.id, |f| f.id);
         if refract_compress::kind_of(id).is_none() {
             eprintln!("{} {}: {id} files cannot be compressed", ui::err_label(), input.display());
             failed += 1;
@@ -45,14 +45,14 @@ pub fn run(engine: &Engine, args: &CompressArgs, cancel: &CancelToken) -> Result
         std::fs::create_dir_all(&scratch)?;
         let noop = |_f: f32| {};
         let ctx = Ctx::new(&noop, cancel, &scratch);
-        let before = std::fs::metadata(input).map(|m| m.len()).unwrap_or(0);
+        let before = std::fs::metadata(input).map_or(0, |m| m.len());
         let res = compress_noted(input, &output, id, &params, &ctx);
         let _ = std::fs::remove_dir_all(&scratch);
         match res {
             Ok(note) => {
-                let after = std::fs::metadata(&output).map(|m| m.len()).unwrap_or(0);
+                let after = std::fs::metadata(&output).map_or(0, |m| m.len());
                 let pct = if before > 0 { (after as f64 / before as f64 - 1.0) * 100.0 } else { 0.0 };
-                eprintln!("{} -> {} bytes ({pct:+.0}%)", before, after);
+                eprintln!("{before} -> {after} bytes ({pct:+.0}%)");
                 if let Some(n) = note {
                     eprintln!("{} {}: {n}", ui::warn_label(), input.display());
                 }
@@ -142,7 +142,7 @@ fn unique(p: std::path::PathBuf) -> std::path::PathBuf {
     if !p.exists() {
         return p;
     }
-    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let stem = p.file_stem().map_or_default(|s| s.to_string_lossy().into_owned());
+    let ext = p.extension().map_or_default(|e| format!(".{}", e.to_string_lossy()));
     (1..).map(|i| p.with_file_name(format!("{stem} ({i}){ext}"))).find(|c| !c.exists()).unwrap_or(p)
 }

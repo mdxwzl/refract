@@ -12,7 +12,7 @@ static LOCALE: RwLock<String> = RwLock::new(String::new());
 
 /// `"en"` or `"de"`: what the frontend last set, else the OS language.
 pub fn current_locale() -> String {
-    let set = LOCALE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    let set = LOCALE.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
     if !set.is_empty() {
         return set;
     }
@@ -41,7 +41,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 pub fn set_locale(app: AppHandle, locale: String) -> Result<(), String> {
     let new = normalize(&locale);
     let changed = current_locale() != new;
-    *LOCALE.write().unwrap_or_else(|e| e.into_inner()) = new;
+    *LOCALE.write().unwrap_or_else(std::sync::PoisonError::into_inner) = new;
     // the menus already use this language (e.g. the frontend repeats the OS language at startup): nothing to rewrite
     if !changed {
         return Ok(());

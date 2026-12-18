@@ -1,4 +1,4 @@
-//! `refract video`: clip, mute, audio, join, subtitles, speed and rotate (FFmpeg).
+//! `refract video`: clip, mute, audio, join, subtitles, speed and rotate (`FFmpeg`).
 
 use anyhow::Result;
 use refract_core::{CancelToken, Ctx, Error, unique_path};
@@ -62,18 +62,18 @@ fn target(out: &Option<PathBuf>, input: &Path, suffix: &str, ext: &str) -> Resul
         }
         Some(p) => Ok(p.clone()),
         None => {
-            let dir = input.parent().map(Path::to_path_buf).unwrap_or_default();
+            let dir = input.parent().map_or_default(Path::to_path_buf);
             Ok(unique_path(&dir.join(derived_name(input, suffix, ext))))
         }
     }
 }
 
 fn input_ext(p: &Path, fallback: &str) -> String {
-    p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_else(|| fallback.to_string())
+    p.extension().and_then(|e| e.to_str()).map_or_else(|| fallback.to_string(), str::to_ascii_lowercase)
 }
 
 fn size(p: &Path) -> u64 {
-    std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+    std::fs::metadata(p).map_or(0, |m| m.len())
 }
 
 /// Remove a half-written output after a failure.

@@ -192,8 +192,10 @@ fn extract(input: &Path, fmt: &str, dir: &Path, ctx: &Ctx) -> Result<()> {
                 if let Some(p) = dest.parent() {
                     std::fs::create_dir_all(p)?;
                 }
-                let mtime =
-                    e.last_modified().and_then(|d| time::OffsetDateTime::try_from(d).ok()).map(|t| t.unix_timestamp());
+                let mtime = e
+                    .last_modified()
+                    .and_then(|d| time::OffsetDateTime::try_from(d).ok())
+                    .map(time::OffsetDateTime::unix_timestamp);
                 {
                     let mut out = BufWriter::new(File::create(&dest)?);
                     std::io::copy(&mut e, &mut out)?;
@@ -244,7 +246,7 @@ fn tar_fmt_stream(fmt: &str) -> &str {
 
 fn walk(dir: &Path, rel: &Path, out: &mut Vec<(PathBuf, PathBuf, bool)>) -> std::io::Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<std::io::Result<_>>()?;
-    entries.sort_by_key(|e| e.file_name());
+    entries.sort_by_key(std::fs::DirEntry::file_name);
     for e in entries {
         let p = e.path();
         let r = rel.join(e.file_name());
@@ -275,9 +277,9 @@ fn pack(dir: &Path, fmt: &str, out: &Path, level: Option<i64>, ctx: &Ctx) -> Res
                 let mut opts = zip::write::SimpleFileOptions::default()
                     .compression_method(zip::CompressionMethod::Deflated)
                     .compression_level(Some(lv))
-                    .large_file(std::fs::metadata(p).map(|m| m.len() > u32::MAX as u64).unwrap_or(false));
+                    .large_file(std::fs::metadata(p).is_ok_and(|m| m.len() > u32::MAX as u64));
                 if let Ok(t) = std::fs::metadata(p).and_then(|m| m.modified()) {
-                    let secs = t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+                    let secs = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
                     if let Ok(odt) = time::OffsetDateTime::from_unix_timestamp(secs) {
                         if let Ok(dt) = zip::DateTime::try_from(odt) {
                             opts = opts.last_modified_time(dt);

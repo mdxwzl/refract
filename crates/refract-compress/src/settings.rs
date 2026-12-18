@@ -195,7 +195,7 @@ fn max_size() -> Vec<OptionSpec> {
     ]
 }
 
-/// The Advanced controls for a format. `codecs` are the video encoders the installed FFmpeg has.
+/// The Advanced controls for a format. `codecs` are the video encoders the installed `FFmpeg` has.
 pub fn specs(id: &str, codecs: &[&str]) -> Vec<OptionSpec> {
     let mut v = Vec::new();
     match id {

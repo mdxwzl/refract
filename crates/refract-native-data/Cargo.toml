@@ -57,3 +57,6 @@ gltf = { version = "1", default-features = false, features = ["utils"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

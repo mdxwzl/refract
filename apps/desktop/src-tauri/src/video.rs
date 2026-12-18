@@ -1,4 +1,4 @@
-//! Video tools: info and the FFmpeg operations (clip, mute, audio, join, subtitles, speed, rotate).
+//! Video tools: info and the `FFmpeg` operations (clip, mute, audio, join, subtitles, speed, rotate).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -32,7 +32,7 @@ pub async fn video_info(path: String) -> CmdResult<VideoInfo> {
             width: i.width,
             height: i.height,
             has_audio: i.audio.is_some(),
-            size_bytes: std::fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+            size_bytes: std::fs::metadata(p).map_or(0, |m| m.len()),
         })
     })
     .await
@@ -209,7 +209,7 @@ fn run_op(pool: &Pool, req: &VideoRequest, ctx: &refract_core::Ctx) -> CmdResult
         VideoOp::Speed { input, factor } => {
             let input = PathBuf::from(input);
             let f = *factor;
-            let label = format!("-{}x", f);
+            let label = format!("-{f}x");
             let out = out_path(pool, &input, &label, "mp4", dir, ow);
             guarded(pool, out, |out| vt::speed(&input, out, f, ctx).map(|_| format!("{f}x speed")))
         }
@@ -242,7 +242,7 @@ pub async fn video_run(handle: AppHandle, state: State<'_, AppState>, req: Video
         crate::watch::note_output(&out);
         Ok(VideoDone {
             output_bytes: std::fs::metadata(&out).ok().map(|m| m.len()),
-            format: out.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default(),
+            format: out.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase()),
             outputs: vec![s(&out)],
             elapsed_ms: started.elapsed().as_millis() as u64,
             summary,

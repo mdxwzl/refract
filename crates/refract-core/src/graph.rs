@@ -31,10 +31,10 @@ pub struct Route {
 
 impl Route {
     pub fn from(&self) -> &'static str {
-        self.steps.first().map(|s| s.from).unwrap_or("")
+        self.steps.first().map_or("", |s| s.from)
     }
     pub fn to(&self) -> &'static str {
-        self.steps.last().map(|s| s.to).unwrap_or("")
+        self.steps.last().map_or("", |s| s.to)
     }
     pub fn backends(&self) -> impl Iterator<Item = &'static str> + '_ {
         self.steps.iter().map(|s| s.backend)
@@ -145,7 +145,7 @@ impl Graph {
             if h >= MAX_HOPS {
                 continue;
             }
-            for e in self.adj.get(node).map(|v| v.as_slice()).unwrap_or(&[]) {
+            for e in self.adj.get(node).map_or(&[][..], Vec::as_slice) {
                 if !usable(e.backend) || e.to == from {
                     continue;
                 }

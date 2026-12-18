@@ -21,7 +21,7 @@ pub enum Availability {
 
 impl Availability {
     pub fn is_ready(&self) -> bool {
-        matches!(self, Availability::Ready)
+        matches!(self, Self::Ready)
     }
 }
 
@@ -29,7 +29,7 @@ impl Availability {
 /// Rules of thumb:
 /// * `COST_NATIVE` – in-process Rust, lossless or near-lossless.
 /// * `COST_EXTERNAL` – spawns a process (ffmpeg, pandoc …).
-/// * `COST_HEAVY` – spawns something slow (LibreOffice, Calibre).
+/// * `COST_HEAVY` – spawns something slow (`LibreOffice`, Calibre).
 /// * add `COST_LOSSY_PENALTY` when the edge loses information beyond the
 ///   inherent nature of the target (e.g. text → image, vector → raster).
 pub const COST_NATIVE: u32 = 10;
@@ -81,7 +81,7 @@ impl CancelToken {
         Self::default()
     }
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst)
+        self.0.store(true, Ordering::SeqCst);
     }
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
@@ -104,7 +104,7 @@ impl<'a> Ctx<'a> {
     }
     /// Report step progress in `0.0..=1.0`.
     pub fn progress(&self, fraction: f32) {
-        (self.progress)(fraction.clamp(0.0, 1.0))
+        (self.progress)(fraction.clamp(0.0, 1.0));
     }
     pub fn is_cancelled(&self) -> bool {
         self.cancel.is_cancelled()

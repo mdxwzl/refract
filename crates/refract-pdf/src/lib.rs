@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 /// `<stem><suffix>.pdf` next to `input` (or in `dir`), made unique so nothing is overwritten.
 pub fn derived_output(input: &Path, suffix: &str, dir: Option<&Path>) -> PathBuf {
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+    let stem = input.file_stem().map_or_else(|| "document".into(), |s| s.to_string_lossy().into_owned());
     let dir = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
     refract_core::unique_path(&dir.join(format!("{stem}{suffix}.pdf")))
 }

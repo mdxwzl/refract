@@ -1,6 +1,6 @@
-//! Whisper (whisper.cpp): speech → subtitles (SRT, WebVTT) or a plain transcript, fully offline.
+//! Whisper (whisper.cpp): speech → subtitles (SRT, `WebVTT`) or a plain transcript, fully offline.
 //!
-//! Pipeline: FFmpeg decodes the input to 16 kHz mono WAV, then `whisper-cli` transcribes it with a ggml model
+//! Pipeline: `FFmpeg` decodes the input to 16 kHz mono WAV, then `whisper-cli` transcribes it with a ggml model
 //! from `<tools>/whisper/models/`.
 
 use refract_core::{
@@ -69,11 +69,11 @@ fn valid_language(l: &str) -> bool {
 
 /// Threads for whisper: roughly the physical cores.
 fn thread_count() -> usize {
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let n = std::thread::available_parallelism().map_or(4, std::num::NonZero::get);
     if n >= 4 { n / 2 } else { n }.clamp(1, 16)
 }
 
-/// FFmpeg arguments that decode `input` to 16 kHz mono 16-bit WAV.
+/// `FFmpeg` arguments that decode `input` to 16 kHz mono 16-bit WAV.
 pub(crate) fn ffmpeg_args(input: &Path, wav: &Path) -> Vec<OsString> {
     let mut a: Vec<OsString> = ["-hide_banner", "-nostdin", "-v", "error", "-y", "-i"].iter().map(Into::into).collect();
     a.push(input.as_os_str().to_owned());

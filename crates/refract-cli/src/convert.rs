@@ -157,7 +157,13 @@ struct Found {
 fn add_path(p: &Path, args: &ConvertArgs, to: &Format, found: &mut Vec<Found>) {
     if p.is_dir() {
         let depth = if args.recursive { usize::MAX } else { 1 };
-        for e in WalkDir::new(p).min_depth(1).max_depth(depth).sort_by_file_name().into_iter().filter_map(|e| e.ok()) {
+        for e in WalkDir::new(p)
+            .min_depth(1)
+            .max_depth(depth)
+            .sort_by_file_name()
+            .into_iter()
+            .filter_map(std::result::Result::ok)
+        {
             if !e.file_type().is_file() {
                 continue;
             }
@@ -287,7 +293,7 @@ impl Reporter {
                     many => format!(
                         "{} files in {}",
                         many.len(),
-                        many.first().and_then(|p| p.parent()).map(|p| p.display().to_string()).unwrap_or_default()
+                        many.first().and_then(|p| p.parent()).map_or_default(|p| p.display().to_string())
                     ),
                 };
                 let route =
@@ -307,7 +313,7 @@ impl Reporter {
                     dim("·"),
                     r.input,
                     output.display(),
-                    route.as_ref().map(|r| format!("  {}", dim(r))).unwrap_or_default()
+                    route.as_ref().map_or_default(|r| format!("  {}", dim(r)))
                 ));
             }
             Status::Skipped { output } if !self.quiet => {
@@ -331,7 +337,7 @@ impl Reporter {
 // ───────────────────────────── main entry ─────────────────────────────
 
 pub fn default_jobs() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).min(8)
+    std::thread::available_parallelism().map_or(2, std::num::NonZero::get).min(8)
 }
 
 pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) -> Result<Summary> {
@@ -421,7 +427,7 @@ pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) ->
                 let before = found.len();
                 match glob::glob(inp) {
                     Ok(paths) => {
-                        for m in paths.filter_map(|m| m.ok()) {
+                        for m in paths.filter_map(std::result::Result::ok) {
                             add_path(&m, &args, to_fmt, &mut found);
                         }
                     }
@@ -458,7 +464,7 @@ pub fn run_convert(engine: &Engine, args: &ConvertArgs, cancel: &CancelToken) ->
     // Plan outputs, never colliding with existing files or each other.
     let mut claimed: HashSet<String> = HashSet::new();
     let mut jobs: Vec<Job> = Vec::new();
-    let pattern = args.name.as_deref().map(str::trim).unwrap_or("");
+    let pattern = args.name.as_deref().map_or("", str::trim);
     for (idx, f) in found.iter().enumerate() {
         let display = if stdin_mode { "<stdin>".to_string() } else { f.path.display().to_string() };
         let wanted = match &out_file {

@@ -146,8 +146,7 @@ pub fn info(path: &Path) -> Result<PdfInfo> {
     let mb: Vec<f64> = first
         .get(b"MediaBox")
         .and_then(|o| o.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_float().ok().map(f64::from)).collect())
-        .unwrap_or_default();
+        .map_or_default(|a| a.iter().filter_map(|v| v.as_float().ok().map(f64::from)).collect());
     let (mut w, mut h) = if mb.len() == 4 { ((mb[2] - mb[0]).abs(), (mb[3] - mb[1]).abs()) } else { A4 };
     let rot = first.get(b"Rotate").and_then(Object::as_i64).unwrap_or(0).rem_euclid(360);
     if rot == 90 || rot == 270 {
@@ -165,7 +164,7 @@ pub fn info(path: &Path) -> Result<PdfInfo> {
         .map(|t| t.trim().to_string())
         .filter(|t| !t.is_empty());
     let has_text = (1..=ids.len().min(10) as u32)
-        .any(|n| doc.extract_text(&[n]).map(|t| t.chars().any(|c| c.is_alphanumeric())).unwrap_or(false));
+        .any(|n| doc.extract_text(&[n]).is_ok_and(|t| t.chars().any(char::is_alphanumeric)));
     Ok(PdfInfo {
         pages: ids.len() as u32,
         width_pt: (w * 10.0).round() / 10.0,
@@ -174,7 +173,7 @@ pub fn info(path: &Path) -> Result<PdfInfo> {
         encrypted: doc.was_encrypted(),
         has_text,
         title,
-        size_bytes: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+        size_bytes: std::fs::metadata(path).map_or(0, |m| m.len()),
     })
 }
 
@@ -306,7 +305,7 @@ pub fn split(input: &Path, out_dir: &Path, mode: &SplitMode, ctx: &Ctx) -> Resul
         SplitMode::EveryPage => (1..=total).map(|p| vec![p]).collect(),
         SplitMode::Ranges(spec) => parse_groups(spec, total)?,
     };
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+    let stem = input.file_stem().map_or_else(|| "document".into(), |s| s.to_string_lossy().into_owned());
     let width = total.to_string().len();
     std::fs::create_dir_all(out_dir)?;
     let mut used = HashSet::new();

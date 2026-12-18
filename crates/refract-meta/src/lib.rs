@@ -38,7 +38,7 @@ pub struct Field {
 
 impl Field {
     pub(crate) fn new(key: &str, label: &str, kind: FieldKind, value: Option<String>, editable: bool) -> Self {
-        Field { key: key.into(), label: label.into(), value, editable, kind }
+        Self { key: key.into(), label: label.into(), value, editable, kind }
     }
 }
 
@@ -112,7 +112,7 @@ pub struct StripOptions {
 
 impl Default for StripOptions {
     fn default() -> Self {
-        StripOptions { gps_only: false, keep_orientation: true, keep_cover: false }
+        Self { gps_only: false, keep_orientation: true, keep_cover: false }
     }
 }
 
@@ -146,45 +146,45 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub fn of(path: &Path) -> Kind {
-        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    pub fn of(path: &Path) -> Self {
+        let ext = path.extension().map_or_default(|e| e.to_string_lossy().to_lowercase());
         match ext.as_str() {
-            "jpg" | "jpeg" | "jpe" | "png" | "webp" | "tif" | "tiff" | "heic" | "heif" | "avif" => Kind::Photo,
+            "jpg" | "jpeg" | "jpe" | "png" | "webp" | "tif" | "tiff" | "heic" | "heif" | "avif" => Self::Photo,
             "mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "aif" | "aiff" | "wv" | "ape" => {
-                Kind::Audio
+                Self::Audio
             }
-            "mp4" | "m4v" | "mov" | "mkv" | "webm" => Kind::Video,
-            "pdf" => Kind::Pdf,
-            _ => Kind::Other,
+            "mp4" | "m4v" | "mov" | "mkv" | "webm" => Self::Video,
+            "pdf" => Self::Pdf,
+            _ => Self::Other,
         }
     }
     pub fn name(self) -> &'static str {
         match self {
-            Kind::Photo => "photo",
-            Kind::Audio => "audio",
-            Kind::Video => "video",
-            Kind::Pdf => "document",
-            Kind::Other => "other",
+            Self::Photo => "photo",
+            Self::Audio => "audio",
+            Self::Video => "video",
+            Self::Pdf => "document",
+            Self::Other => "other",
         }
     }
     /// Keys of the format's own fields.
     fn keys(self) -> &'static [&'static str] {
         match self {
-            Kind::Photo => photo::KEYS,
-            Kind::Audio => audio::KEYS,
-            Kind::Video => video::KEYS,
-            Kind::Pdf => pdf::KEYS,
-            Kind::Other => &[],
+            Self::Photo => photo::KEYS,
+            Self::Audio => audio::KEYS,
+            Self::Video => video::KEYS,
+            Self::Pdf => pdf::KEYS,
+            Self::Other => &[],
         }
     }
     /// Internal date keys that "set all dates" fills.
     fn date_keys(self) -> &'static [&'static str] {
         match self {
-            Kind::Photo => &["date-taken", "date-digitized"],
-            Kind::Audio => &["date"],
-            Kind::Video => &["creation-time"],
-            Kind::Pdf => &["creation-date", "mod-date"],
-            Kind::Other => &[],
+            Self::Photo => &["date-taken", "date-digitized"],
+            Self::Audio => &["date"],
+            Self::Video => &["creation-time"],
+            Self::Pdf => &["creation-date", "mod-date"],
+            Self::Other => &[],
         }
     }
 }
@@ -305,11 +305,6 @@ pub fn strip(path: &Path, opts: &StripOptions) -> Result<StripReport> {
         fstime::set(path, &restore)?;
     }
     Ok(report)
-}
-
-/// Whether [`strip`] with `gps_only` does anything for this file (images).
-pub fn has_location_support(path: &Path) -> bool {
-    matches!(Kind::of(path), Kind::Photo | Kind::Video)
 }
 
 #[cfg(test)]

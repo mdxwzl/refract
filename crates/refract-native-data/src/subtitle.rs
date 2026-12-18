@@ -124,7 +124,7 @@ fn strip_markup(s: &str) -> String {
     for (i, &c) in chars.iter().enumerate() {
         match c {
             '<' if !depth_brace && chars.get(i + 1).is_some_and(|n| n.is_alphabetic() || *n == '/') => {
-                depth_angle = true
+                depth_angle = true;
             }
             '>' if depth_angle => depth_angle = false,
             '{' if !depth_angle => depth_brace = true,
@@ -150,7 +150,7 @@ fn parse_time(s: &str) -> Option<i64> {
     let ms = if frac.is_empty() {
         0
     } else {
-        let digits: String = frac.chars().take_while(|c| c.is_ascii_digit()).take(3).collect();
+        let digits: String = frac.chars().take_while(char::is_ascii_digit).take(3).collect();
         let n: i64 = digits.parse().ok()?;
         n * 10i64.pow(3 - digits.len() as u32)
     };
@@ -456,7 +456,7 @@ fn parse_smi(text: &str) -> Vec<Cue> {
         let body_end = lower[body_start..].find("<sync").map_or(text.len(), |j| body_start + j);
         let ms = tag.find("start").and_then(|k| {
             let v: String =
-                tag[k..].chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+                tag[k..].chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
             v.parse::<i64>().ok()
         });
         if let Some(ms) = ms {

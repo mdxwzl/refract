@@ -36,7 +36,7 @@ pub fn read(path: &Path) -> Result<Group> {
     let f = open(path)?;
     let tag = tag_of(&f);
     let date = text(tag, ItemKey::RecordingDate).or_else(|| text(tag, ItemKey::Year));
-    let covers = tag.map_or(0, |t| t.picture_count());
+    let covers = tag.map_or(0, lofty::tag::Tag::picture_count);
     use FieldKind::*;
     let mut fields: Vec<Field> = Vec::new();
     for (key, label, ik) in [

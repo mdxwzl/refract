@@ -35,7 +35,7 @@ pub fn md_to_html_body(md: &str) -> String {
 }
 
 fn first_heading(md: &str) -> String {
-    md.lines().find_map(|l| l.strip_prefix("# ")).map(|s| s.trim().to_string()).unwrap_or_else(|| "Document".into())
+    md.lines().find_map(|l| l.strip_prefix("# ")).map_or_else(|| "Document".into(), |s| s.trim().to_string())
 }
 
 fn html_to_text(html: &str) -> Result<String> {

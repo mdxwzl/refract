@@ -24,37 +24,37 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 13] = [
-        Category::Image,
-        Category::Vector,
-        Category::Audio,
-        Category::Video,
-        Category::Document,
-        Category::Spreadsheet,
-        Category::Presentation,
-        Category::Ebook,
-        Category::Archive,
-        Category::Data,
-        Category::Subtitle,
-        Category::Font,
-        Category::Model3d,
+    pub const ALL: [Self; 13] = [
+        Self::Image,
+        Self::Vector,
+        Self::Audio,
+        Self::Video,
+        Self::Document,
+        Self::Spreadsheet,
+        Self::Presentation,
+        Self::Ebook,
+        Self::Archive,
+        Self::Data,
+        Self::Subtitle,
+        Self::Font,
+        Self::Model3d,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Image => "Image",
-            Category::Vector => "Vector",
-            Category::Audio => "Audio",
-            Category::Video => "Video",
-            Category::Document => "Document",
-            Category::Spreadsheet => "Spreadsheet",
-            Category::Presentation => "Presentation",
-            Category::Ebook => "Ebook",
-            Category::Archive => "Archive",
-            Category::Data => "Data",
-            Category::Subtitle => "Subtitle",
-            Category::Font => "Font",
-            Category::Model3d => "3D Model",
+            Self::Image => "Image",
+            Self::Vector => "Vector",
+            Self::Audio => "Audio",
+            Self::Video => "Video",
+            Self::Document => "Document",
+            Self::Spreadsheet => "Spreadsheet",
+            Self::Presentation => "Presentation",
+            Self::Ebook => "Ebook",
+            Self::Archive => "Archive",
+            Self::Data => "Data",
+            Self::Subtitle => "Subtitle",
+            Self::Font => "Font",
+            Self::Model3d => "3D Model",
         }
     }
 }

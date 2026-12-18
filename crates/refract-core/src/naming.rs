@@ -98,16 +98,16 @@ fn expand_token(token: &str, p: &NameParts, now: NaiveDateTime, created: Option<
     };
     Some(match key {
         "name" => source_stem(p.input),
-        "ext" => p.input.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default(),
+        "ext" => p.input.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase()),
         "n" => {
             let width = arg.and_then(|a| a.parse::<usize>().ok()).unwrap_or(0).min(12);
             format!("{:0width$}", p.n)
         }
         "date" => now.format("%Y-%m-%d").to_string(),
         "time" => now.format("%H-%M-%S").to_string(),
-        "created" => created.map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default(),
-        "width" => p.width.map(|w| w.to_string()).unwrap_or_default(),
-        "height" => p.height.map(|h| h.to_string()).unwrap_or_default(),
+        "created" => created.map_or_default(|d| d.format("%Y-%m-%d").to_string()),
+        "width" => p.width.map_or_default(|w| w.to_string()),
+        "height" => p.height.map_or_default(|h| h.to_string()),
         "format" => p.format.to_string(),
         _ => return None,
     })
@@ -127,7 +127,7 @@ pub fn expand(pattern: &str, p: &NameParts) -> String {
 /// `<dir or input's folder>/<expanded pattern>.<ext>`. An empty pattern (or one that expands to nothing) falls back
 /// to the source stem. Not made unique: reserve or call [`crate::unique_path`] afterwards.
 pub fn named_output(input: &Path, ext: &str, dir: Option<&Path>, pattern: &str, p: &NameParts) -> PathBuf {
-    let dir = dir.map(Path::to_path_buf).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default());
+    let dir = dir.map_or_else(|| input.parent().map_or_default(Path::to_path_buf), Path::to_path_buf);
     let mut stem = if pattern.trim().is_empty() { String::new() } else { expand(pattern, p) };
     if stem.is_empty() {
         stem = source_stem(input);

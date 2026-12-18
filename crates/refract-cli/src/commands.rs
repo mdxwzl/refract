@@ -84,7 +84,7 @@ fn formats_targets(engine: &Engine, from: &'static Format, cat: Option<Category>
             .iter()
             .map(|t| {
                 json!({"id": t.format.id, "name": t.format.name, "category": t.format.category,
-                       "ready": t.ready(), "route": t.route.as_ref().map(|r| r.describe()),
+                       "ready": t.ready(), "route": t.route.as_ref().map(refract_core::Route::describe),
                        "missing_tools": t.missing_tools})
             })
             .collect();
@@ -158,15 +158,15 @@ pub fn route(engine: &Engine, a: &RouteArgs) -> Result<i32> {
         }
         Err(e) => (None, Some(e)),
     };
-    let specs = route.as_ref().map(|r| engine.options_for(r)).unwrap_or_default();
+    let specs = route.as_ref().map_or_default(|r| engine.options_for(r));
     let alts = engine.alternatives(from.id, to.id);
     if a.json {
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({
-                "from": from.id, "to": to.id, "route": route, "describe": route.as_ref().map(|r| r.describe()),
-                "error": err.as_ref().map(|e| e.to_string()), "code": err.as_ref().map(|e| e.code()), "options": specs,
-                "alternatives": alts.iter().map(|r| r.describe()).collect::<Vec<_>>(),
+                "from": from.id, "to": to.id, "route": route, "describe": route.as_ref().map(refract_core::Route::describe),
+                "error": err.as_ref().map(std::string::ToString::to_string), "code": err.as_ref().map(refract_core::Error::code), "options": specs,
+                "alternatives": alts.iter().map(refract_core::Route::describe).collect::<Vec<_>>(),
             }))?
         );
         return Ok(i32::from(route.is_none() || err.is_some()));
@@ -205,7 +205,7 @@ pub fn route(engine: &Engine, a: &RouteArgs) -> Result<i32> {
         let rows: Vec<Vec<String>> = alts
             .iter()
             .map(|r| {
-                let last = r.steps.last().map(|s| s.backend).unwrap_or_default();
+                let last = r.steps.last().map_or_default(|s| s.backend);
                 vec![cyan(format!("via={last}")), r.describe(), dim(format!("cost {}", r.cost))]
             })
             .collect();

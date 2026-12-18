@@ -1,4 +1,4 @@
-//! Audio tools: info and the FFmpeg operations (loudness, trim, fade, silence, adjust, join, split).
+//! Audio tools: info and the `FFmpeg` operations (loudness, trim, fade, silence, adjust, join, split).
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -32,7 +32,7 @@ pub async fn audio_info(path: String) -> CmdResult<AudioInfo> {
             duration: i.duration,
             sample_rate: i.sample_rate,
             channels: i.channels,
-            size_bytes: std::fs::metadata(p).map(|m| m.len()).unwrap_or(0),
+            size_bytes: std::fs::metadata(p).map_or(0, |m| m.len()),
         })
     })
     .await
@@ -239,7 +239,7 @@ fn run_op(pool: &Pool, req: &AudioRequest, ctx: &refract_core::Ctx) -> CmdResult
             let every = at::parse_span(every).map_err(e)?;
             let ext = at::target_ext(&input, to).map_err(e)?;
             let d = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
-            let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "audio".into());
+            let stem = input.file_stem().map_or_else(|| "audio".into(), |s| s.to_string_lossy().into_owned());
             let stem = at::split_stem(&d, &stem, &ext);
             let parts = at::split(&input, &d, &stem, &ext, every, ctx).map_err(e)?;
             let n = parts.len();
@@ -272,7 +272,7 @@ pub async fn audio_run(handle: AppHandle, state: State<'_, AppState>, req: Audio
         let first = o.outputs.first().cloned().unwrap_or_default();
         Ok(AudioDone {
             output_bytes: std::fs::metadata(&first).ok().map(|m| m.len()),
-            format: first.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default(),
+            format: first.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase()),
             outputs: o.outputs.iter().map(|p| s(p)).collect(),
             elapsed_ms: started.elapsed().as_millis() as u64,
             summary: o.summary,
@@ -308,9 +308,8 @@ fn file_stamp(p: &Path) -> (u64, u64) {
         .as_ref()
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0);
-    (mtime, m.map(|m| m.len()).unwrap_or(0))
+        .map_or(0, |d| d.as_millis() as u64);
+    (mtime, m.map_or(0, |m| m.len()))
 }
 
 fn ffmpeg_exe() -> CmdResult<PathBuf> {

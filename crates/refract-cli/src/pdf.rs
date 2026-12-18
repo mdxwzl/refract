@@ -78,7 +78,7 @@ fn merge(a: &PdfMergeArgs, cancel: &CancelToken) -> Result<()> {
         Some(p) => p.clone(),
         None => {
             let first = &a.files[0];
-            let dir = first.parent().map(Path::to_path_buf).unwrap_or_default();
+            let dir = first.parent().map_or_default(Path::to_path_buf);
             refract_core::unique_path(&dir.join("merged.pdf"))
         }
     };
@@ -90,7 +90,7 @@ fn merge(a: &PdfMergeArgs, cancel: &CancelToken) -> Result<()> {
 }
 
 fn size(p: &Path) -> u64 {
-    std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)
+    std::fs::metadata(p).map_or(0, |m| m.len())
 }
 
 fn split(a: &PdfSplitArgs, cancel: &CancelToken) -> Result<()> {
@@ -98,8 +98,8 @@ fn split(a: &PdfSplitArgs, cancel: &CancelToken) -> Result<()> {
     let dir = match &a.out_dir {
         Some(d) => d.clone(),
         None => {
-            let stem = a.file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            let parent = a.file.parent().map(Path::to_path_buf).unwrap_or_default();
+            let stem = a.file.file_stem().map_or_default(|s| s.to_string_lossy().into_owned());
+            let parent = a.file.parent().map_or_default(Path::to_path_buf);
             refract_core::unique_path(&parent.join(format!("{stem}-split")))
         }
     };

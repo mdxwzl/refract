@@ -105,7 +105,7 @@ pub fn set_watch_rules(handle: AppHandle, state: WatchState<'_>, rules: Vec<Rule
                 return;
             }
             for path in ev.paths {
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let name = path.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
                 if name.is_empty() || is_temp_name(&name) || !path.is_file() {
                     continue;
                 }

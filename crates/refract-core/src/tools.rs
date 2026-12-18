@@ -313,7 +313,7 @@ fn locate(info: &ToolInfo) -> Option<PathBuf> {
         let root = PathBuf::from(expand_env("%LOCALAPPDATA%\\Microsoft\\WinGet\\Packages"));
         if let Ok(rd) = std::fs::read_dir(&root) {
             let mut dirs: Vec<PathBuf> = rd
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.file_name().to_string_lossy().starts_with("yt-dlp.yt-dlp"))
                 .map(|e| e.path())
                 .collect();
@@ -336,7 +336,7 @@ fn locate(info: &ToolInfo) -> Option<PathBuf> {
         for root in ["C:\\Program Files", "C:\\Program Files (x86)"] {
             let Ok(rd) = std::fs::read_dir(root) else { continue };
             let mut dirs: Vec<PathBuf> = rd
-                .filter_map(|e| e.ok())
+                .filter_map(std::result::Result::ok)
                 .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
                 .map(|e| e.path().join(exe_name))
                 .filter(|p| p.is_file())
@@ -358,8 +358,12 @@ fn find_in_tree(dir: &Path, file: &str, depth: usize) -> Option<PathBuf> {
     if depth == 0 {
         return None;
     }
-    let mut subdirs: Vec<PathBuf> =
-        std::fs::read_dir(dir).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let mut subdirs: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(std::result::Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
     subdirs.sort();
     subdirs.into_iter().rev().find_map(|d| find_in_tree(&d, file, depth - 1))
 }

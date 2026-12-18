@@ -22,10 +22,10 @@ pub struct Rect {
 
 impl Rect {
     /// Parse `x,y,w,h`.
-    pub fn parse(s: &str) -> Result<Rect> {
+    pub fn parse(s: &str) -> Result<Self> {
         let n: std::result::Result<Vec<u32>, _> = s.split(',').map(|p| p.trim().parse::<u32>()).collect();
         match n.as_deref() {
-            Ok([x, y, w, h]) => Ok(Rect { x: *x, y: *y, w: *w, h: *h }),
+            Ok([x, y, w, h]) => Ok(Self { x: *x, y: *y, w: *w, h: *h }),
             _ => Err(Error::other(format!("expected x,y,w,h (four whole numbers), got '{s}'"))),
         }
     }
@@ -89,7 +89,7 @@ pub fn open(path: &Path) -> Result<DynamicImage> {
 
 /// Write `img` to `out`; the format follows the extension. JPEG is saved at quality 92.
 pub fn save(img: DynamicImage, out: &Path) -> Result<()> {
-    let ext = out.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    let ext = out.extension().map_or_default(|e| e.to_string_lossy().to_ascii_lowercase());
     let fmt =
         refract_core::format::get(&ext).ok_or_else(|| Error::Unsupported(format!("unknown extension '.{ext}'")))?;
     imgio::save(img, fmt.id, out, &Options::new().with("quality", "92"))
@@ -97,7 +97,7 @@ pub fn save(img: DynamicImage, out: &Path) -> Result<()> {
 
 /// `<stem><suffix>.<ext>` in `dir` (default: next to `input`), made unique so nothing is overwritten.
 pub fn derived_output(input: &Path, suffix: &str, ext: &str, dir: Option<&Path>) -> PathBuf {
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "image".into());
+    let stem = input.file_stem().map_or_else(|| "image".into(), |s| s.to_string_lossy().into_owned());
     let dir = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
     refract_core::unique_path(&dir.join(format!("{stem}{suffix}.{ext}")))
 }
@@ -212,7 +212,7 @@ fn model_cache() -> &'static Mutex<Option<Arc<Model>>> {
 }
 
 fn load_model() -> Result<Arc<Model>> {
-    let mut slot = model_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let mut slot = model_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(m) = slot.as_ref() {
         return Ok(m.clone());
     }
@@ -225,8 +225,8 @@ fn load_model() -> Result<Arc<Model>> {
     let model = tract_onnx::onnx()
         .model_for_path(&path)
         .and_then(|m| m.with_input_fact(0, f32::fact([1usize, 3, MODEL_SIDE as usize, MODEL_SIDE as usize]).into()))
-        .and_then(|m| m.into_optimized())
-        .and_then(|m| m.into_runnable())
+        .and_then(tract_onnx::prelude::InferenceModelExt::into_optimized)
+        .and_then(tract_onnx::prelude::IntoRunnable::into_runnable)
         .map_err(|e| Error::other(format!("could not load the background model: {e}")))?;
     *slot = Some(model.clone());
     Ok(model)

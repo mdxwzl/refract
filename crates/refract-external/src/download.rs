@@ -1,4 +1,4 @@
-//! Download video or audio from a URL (YouTube and many other sites) with `yt-dlp`.
+//! Download video or audio from a URL (`YouTube` and many other sites) with `yt-dlp`.
 //!
 //! Argument building, progress parsing and JSON parsing are pure functions so they can be unit-tested
 //! without the tool or a network.
@@ -25,7 +25,7 @@ pub enum DownloadKind {
 pub struct DownloadRequest {
     pub url: String,
     pub kind: DownloadKind,
-    /// Video: `best` (H.264, up to 1080p on YouTube), `2160` (4K, any codec), `1080`, `720`, `480`, `360`, `240`. Audio: `best`, `320`, `192`, `128`.
+    /// Video: `best` (H.264, up to 1080p on `YouTube`), `2160` (4K, any codec), `1080`, `720`, `480`, `360`, `240`. Audio: `best`, `320`, `192`, `128`.
     pub quality: Option<String>,
     pub output_dir: PathBuf,
     /// Keep only the part from this time (`83.5`, `1:23`, `0:01:23`).
@@ -194,7 +194,7 @@ pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<Strin
                 Some("2160") => "bv*[height<=2160]+ba[ext=m4a]/bv*[height<=2160]+ba/b".to_string(),
                 // Otherwise prefer H.264 so the MP4 plays everywhere, falling back to any codec.
                 _ => {
-                    let h = q.map(|n| format!("[height<={n}]")).unwrap_or_default();
+                    let h = q.map_or_default(|n| format!("[height<={n}]"));
                     format!("bv*[vcodec^=avc1]{h}+ba[ext=m4a]/bv*[ext=mp4]{h}+ba[ext=m4a]/bv*{h}+ba/b[ext=mp4]{h}/b{h}")
                 }
             });
@@ -240,7 +240,7 @@ impl Tracker {
             self.phase = (self.phase + 1.0).min(self.phases - 1.0);
         }
         self.last_bytes = downloaded;
-        let frac = total.map(|t| (downloaded / t).clamp(0.0, 1.0)).unwrap_or(0.0);
+        let frac = total.map_or(0.0, |t| (downloaded / t).clamp(0.0, 1.0));
         let overall = (self.phase + frac) / self.phases * 0.9;
         self.reported = self.reported.max(overall);
         self.reported
@@ -317,7 +317,7 @@ pub fn download_with_events(
     });
     let (tx, rx) = mpsc::channel::<String>();
     let t_out = std::thread::spawn(move || {
-        for line in BufReader::new(stdout).split(b'\n').map_while(|l| l.ok()) {
+        for line in BufReader::new(stdout).split(b'\n').map_while(std::result::Result::ok) {
             if tx.send(String::from_utf8_lossy(&line).trim().to_string()).is_err() {
                 break;
             }
@@ -432,7 +432,7 @@ fn formats_max(v: &serde_json::Value, codec_key: &str, field: &str) -> Option<u3
         .as_array()?
         .iter()
         .filter(|f| f.get(codec_key).and_then(|c| c.as_str()).is_some_and(|c| c != "none"))
-        .filter_map(|f| f.get(field).and_then(|x| x.as_f64()))
+        .filter_map(|f| f.get(field).and_then(serde_json::Value::as_f64))
         .map(|x| x.round() as u32)
         .filter(|x| *x > 0)
         .max()
@@ -446,7 +446,7 @@ pub fn parse_info(json: &str) -> Result<UrlInfo> {
     Ok(UrlInfo {
         title,
         uploader: s("uploader").or_else(|| s("channel")),
-        duration_sec: v.get("duration").and_then(|d| d.as_f64()).filter(|d| *d >= 0.0),
+        duration_sec: v.get("duration").and_then(serde_json::Value::as_f64).filter(|d| *d >= 0.0),
         thumbnail: s("thumbnail"),
         playlist: None,
         max_height: formats_max(&v, "vcodec", "height"),

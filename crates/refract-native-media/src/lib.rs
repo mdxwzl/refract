@@ -4,7 +4,7 @@ mod audio;
 pub mod edit;
 mod image_backend;
 pub mod imgio;
-pub mod pdf;
+mod pdf;
 pub use pdf::image_to_pdf;
 mod svg;
 mod util;

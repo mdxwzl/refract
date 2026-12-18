@@ -20,11 +20,11 @@ enum Scalar {
 impl Scalar {
     fn to_s(&self) -> String {
         match self {
-            Scalar::None => String::new(),
-            Scalar::B(b) => b.to_string(),
-            Scalar::I(i) => i.to_string(),
-            Scalar::F(f) => f.to_string(),
-            Scalar::S(s) => s.clone(),
+            Self::None => String::new(),
+            Self::B(b) => b.to_string(),
+            Self::I(i) => i.to_string(),
+            Self::F(f) => f.to_string(),
+            Self::S(s) => s.clone(),
         }
     }
 }
@@ -62,8 +62,8 @@ pub enum PresetKind {
 impl PresetKind {
     pub fn as_str(self) -> &'static str {
         match self {
-            PresetKind::Convert => "convert",
-            PresetKind::Compress => "compress",
+            Self::Convert => "convert",
+            Self::Compress => "compress",
         }
     }
     fn parse(s: Option<&str>) -> Self {

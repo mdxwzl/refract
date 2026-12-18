@@ -1,4 +1,4 @@
-//! ImageMagick: the long tail of raster image formats.
+//! `ImageMagick`: the long tail of raster image formats.
 
 use refract_core::{
     Availability, Backend, COST_EXTERNAL, Ctx, Edge, Error, Format, OptionSpec, Result, StepRequest, tools,
@@ -10,12 +10,12 @@ pub struct ImageMagick;
 
 /// Common formats the native backends already cover (we skip pairs within this set).
 static COMMON: &[&str] = &["png", "jpg", "webp", "tiff", "bmp", "gif"];
-/// Rare formats ImageMagick can read.
+/// Rare formats `ImageMagick` can read.
 static RARE_READ: &[&str] = &[
     "xcf", "pcx", "jp2", "sgi", "xbm", "xpm", "psd", "heic", "avif", "jxl", "dds", "tga", "icns", "cur", "djvu", "ps",
     "eps",
 ];
-/// Rare formats ImageMagick can write.
+/// Rare formats `ImageMagick` can write.
 static RARE_WRITE: &[&str] = &["jp2", "pcx", "sgi", "xbm", "xpm", "avif", "heic", "jxl", "dds", "tga", "icns", "psd"];
 /// Vector/document sources rendered through Ghostscript at a density.
 static NEEDS_DENSITY: &[&str] = &["ps", "eps", "djvu"];
@@ -23,7 +23,7 @@ static NEEDS_DENSITY: &[&str] = &["ps", "eps", "djvu"];
 static NO_ALPHA: &[&str] = &["jpg", "bmp", "xbm", "pcx", "sgi"];
 static LOSSY_QUALITY: &[&str] = &["jpg", "webp", "jp2", "avif", "heic", "jxl"];
 
-/// ImageMagick coder name used as an output prefix.
+/// `ImageMagick` coder name used as an output prefix.
 fn coder(id: &str) -> &str {
     match id {
         "jpg" => "jpeg",

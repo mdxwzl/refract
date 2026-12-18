@@ -48,3 +48,16 @@ strip = true
 # Image codecs are painfully slow unoptimised; optimise deps even in dev.
 [profile.dev.package."*"]
 opt-level = 2
+
+# Stricter than clippy's defaults: a small, low-noise subset of `pedantic` that keeps the code tidy.
+[workspace.lints.clippy]
+cloned_instead_of_copied = "warn"
+doc_markdown = "warn"
+implicit_clone = "warn"
+map_unwrap_or = "warn"
+needless_raw_string_hashes = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+use_self = "warn"

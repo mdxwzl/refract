@@ -61,7 +61,7 @@ pub enum Command {
     Audio(AudioArgs),
     /// Light image editing: crop, rotate, flip, resize, remove the background.
     Image(ImageArgs),
-    /// Download a video or audio from a URL (YouTube and many other sites), optionally with subtitles.
+    /// Download a video or audio from a URL (`YouTube` and many other sites), optionally with subtitles.
     Download(DownloadArgs),
     /// Show, edit or remove a file's metadata: dates, EXIF/GPS, audio tags, video and PDF info.
     Meta(MetaArgs),
@@ -837,7 +837,7 @@ pub struct ImageResizeArgs {
     /// Scale both sides, e.g. 50.
     #[arg(long, conflicts_with = "fit")]
     pub percent: Option<f64>,
-    /// Fit inside WxH (e.g. 1920x1080), keeping the aspect ratio.
+    /// Fit inside `WxH` (e.g. 1920x1080), keeping the aspect ratio.
     #[arg(long, value_name = "WxH")]
     pub fit: Option<String>,
     #[command(flatten)]
@@ -883,7 +883,7 @@ pub struct VideoArgs {
 
 #[derive(Subcommand, Debug)]
 pub enum VideoSub {
-    /// Cut a clip and save it as GIF, MP4 or WebM.
+    /// Cut a clip and save it as GIF, MP4 or `WebM`.
     Clip(VideoClipArgs),
     /// Remove the audio track (the picture is copied, not re-encoded).
     Mute(VideoOneArgs),

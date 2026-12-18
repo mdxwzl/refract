@@ -1,5 +1,5 @@
-//! Backends that drive external command-line tools (FFmpeg, LibreOffice,
-//! Pandoc, Calibre, Ghostscript, Inkscape, ImageMagick, 7-Zip, Tesseract, Whisper).
+//! Backends that drive external command-line tools (`FFmpeg`, `LibreOffice`,
+//! Pandoc, Calibre, Ghostscript, Inkscape, `ImageMagick`, 7-Zip, Tesseract, Whisper).
 //!
 //! Every backend discovers its tool through [`refract_core::tools`], never spawns a
 //! shell, and builds its argument vector in a pure `build_args` function so the
@@ -50,7 +50,7 @@ pub(crate) fn availability(key: &str) -> Availability {
         Availability::Ready
     } else {
         Availability::Missing {
-            tool: tools::info(key).map(|t| t.name.to_string()).unwrap_or_else(|| key.to_string()),
+            tool: tools::info(key).map_or_else(|| key.to_string(), |t| t.name.to_string()),
             hint: tools::install_hint(key),
         }
     }
@@ -59,7 +59,7 @@ pub(crate) fn availability(key: &str) -> Availability {
 /// Path of an installed tool or a descriptive error.
 pub(crate) fn tool_path(key: &str) -> Result<PathBuf> {
     tools::find(key).ok_or_else(|| {
-        let name = tools::info(key).map(|t| t.name).unwrap_or(key);
+        let name = tools::info(key).map_or(key, |t| t.name);
         Error::tool(name, format!("is not installed. {}", tools::install_hint(key)))
     })
 }
@@ -94,7 +94,7 @@ pub(crate) fn opt_str<'a>(o: &'a refract_core::Options, key: &str) -> Option<&'a
 pub(crate) fn valid_rate(s: &str) -> bool {
     let t = s.trim();
     let digits = t.trim_end_matches(['k', 'K', 'm', 'M']);
-    !digits.is_empty() && t.len() - digits.len() <= 1 && digits.parse::<f64>().map(|v| v > 0.0).unwrap_or(false)
+    !digits.is_empty() && t.len() - digits.len() <= 1 && digits.parse::<f64>().is_ok_and(|v| v > 0.0)
 }
 
 /// Make `refract_core::Edge`s for every `from × to` pair (no identity).

@@ -41,27 +41,27 @@ pub enum Error {
 impl Error {
     /// Convenience for backends wrapping any foreign error.
     pub fn other(e: impl std::fmt::Display) -> Self {
-        Error::Other(e.to_string())
+        Self::Other(e.to_string())
     }
 
     pub fn tool(tool: impl Into<String>, message: impl Into<String>) -> Self {
-        Error::Tool { tool: tool.into(), message: message.into() }
+        Self::Tool { tool: tool.into(), message: message.into() }
     }
 
     /// Stable machine-readable error code (CLI exit codes, JSON output, GUI).
     pub fn code(&self) -> &'static str {
         match self {
-            Error::UnknownFormat(_) => "unknown_format",
-            Error::UndetectedFormat(_) => "undetected_format",
-            Error::NoRoute { .. } => "no_route",
-            Error::ToolMissing { .. } => "tool_missing",
-            Error::Tool { .. } => "tool_failed",
-            Error::InvalidOption { .. } => "invalid_option",
-            Error::OutputExists(_) => "output_exists",
-            Error::Cancelled => "cancelled",
-            Error::Unsupported(_) => "unsupported",
-            Error::Io(_) => "io",
-            Error::Other(_) => "other",
+            Self::UnknownFormat(_) => "unknown_format",
+            Self::UndetectedFormat(_) => "undetected_format",
+            Self::NoRoute { .. } => "no_route",
+            Self::ToolMissing { .. } => "tool_missing",
+            Self::Tool { .. } => "tool_failed",
+            Self::InvalidOption { .. } => "invalid_option",
+            Self::OutputExists(_) => "output_exists",
+            Self::Cancelled => "cancelled",
+            Self::Unsupported(_) => "unsupported",
+            Self::Io(_) => "io",
+            Self::Other(_) => "other",
         }
     }
 }

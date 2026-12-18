@@ -34,7 +34,6 @@ export const api = {
   editPreview: (path: string) => invoke<EditPreview>("edit_preview", { path }),
   editRun: (req: EditRequest) => invoke<EditDone>("edit_run", { req }),
   pdfInfo: (path: string) => invoke<PdfInfo>("pdf_info", { path }),
-  pdfThumbs: (path: string, maxPages: number, height: number) => invoke<string[]>("pdf_thumbs", { path, maxPages, height }),
   pdfLangs: () => invoke<string[]>("pdf_langs"),
   pdfRun: (req: PdfRequest) => invoke<PdfDone>("pdf_run", { req }),
   videoInfo: (path: string) => invoke<VideoInfo>("video_info", { path }),

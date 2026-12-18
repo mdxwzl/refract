@@ -26,7 +26,7 @@ fn valid_lang(s: &str) -> bool {
 
 fn tool(key: &str, what: &str) -> Result<PathBuf> {
     tools::find(key).ok_or_else(|| {
-        let name = tools::info(key).map(|t| t.name).unwrap_or(key);
+        let name = tools::info(key).map_or(key, |t| t.name);
         Error::tool(name, format!("{name} is needed {what} and is not installed. {}", tools::install_hint(key)))
     })
 }

@@ -19,19 +19,6 @@ pub async fn pdf_info(path: String) -> CmdResult<refract_pdf::PdfInfo> {
         .map_err(|e| e.to_string())?
 }
 
-/// Small page previews as PNG data URLs; empty when pdfium is not available.
-#[tauri::command]
-pub async fn pdf_thumbs(path: String, max_pages: usize, height: u32) -> CmdResult<Vec<String>> {
-    use base64::Engine;
-    tauri::async_runtime::spawn_blocking(move || {
-        let (_, pngs) = refract_native_media::pdf::render_thumbs(Path::new(&path), max_pages.min(60), height.clamp(32, 400))
-            .unwrap_or_default();
-        pngs.iter().map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))).collect()
-    })
-    .await
-    .map_err(|e| e.to_string())
-}
-
 /// Installed Tesseract languages; an error (with the install hint) when Tesseract is missing.
 #[tauri::command]
 pub async fn pdf_langs() -> CmdResult<Vec<String>> {
@@ -90,7 +77,7 @@ fn s(p: &Path) -> String {
 
 /// `<dir or input's folder>/<stem><suffix>.pdf`, free of other jobs and of existing files.
 fn out_path(pool: &Pool, input: &Path, suffix: &str, dir: Option<&Path>, overwrite: bool) -> PathBuf {
-    let stem = input.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_else(|| "document".into());
+    let stem = input.file_stem().map_or_else(|| "document".into(), |x| x.to_string_lossy().into_owned());
     let d = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
     pool.reserve(&d.join(format!("{stem}{suffix}.pdf")), overwrite)
 }
@@ -116,7 +103,7 @@ fn run_op(pool: &Pool, req: &PdfRequest, ctx: &refract_core::Ctx) -> CmdResult<(
         }
         PdfOp::Split { input, ranges } => {
             let input = PathBuf::from(input);
-            let stem = input.file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+            let stem = input.file_stem().map_or_default(|x| x.to_string_lossy().into_owned());
             let d = dir.map(Path::to_path_buf).or_else(|| input.parent().map(Path::to_path_buf)).unwrap_or_default();
             let folder = pool.reserve(&d.join(format!("{stem}-split")), false);
             let mode = match ranges.as_deref().map(str::trim).filter(|r| !r.is_empty()) {

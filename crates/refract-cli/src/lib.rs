@@ -89,7 +89,7 @@ pub fn init_logging(args: &[OsString]) {
             Some(s)
                 if s.starts_with('-') && !s.starts_with("--") && s.len() > 1 && s[1..].chars().all(|c| c == 'v') =>
             {
-                v += s.len() - 1
+                v += s.len() - 1;
             }
             _ => {}
         }

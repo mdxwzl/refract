@@ -1,4 +1,4 @@
-//! Photos: EXIF read (kamadak-exif) and write (little_exif); JPEG/PNG segment stripping.
+//! Photos: EXIF read (kamadak-exif) and write (`little_exif`); JPEG/PNG segment stripping.
 
 use crate::{Field, FieldKind, Group, StripOptions, StripReport, dates};
 use exif::{In, Reader, Tag, Value};
@@ -95,7 +95,7 @@ fn open_meta(path: &Path) -> Metadata {
     Metadata::new_from_path(path).unwrap_or_else(|_| Metadata::new())
 }
 
-/// PNG with its EXIF replaced by one standard `eXIf` chunk (little_exif writes a zTXt "raw profile", which most
+/// PNG with its EXIF replaced by one standard `eXIf` chunk (`little_exif` writes a zTXt "raw profile", which most
 /// readers, including Windows, ignore).
 fn png_with_exif(data: &[u8], tiff: Option<&[u8]>) -> Result<Vec<u8>> {
     let bad = || Error::other("damaged PNG file");

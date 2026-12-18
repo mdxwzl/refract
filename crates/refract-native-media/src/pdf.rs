@@ -268,29 +268,6 @@ fn bind_pdfium() -> Result<Pdfium> {
         .map_err(|e| Error::tool("pdfium", format!("could not load the pdfium library: {e}")))
 }
 
-/// Renders up to `max_pages` pages as small PNGs (`height` px tall). Empty when pdfium is unavailable.
-/// Returns `(total_pages, pngs)`.
-pub fn render_thumbs(input: &Path, max_pages: usize, height: u32) -> Result<(usize, Vec<Vec<u8>>)> {
-    if !pdfium_available() {
-        return Ok((0, Vec::new()));
-    }
-    let pdfium = bind_pdfium()?;
-    let doc = pdfium.load_pdf_from_file(input, None).map_err(pdfium_err)?;
-    let total = doc.pages().len() as usize;
-    let mut out = Vec::new();
-    for idx in 0..total.min(max_pages) {
-        let page = doc.pages().get(idx as i32).map_err(pdfium_err)?;
-        let bitmap = page
-            .render_with_config(&PdfRenderConfig::new().set_target_height(height as i32).set_maximum_width(height as i32 * 4))
-            .map_err(pdfium_err)?;
-        let img = bitmap.as_image().map_err(pdfium_err)?;
-        let mut buf = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut buf), image::ImageFormat::Png).map_err(Error::other)?;
-        out.push(buf);
-    }
-    Ok((total, out))
-}
-
 fn pdfium_err(e: PdfiumError) -> Error {
     Error::tool("pdfium", format!("{e}"))
 }

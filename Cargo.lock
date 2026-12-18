@@ -5798,7 +5798,6 @@ dependencies = [
  "refract-native-media",
  "refract-pdf",
  "serde",
- "serde_json",
  "sys-locale",
  "tauri",
  "tauri-build",
@@ -5908,7 +5907,6 @@ dependencies = [
  "svg2pdf",
  "symphonia",
  "tempfile",
- "tracing",
  "tract-onnx",
  "webp",
 ]

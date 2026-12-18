@@ -27,7 +27,7 @@ fn system_fonts() -> Arc<usvg::fontdb::Database> {
 fn parse(req: &StepRequest) -> Result<usvg::Tree> {
     let data = std::fs::read(req.input)?;
     let opt = usvg::Options {
-        resources_dir: req.input.parent().map(|p| p.to_path_buf()),
+        resources_dir: req.input.parent().map(std::path::Path::to_path_buf),
         fontdb: system_fonts(),
         ..usvg::Options::default()
     };

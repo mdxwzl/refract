@@ -79,7 +79,7 @@ fn walk(path: &Path, depth: usize, top: bool, out: &mut Vec<PathBuf>) {
             return;
         }
         let Ok(rd) = std::fs::read_dir(path) else { return };
-        let mut kids: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).collect();
+        let mut kids: Vec<PathBuf> = rd.filter_map(std::result::Result::ok).map(|e| e.path()).collect();
         kids.sort();
         for k in kids {
             walk(&k, depth + 1, false, out);
@@ -101,13 +101,13 @@ pub async fn inspect_files(paths: Vec<String>) -> CmdResult<Vec<Inspected>> {
             .into_iter()
             .filter(|f| seen.insert(f.clone()))
             .map(|f| {
-                let size = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
+                let size = std::fs::metadata(&f).map_or(0, |m| m.len());
                 let (format, error) = match refract_core::detect::detect(&f) {
                     Ok(fmt) => (Some(fmt.into()), None),
                     Err(e) => (None, Some(e.to_string())),
                 };
                 Inspected {
-                    name: f.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                    name: f.file_name().map_or_default(|s| s.to_string_lossy().into_owned()),
                     path: f.to_string_lossy().into_owned(),
                     size,
                     format,
@@ -156,8 +156,8 @@ fn target_info(t: refract_core::Target) -> TargetInfo {
     TargetInfo {
         format: t.format,
         ready: t.route.is_some(),
-        hops: t.route.as_ref().map(|r| r.steps.len()).unwrap_or(0),
-        route: t.route.as_ref().map(|r| r.describe()),
+        hops: t.route.as_ref().map_or(0, |r| r.steps.len()),
+        route: t.route.as_ref().map(refract_core::Route::describe),
         missing_tools: t.missing_tools.iter().map(|s| resolve_tool(s)).collect(),
     }
 }
@@ -185,7 +185,8 @@ pub async fn common_targets(state: State<'_, AppState>, froms: Vec<String>) -> C
         }
         let mut acc: Option<Vec<TargetInfo>> = None;
         for f in &uniq {
-            let ts: Vec<TargetInfo> = engine.targets(f).into_iter().filter(|t| t.ready()).map(target_info).collect();
+            let ts: Vec<TargetInfo> =
+                engine.targets(f).into_iter().filter(refract_core::Target::ready).map(target_info).collect();
             acc = Some(match acc {
                 None => ts,
                 Some(prev) => prev.into_iter().filter(|p| ts.iter().any(|t| t.format.id == p.format.id)).collect(),
@@ -218,14 +219,13 @@ pub async fn route_options(state: State<'_, AppState>, from: String, to: String)
         let empty = RouteInfo { options: vec![], engines: vec![] };
         let (Some(f), Some(t)) = (format::get(&from), format::get(&to)) else { return empty };
         // Missing tools still get a form (used for presets), so plan ignoring availability.
-        let options =
-            engine.graph().shortest(f.id, t.id, &|_| true).map(|r| engine.options_for(&r)).unwrap_or_default();
+        let options = engine.graph().shortest(f.id, t.id, &|_| true).map_or_default(|r| engine.options_for(&r));
         let mut engines: Vec<EngineChoice> = Vec::new();
         for r in engine.alternatives(f.id, t.id) {
             if let Some(last) = r.steps.last()
                 && !engines.iter().any(|e| e.id == last.backend)
             {
-                let name = engine.backend(last.backend).map(|b| b.name()).unwrap_or(last.backend);
+                let name = engine.backend(last.backend).map_or(last.backend, |b| b.name());
                 engines.push(EngineChoice { id: last.backend, name });
             }
         }
@@ -313,7 +313,7 @@ struct Failed {
 }
 
 fn default_concurrency() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 6)
+    std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(1, 6)
 }
 
 fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandle, job: Job, overwrite: bool) {
@@ -445,7 +445,7 @@ pub async fn compress_estimate(
     // Only the latest estimate matters: cancel the one still running (slider drags start many).
     static RUNNING: Mutex<Option<refract_core::CancelToken>> = Mutex::new(None);
     let token = refract_core::CancelToken::new();
-    if let Some(prev) = RUNNING.lock().unwrap_or_else(|e| e.into_inner()).replace(token.clone()) {
+    if let Some(prev) = RUNNING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).replace(token.clone()) {
         prev.cancel();
     }
     tauri::async_runtime::spawn_blocking(move || {

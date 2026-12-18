@@ -332,7 +332,7 @@ fn inspect_zip(file: &mut File) -> Option<&'static Format> {
             _ => None,
         };
     }
-    let names: Vec<String> = zip.file_names().map(|s| s.to_string()).collect();
+    let names: Vec<String> = zip.file_names().map(std::string::ToString::to_string).collect();
     let has = |p: &str| names.iter().any(|n| n.starts_with(p));
     if has("word/") {
         return g("docx");

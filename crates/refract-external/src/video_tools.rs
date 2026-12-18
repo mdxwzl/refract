@@ -1,7 +1,7 @@
-//! Light video tools on FFmpeg: clip (to GIF, MP4 or WebM), mute, extract audio, join, burn in subtitles,
+//! Light video tools on `FFmpeg`: clip (to GIF, MP4 or `WebM`), mute, extract audio, join, burn in subtitles,
 //! speed change and rotate.
 //!
-//! Every operation builds its argument vector in a pure function (unit-tested without FFmpeg), then runs it
+//! Every operation builds its argument vector in a pure function (unit-tested without `FFmpeg`), then runs it
 //! with progress and cancellation through [`run_ffmpeg_in`].
 
 use crate::ffmpeg::{parse_time, run_ffmpeg_in};
@@ -20,9 +20,9 @@ pub enum ClipTarget {
 impl ClipTarget {
     pub fn ext(self) -> &'static str {
         match self {
-            ClipTarget::Gif => "gif",
-            ClipTarget::Mp4 => "mp4",
-            ClipTarget::Webm => "webm",
+            Self::Gif => "gif",
+            Self::Mp4 => "mp4",
+            Self::Webm => "webm",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -124,7 +124,7 @@ fn seek_args(start: f64, duration: Option<f64>) -> Vec<OsString> {
     a
 }
 
-/// FFmpeg arguments for [`clip`].
+/// `FFmpeg` arguments for [`clip`].
 pub fn clip_args(input: &Path, output: &Path, o: &ClipOptions, start: f64, end: Option<f64>) -> Result<Vec<OsString>> {
     if o.fast && o.target != ClipTarget::Mp4 {
         return Err(invalid("fast", "fast cuts (stream copy) are only available for MP4"));
@@ -191,7 +191,7 @@ pub(crate) fn check_input(input: &Path) -> Result<()> {
     if input.is_file() { Ok(()) } else { Err(Error::other(format!("{}: no such file", input.display()))) }
 }
 
-/// Cut a clip out of a video: GIF, MP4 or WebM. GIFs go through gifsicle afterwards when `optimize` is set and
+/// Cut a clip out of a video: GIF, MP4 or `WebM`. GIFs go through gifsicle afterwards when `optimize` is set and
 /// gifsicle is installed.
 pub fn clip(input: &Path, output: &Path, o: &ClipOptions, ctx: &Ctx) -> Result<()> {
     check_input(input)?;
@@ -434,7 +434,7 @@ pub fn transcribe(input: &Path, srt: &Path, model: &str, language: &str, ctx: &C
 }
 
 /// Burn subtitles into the picture. The subtitle file is copied to the scratch folder under a simple name and
-/// FFmpeg runs there, which sidesteps the filtergraph escaping of Windows paths (`C:\...`).
+/// `FFmpeg` runs there, which sidesteps the filtergraph escaping of Windows paths (`C:\...`).
 pub fn burn_subs(input: &Path, source: &SubsSource, output: &Path, o: &SubsOptions, ctx: &Ctx) -> Result<()> {
     check_input(input)?;
     let exe = ffmpeg()?;
@@ -462,7 +462,7 @@ pub fn burn_subs(input: &Path, source: &SubsSource, output: &Path, o: &SubsOptio
             let sub = Ctx::new(&scaled, ctx.cancel_token(), ctx.scratch);
             let srt = dir.join("subs.srt");
             transcribe(input, &srt, model, language, &sub)?;
-            if std::fs::read_to_string(&srt).map(|t| t.trim().is_empty()).unwrap_or(true) {
+            if std::fs::read_to_string(&srt).map_or(true, |t| t.trim().is_empty()) {
                 return Err(Error::Unsupported("Whisper found no speech, so there are no subtitles to burn in".into()));
             }
             ("subs.srt".to_string(), (0.6, 1.0))
@@ -480,7 +480,7 @@ pub fn burn_subs(input: &Path, source: &SubsSource, output: &Path, o: &SubsOptio
 
 // ───────────────────────────── join ─────────────────────────────
 
-/// What FFmpeg reports about a media file.
+/// What `FFmpeg` reports about a media file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MediaInfo {
     pub duration: f64,
@@ -512,7 +512,7 @@ pub fn parse_probe(json: &str) -> Option<MediaInfo> {
             (
                 text(a, "codec_name"),
                 text(a, "sample_rate"),
-                a.get("channels").and_then(|c| c.as_u64()).unwrap_or(2) as u32,
+                a.get("channels").and_then(serde_json::Value::as_u64).unwrap_or(2) as u32,
             )
         }),
     })
@@ -684,7 +684,7 @@ pub fn h264_ext(input: &Path) -> String {
 
 /// `<stem><suffix>.<ext>` file name for a derived output.
 pub fn derived_name(input: &Path, suffix: &str, ext: &str) -> String {
-    let stem = input.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "video".into());
+    let stem = input.file_stem().map_or_else(|| "video".into(), |s| s.to_string_lossy().into_owned());
     format!("{stem}{suffix}.{ext}")
 }
 
