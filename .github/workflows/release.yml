@@ -14,8 +14,8 @@ name: Release
 # checkout (an absolute one on a Dev Drive was silently skipped, so only the
 # ~160 MB registry was cached and every release compiled everything again).
 #
-# rust-cache's key ignores [profile.*] in Cargo.toml: after changing a build
-# profile, bump the -vN of both shared-keys, or the old cache keeps "fully
+# rust-cache's key ignores [profile.*] and .cargo/config.toml: after changing a build
+# profile or the cargo config, bump the -vN of both shared-keys, or the old cache keeps "fully
 # matching", is never re-saved, and every run recompiles all dependencies.
 #
 # The desktop app and the CLI are built in parallel on two runners (their
@@ -79,7 +79,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-desktop-v3
+          shared-key: release-desktop-v4
 
       - name: Install frontend dependencies
         working-directory: apps/desktop
@@ -120,7 +120,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: release-cli-v3
+          shared-key: release-cli-v4
       - name: Build CLI
         run: cargo build --release -p refract-cli
       - name: Package CLI

@@ -1,3 +1,9 @@
 # Cap parallel rustc jobs so builds leave the PC usable. Remove to use all cores.
 [build]
 jobs = 12
+
+# The `heic` decoder (via its `whereat` dependency) bakes GITHUB_SHA into the
+# binary with option_env!, so on CI it and everything above it recompiled for
+# every commit. A fixed value keeps the cached build valid.
+[env]
+GITHUB_SHA = { value = "refract", force = true }
