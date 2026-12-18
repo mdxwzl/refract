@@ -187,10 +187,10 @@
     <div class="flex items-center gap-2 border-t border-line px-3 py-2">
       <div class="seg seg-compact" role="group" aria-label={t("preview.compare")}>
         <button aria-pressed={which === "original"} onclick={() => (which = "original")}>
-          {t("preview.original")}{#if original.bytes} · {formatBytes(original.bytes)}{/if}
+          {t("preview.original")}{#if original.bytes}{" · "}{formatBytes(original.bytes)}{/if}
         </button>
         <button aria-pressed={which === "result"} onclick={() => (which = "result")}>
-          {t("preview.result")}{#if result.bytes} · {formatBytes(result.bytes)}{/if}
+          {t("preview.result")}{#if result.bytes}{" · "}{formatBytes(result.bytes)}{/if}
         </button>
       </div>
       <div class="flex-1"></div>
@@ -229,11 +229,11 @@
     background: var(--pv-bg);
   }
   .pv-media.compact {
-    max-height: 55vh;
+    max-height: clamp(150px, 40vh, 520px);
   }
   @media (max-height: 500px) {
     .pv-media.compact {
-      max-height: 38vh;
+      max-height: 32vh;
     }
   }
   .pv-media {

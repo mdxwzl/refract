@@ -199,7 +199,7 @@
       <OutputLoc />
       <div class="min-w-0 flex-1 truncate text-right text-[12px] tabular-nums text-muted" title={t("compress.saved_as", { name: item.name.replace(/(\.[^.]+)?$/, `-compressed.${plan?.outputFormat ?? fid}`) })}>
         {#if estimating}<LoaderCircle size={12} class="mr-1 inline animate-spin" />{/if}
-        {#if est !== null}{formatBytes(item.size)} → <b class="font-semibold text-fg">{formatBytes(est)}</b>{#if saved !== null} <span class="{saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>{/if}{/if}
+        {#if est !== null}{formatBytes(item.size)} → <b class="font-semibold text-fg">{formatBytes(est)}</b>{#if saved !== null}<span class="ml-1.5 {saved > 0 ? 'text-ok' : 'text-danger'}">{saved > 0 ? `-${saved}` : `+${-saved}`}%</span>{/if}{/if}
       </div>
       {#if item.busy}
         <button onclick={() => app.cancel(item)} class="chip shrink-0">{t("common.cancel")}</button>

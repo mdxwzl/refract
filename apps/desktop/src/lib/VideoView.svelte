@@ -50,7 +50,7 @@
   // Clip
   let start = $state("");
   let end = $state("");
-  let clipTo = $state<"gif" | "mp4" | "webm">("gif");
+  let clipTo = $state<"gif" | "mp4" | "webm">("mp4");
   let fps = $state(12);
   let clipWidth = $state("");
   let fast = $state(false);
@@ -248,7 +248,7 @@
               </div>
             </div>
             <div class="seg seg-compact">
-              {#each ["gif", "mp4", "webm"] as c (c)}
+              {#each ["mp4", "gif", "webm"] as c (c)}
                 <button aria-pressed={clipTo === c} onclick={() => (clipTo = c as typeof clipTo)} disabled={!!busy}>{t("video.as_format", { format: c === "gif" ? "GIF" : c === "mp4" ? "MP4" : "WebM" })}</button>
               {/each}
             </div>
