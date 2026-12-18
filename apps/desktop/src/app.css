@@ -1865,12 +1865,12 @@ input[type="checkbox"]:disabled {
 /* ---- translucent window: keep icons readable over bright wallpapers ---- */
 html.translucent.dark {
   --tc-mix: #fff;
-  --tc-amt: 22%;
+  --tc-amt: 10%;
 }
 html.translucent .drop-icon {
   background:
     radial-gradient(120% 120% at 30% 0%, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%),
-    color-mix(in srgb, color-mix(in srgb, var(--tc) 12%, var(--bg)) 88%, transparent);
+    color-mix(in srgb, color-mix(in srgb, var(--tc) 12%, var(--bg)) 55%, transparent);
 }
 /* very see-through (below 25 %): a soft shadow keeps text readable on any wallpaper */
 html.translucent.see-through.dark body {
