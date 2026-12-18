@@ -1875,13 +1875,14 @@ html.translucent .drop-icon {
 /* very see-through (below 25 %): a soft shadow keeps text readable on any wallpaper */
 html.translucent.see-through.dark {
   /* grey hint text turns near-white: the shadow behind it does the separating */
-  --muted: color-mix(in srgb, var(--fg) 92%, #000);
+  --fg: #fff;
+  --muted: #f1f3f7;
 }
 html.translucent.see-through.dark body,
 html.translucent.see-through.dark body * {
   text-shadow:
-    0 0 10px rgb(0 0 0 / 0.55),
-    0 1px 2px rgb(0 0 0 / 0.45);
+    0 0 10px rgb(0 0 0 / 0.6),
+    0 1px 2px rgb(0 0 0 / 0.5);
 }
 html.translucent.see-through:not(.dark) body,
 html.translucent.see-through:not(.dark) body * {
