@@ -75,17 +75,20 @@
       return scored.length ? [{ title: t("picker.results"), entries: scored.map((x) => x.t) }] : [];
     }
     const out: Section[] = [];
-    const recent = app.recent.map((r) => targets.find((t) => t.format.id === r && t.ready)).filter((t): t is TargetInfo => !!t);
-    if (recent.length) out.push({ title: t("picker.recent"), entries: recent });
     // Popular targets, preferring the source's own category (docx → pdf before png).
     const srcCat = picker?.kind === "row" ? app.items.find((i) => i.id === picker.itemId)?.format?.category : undefined;
+    // recent formats only when they fit this file: same kind of file, or a direct conversion (no JPG → WAV detours)
+    const recent = app.recent
+      .map((r) => targets.find((t) => t.format.id === r && t.ready && (!srcCat || t.format.category === srcCat || t.hops <= 1)))
+      .filter((t): t is TargetInfo => !!t);
+    if (recent.length) out.push({ title: t("picker.recent"), entries: recent });
     const ready = targets.filter((t) => t.ready && !recent.includes(t));
     const rank = (t: TargetInfo) => {
       const i = POPULAR.indexOf(t.format.id);
       return (i < 0 ? 100 : i) - (t.format.category === srcCat ? 50 : 0) + (t.hops - 1) * 5;
     };
     const suggested = ready
-      .filter((t) => POPULAR.includes(t.format.id) || t.format.category === srcCat)
+      .filter((t) => t.format.category === srcCat || (POPULAR.includes(t.format.id) && t.hops <= 2))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 6);
     if (suggested.length) out.push({ title: t("picker.suggested"), entries: suggested });

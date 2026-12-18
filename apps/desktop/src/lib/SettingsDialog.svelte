@@ -397,7 +397,7 @@
             <div class="row !py-2">
               <span class="size-1.5 shrink-0 rounded-full {tl.path ? 'bg-ok' : 'bg-muted/40'}"></span>
               <div class="min-w-0 flex-1">
-                <div class="font-medium">{tl.name}</div>
+                <div class="font-medium">{tOr(`tool.name.${tl.key}`, tl.name)}</div>
                 <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>{tl.path ? (tl.version ?? t("welcome.installed")) : tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}</div>
               </div>
               {#if tl.path}
@@ -434,7 +434,7 @@
           {/each}
         </div>
         <p class="mt-2 px-1 text-[11px] leading-snug text-muted">
-          {t("settings.built_in", { list: app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => b.name.replace(/^Built-in /, "")).join(", ") || t("common.none") })}
+          {t("settings.built_in", { list: app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => tOr(`backend.name.${b.id}`, b.name.replace(/^Built-in /, ""))).join(", ") || t("common.none") })}
           {#if !app.status.winget}{t("settings.needs_winget")}{/if}
         </p>
       {/if}

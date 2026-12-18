@@ -273,7 +273,7 @@
                     ? t("audio.pitch_n", { n: `${semitones > 0 ? "+" : ""}${semitones}` })
                     : chans === 1 ? t("audio.to_mono") : t("audio.to_stereo")
               : mode === "join"
-                ? t("audio.join_n", { count: joinList.length })
+                ? joinList.length > 1 ? t("audio.join_n", { count: joinList.length }) : t("audio.mode.join")
                 : parts ? t("audio.split_n", { count: parts }) : t("audio.split"),
   );
   const canRun = $derived(
@@ -467,7 +467,10 @@
             {/if}
           {:else if mode === "join"}
             {#if joinList.length < 2}
-              <p class="text-[12px] text-muted">{t("audio.join_need_two")}</p>
+              <div class="flex items-center gap-2">
+                <p class="min-w-0 flex-1 text-[12px] text-muted">{t("audio.join_need_two")}</p>
+                <button class="chip shrink-0" onclick={() => app.browseFiles()}>{t("cmd.add_files")}</button>
+              </div>
             {:else}
               <ol class="divide-y divide-line overflow-hidden rounded-lg border border-line">
                 {#each joinList as f, i (f.id)}

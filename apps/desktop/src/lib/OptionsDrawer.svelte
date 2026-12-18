@@ -52,7 +52,9 @@
     return span > 0 && Number.isFinite(v) ? Math.min(1, Math.max(0, (v - s.kind.min) / span)) : 0;
   }
   let focusedKey = $state("");
-  const zeroAuto = (s: OptionSpec) => (s.kind.type === "int" || s.kind.type === "float") && s.kind.min === 0 && /^0 = /.test(s.help ?? "");
+  // 0 means "leave it to the engine / keep as is" when the help says so, or when 0 is both the minimum and the default
+  const zeroAuto = (s: OptionSpec) =>
+    (s.kind.type === "int" || s.kind.type === "float") && ((s.kind.min === 0 && /^0 = /.test(s.help ?? "")) || s.kind.default === 0);
   const showAuto = (s: OptionSpec) => zeroAuto(s) && Number(val(s)) === 0 && focusedKey !== s.key;
   function set(key: string, v: string | number | boolean) {
     if (item) item.options[key] = String(v);
