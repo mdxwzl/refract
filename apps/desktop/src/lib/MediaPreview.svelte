@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { Pause, Play, Undo2 } from "@lucide/svelte";
+  import { Pause, Play, Undo2, Volume, Volume1, Volume2, VolumeX } from "@lucide/svelte";
   import type { Snippet } from "svelte";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
@@ -37,6 +37,23 @@
   let cur = $state(0);
   let vdur = $state(0);
   let hover = $state(false);
+  // volume and mute are remembered across files and sessions
+  let volume = $state(Math.min(1, Math.max(0, Number(localStorage.getItem("refract.volume") ?? 1)) || 0));
+  let muted = $state(localStorage.getItem("refract.muted") === "1");
+  $effect(() => {
+    if (!video) return;
+    video.volume = volume;
+    video.muted = muted || volume === 0;
+  });
+  $effect(() => {
+    localStorage.setItem("refract.volume", String(volume));
+    localStorage.setItem("refract.muted", muted ? "1" : "0");
+  });
+  const silent = $derived(muted || volume === 0);
+  function toggleMute() {
+    if (silent && volume === 0) volume = 0.5;
+    muted = !silent;
+  }
   let seekBox = $state<HTMLDivElement | null>(null);
   const showTrim = $derived(!!trim && !!range && which === "original");
   const fmt = (s: number) => {
@@ -162,6 +179,21 @@
                 {#if playing}<Pause size={13} />{:else}<Play size={13} />{/if}
               </button>
               <span class="tabular-nums">{fmt(cur)} / {fmt(vdur)}</span>
+              <div class="pv-vol">
+                <button class="pv-mute" onclick={toggleMute} aria-label={silent ? t("video.unmute") : t("video.mute")} title={silent ? t("video.unmute") : t("video.mute")}>
+                  {#if silent}<VolumeX size={15} />{:else if volume < 0.34}<Volume size={15} />{:else if volume < 0.67}<Volume1 size={15} />{:else}<Volume2 size={15} />{/if}
+                </button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={silent ? 0 : volume}
+                  oninput={(e) => { volume = Number(e.currentTarget.value); muted = false; }}
+                  aria-label={t("video.volume")}
+                  style="--v:{(silent ? 0 : volume) * 100}%"
+                />
+              </div>
               <span class="flex-1"></span>
               {#if showTrim && range}<span class="pv-sel tabular-nums">{t("video.trim.selected", { time: fmt(Math.max(0, range.end - range.start)) })}</span>{/if}
             </div>
@@ -277,6 +309,48 @@
     border-radius: 999px;
     background: var(--accent);
     color: #fff;
+  }
+  .pv-vol {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .pv-mute {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    color: #fff;
+    opacity: 0.9;
+  }
+  .pv-mute:hover {
+    opacity: 1;
+    background: rgb(255 255 255 / 0.12);
+  }
+  .pv-vol input {
+    appearance: none;
+    width: 0;
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, #fff var(--v), rgb(255 255 255 / 0.3) var(--v));
+    cursor: pointer;
+    opacity: 0;
+    transition: width 0.18s, opacity 0.18s;
+  }
+  /* the slider slides out next to the speaker on hover or keyboard focus */
+  .pv-vol:hover input,
+  .pv-vol:focus-within input {
+    width: 72px;
+    opacity: 1;
+  }
+  .pv-vol input::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
   }
   .pv-sel {
     font-weight: 600;

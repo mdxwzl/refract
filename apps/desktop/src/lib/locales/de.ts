@@ -429,6 +429,9 @@ export const de: Record<keyof Dict, string> = {
   "audio.listening_original": "Du hörst gerade das Original. Wechsle zu Ergebnis, um weiterzubearbeiten.",
 
   // ---- video ----
+  "video.volume": "Lautstärke",
+  "video.mute": "Stummschalten",
+  "video.unmute": "Ton an",
   "video.ffmpeg_needed": "Für die Video-Werkzeuge wird FFmpeg benötigt. Installiere es unter Einstellungen, Engines.",
   "video.fps": "Bilder pro Sekunde",
   "video.width_px": "Breite (px)",

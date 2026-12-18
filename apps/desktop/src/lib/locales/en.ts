@@ -428,6 +428,9 @@ export const en = {
   "audio.listening_original": "You are listening to the original. Switch to Result to keep editing.",
 
   // ---- video ----
+  "video.volume": "Volume",
+  "video.mute": "Mute",
+  "video.unmute": "Unmute",
   "video.ffmpeg_needed": "FFmpeg is needed for video tools. Install it in Settings, Engines.",
   "video.fps": "Frames per second",
   "video.width_px": "Width (px)",
