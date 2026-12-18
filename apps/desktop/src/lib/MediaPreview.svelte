@@ -1,6 +1,6 @@
 <script lang="ts">
   import { convertFileSrc } from "@tauri-apps/api/core";
-  import { Pause, Play, Undo2, Volume, Volume1, Volume2, VolumeX } from "@lucide/svelte";
+  import { ChevronLeft, ChevronRight, Pause, Play, Undo2, Volume, Volume1, Volume2, VolumeX } from "@lucide/svelte";
   import type { Snippet } from "svelte";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
@@ -15,7 +15,10 @@
     compact = false,
     range = null,
     trim,
+    compare = false,
   }: {
+    /** offer a before/after slider over the picture once there is a result of the same kind */
+    compare?: boolean;
     compact?: boolean;
     original: Side;
     result?: Side | null;
@@ -26,9 +29,89 @@
     trim?: Snippet;
   } = $props();
 
-  let which = $state<"original" | "result">("original");
+  let which = $state<"original" | "result" | "compare">("original");
   let src = $state("");
   const shown = $derived(which === "result" && result ? result : original);
+  const kind = (p: string) => {
+    const e = p.split(".").pop()?.toLowerCase() ?? "";
+    return ["gif", "jpg", "jpeg", "png", "webp", "avif", "bmp"].includes(e) ? "img" : ["mp4", "webm", "mkv", "mov", "m4v"].includes(e) ? "vid" : "";
+  };
+  /** the slider works when original and result are both pictures or both videos */
+  const canCompare = $derived(compare && !!result && !!kind(original.path) && kind(original.path) === kind(result.path));
+  const comparing = $derived(which === "compare" && canCompare);
+
+  // ---- before/after slider: the result is laid over the original and cut off left of the line
+  let split = $state(50);
+  let rsrc = $state("");
+  let rvideo = $state<HTMLVideoElement | null>(null);
+  let cmpBox = $state<HTMLElement | null>(null);
+  $effect(() => {
+    const p = comparing && result ? result.path : "";
+    rsrc = "";
+    if (!p) return;
+    let stale = false;
+    api
+      .audioAllow(p)
+      .catch(() => {})
+      .then(() => {
+        if (!stale) rsrc = convertFileSrc(p);
+      });
+    return () => (stale = true);
+  });
+  function splitAt(ev: PointerEvent) {
+    if (!cmpBox) return;
+    const r = cmpBox.getBoundingClientRect();
+    split = Math.min(Math.max(((ev.clientX - r.left) / r.width) * 100, 0), 100);
+  }
+  function splitDown(ev: PointerEvent) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    splitAt(ev);
+    const mv = (e: PointerEvent) => splitAt(e);
+    const up = () => {
+      window.removeEventListener("pointermove", mv);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", mv);
+    window.addEventListener("pointerup", up);
+  }
+  function splitKey(e: KeyboardEvent) {
+    const step = e.shiftKey ? 10 : 2;
+    if (e.key === "ArrowLeft") split = Math.max(0, split - step);
+    else if (e.key === "ArrowRight") split = Math.min(100, split + step);
+    else return;
+    e.preventDefault();
+  }
+  // the result video follows the original: same play state, same time
+  $effect(() => {
+    const v = video;
+    const r = rvideo;
+    if (!v || !r) return;
+    const sync = () => {
+      if (Math.abs(r.currentTime - v.currentTime) > 0.12) r.currentTime = v.currentTime;
+    };
+    const play = () => {
+      sync();
+      void r.play().catch(() => {});
+    };
+    const pause = () => {
+      r.pause();
+      r.currentTime = v.currentTime;
+    };
+    r.muted = true;
+    sync();
+    if (!v.paused) play();
+    v.addEventListener("play", play);
+    v.addEventListener("pause", pause);
+    v.addEventListener("seeked", sync);
+    v.addEventListener("timeupdate", sync);
+    return () => {
+      v.removeEventListener("play", play);
+      v.removeEventListener("pause", pause);
+      v.removeEventListener("seeked", sync);
+      v.removeEventListener("timeupdate", sync);
+    };
+  });
   const ext = $derived(shown.path.split(".").pop()?.toLowerCase() ?? "");
   const isImg = $derived(["gif", "jpg", "jpeg", "png", "webp", "avif", "bmp", "svg"].includes(ext));
   const isVid = $derived(["mp4", "webm", "mkv", "mov", "m4v", "avi", "ogv"].includes(ext));
@@ -142,7 +225,8 @@
 
   // a new result switches the preview to it; losing it goes back to the original
   $effect(() => {
-    which = result ? "result" : "original";
+    which = result ? (canCompare ? "compare" : "result") : "original";
+    split = 50;
   });
   $effect(() => {
     const p = shown.path;
@@ -160,10 +244,44 @@
 
 <svelte:window onkeydown={onKey} />
 
+{#snippet slider(vid: boolean)}
+  <div class="cmp" bind:this={cmpBox} style="--x:{split}%">
+    {#if vid}
+      <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact onclick={toggle}></video>
+      {#if rsrc}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video bind:this={rvideo} src={rsrc} preload="auto" muted class="cmp-top" aria-hidden="true"></video>
+      {/if}
+    {:else}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <img {src} alt={t("preview.original")} class="pv-media" class:compact draggable="false" onpointerdown={splitDown} />
+      {#if rsrc}<img src={rsrc} alt={t("preview.result")} class="cmp-top" draggable="false" />{/if}
+    {/if}
+    <span class="cmp-tag l">{t("preview.original")}{#if original.bytes}{" · "}{formatBytes(original.bytes)}{/if}</span>
+    <span class="cmp-tag r">{t("preview.result")}{#if result?.bytes}{" · "}{formatBytes(result.bytes)}{/if}</span>
+    <div
+      class="cmp-line"
+      role="slider"
+      tabindex="0"
+      aria-label={t("preview.slider")}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(split)}
+      onpointerdown={splitDown}
+      onkeydown={splitKey}
+    >
+      <span class="cmp-knob"><ChevronLeft size={11} strokeWidth={2.5} /><ChevronRight size={11} strokeWidth={2.5} /></span>
+    </div>
+  </div>
+{/snippet}
+
 <div class="card overflow-hidden p-0">
   <div class="pv-stage" class:compact>
     {#if !src}
       <span></span>
+    {:else if isImg && comparing}
+      {@render slider(false)}
     {:else if isImg}
       <img {src} alt="" class="pv-media" class:compact draggable="false" />
     {:else if isVid}
@@ -171,7 +289,11 @@
         <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
         <div class="pv-wrap" class:idle={playing && !hover} onpointerenter={() => (hover = true)} onpointerleave={() => (hover = false)}>
           <!-- svelte-ignore a11y_media_has_caption, a11y_click_events_have_key_events -->
-          <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact onclick={toggle}></video>
+          {#if comparing}
+            {@render slider(true)}
+          {:else}
+            <video bind:this={video} {src} preload="metadata" class="pv-media" class:compact onclick={toggle}></video>
+          {/if}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="pv-ov" onclick={(e) => e.stopPropagation()}>
             <div class="pv-row">
@@ -217,12 +339,15 @@
   {/if}
   {#if result}
     <div class="flex items-center gap-2 border-t border-line px-3 py-2">
-      <div class="seg seg-compact" role="group" aria-label={t("preview.compare")}>
+      <div class="seg seg-compact pv-seg" role="group" aria-label={t("preview.compare")}>
+        {#if canCompare}
+          <button aria-pressed={which === "compare"} onclick={() => (which = "compare")}>{t("preview.side_by_side")}</button>
+        {/if}
         <button aria-pressed={which === "original"} onclick={() => (which = "original")}>
-          {t("preview.original")}{#if original.bytes}{" · "}{formatBytes(original.bytes)}{/if}
+          {t("preview.original")}{#if original.bytes && !canCompare}{" · "}{formatBytes(original.bytes)}{/if}
         </button>
         <button aria-pressed={which === "result"} onclick={() => (which = "result")}>
-          {t("preview.result")}{#if result.bytes}{" · "}{formatBytes(result.bytes)}{/if}
+          {t("preview.result")}{#if result.bytes && !canCompare}{" · "}{formatBytes(result.bytes)}{/if}
         </button>
       </div>
       <div class="flex-1"></div>
@@ -378,5 +503,84 @@
     height: 4px;
     border-radius: 2px;
     background: var(--accent);
+  }
+  /* the view switch keeps its labels whole */
+  .pv-seg > button {
+    flex: none;
+    padding: 0 10px;
+  }
+  /* ---- before/after slider ---- */
+  .cmp {
+    position: relative;
+    display: block;
+    max-width: 100%;
+    line-height: 0;
+    user-select: none;
+  }
+  .cmp-top {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    clip-path: inset(0 0 0 var(--x));
+    pointer-events: none;
+  }
+  .cmp-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--x);
+    width: 24px;
+    margin-left: -12px;
+    cursor: ew-resize;
+    touch-action: none;
+    outline: none;
+  }
+  .cmp-line::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 11px;
+    width: 2px;
+    background: #fff;
+    box-shadow: 0 0 4px rgb(0 0 0 / 0.45);
+  }
+  .cmp-knob {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border-radius: 999px;
+    background: #fff;
+    color: #111827;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+  }
+  .cmp-line:focus-visible .cmp-knob {
+    box-shadow: 0 0 0 3px rgb(var(--acc-rgb) / 0.6), 0 2px 8px rgb(0 0 0 / 0.35);
+  }
+  .cmp-tag {
+    position: absolute;
+    top: 8px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+  .cmp-tag.l {
+    left: 8px;
+  }
+  .cmp-tag.r {
+    right: 8px;
   }
 </style>

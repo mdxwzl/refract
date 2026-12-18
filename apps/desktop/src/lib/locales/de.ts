@@ -416,6 +416,8 @@ export const de: Record<keyof Dict, string> = {
   "audio.done.split": "Geteilt",
   "audio.play": "Abspielen",
   "audio.pause": "Pause",
+  "preview.side_by_side": "Vergleich",
+  "preview.slider": "Vorher/Nachher-Trennlinie",
   "preview.original": "Original",
   "preview.result": "Ergebnis",
   "preview.compare": "Vorschau",

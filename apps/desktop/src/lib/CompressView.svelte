@@ -210,7 +210,7 @@
     {/snippet}
     <div class="mx-auto max-w-[640px] space-y-2.5">
     {#if previewable}
-      <MediaPreview original={{ path: item.path, bytes: item.size }} result={resultSide} onrevert={backToOriginal} />
+      <MediaPreview original={{ path: item.path, bytes: item.size }} result={resultSide} onrevert={backToOriginal} compare />
     {/if}
     <div class="card px-3 py-3">
       <div class="flex items-baseline justify-between">

@@ -415,6 +415,8 @@ export const en = {
   "audio.done.split": "Split",
   "audio.play": "Play",
   "audio.pause": "Pause",
+  "preview.side_by_side": "Compare",
+  "preview.slider": "Before/after divider",
   "preview.original": "Original",
   "preview.result": "Result",
   "preview.compare": "Preview",
