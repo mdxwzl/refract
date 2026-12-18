@@ -149,7 +149,7 @@
   const MODES: [Mode, TKey][] = [["rotate", "pdf.mode.rotate"], ["pages", "pdf.mode.pages"], ["split", "pdf.mode.split"], ["ocr", "pdf.mode.ocr"], ["merge", "pdf.mode.merge"]];
   const mergeList = $derived(app.mergeable);
   const primary = $derived(
-    mode === "rotate" ? t("video.rotate_n", { n: angle }) : mode === "pages" ? (pagesOp === "extract" ? t("pdf.extract") : t("pdf.delete")) : mode === "split" ? t("pdf.split") : mode === "ocr" ? t("pdf.ocr_run") : t("pdf.merge_n", { count: mergeList.length }),
+    mode === "rotate" ? t("video.rotate_n", { n: angle }) : mode === "pages" ? (pagesOp === "extract" ? t("pdf.extract") : t("pdf.delete")) : mode === "split" ? t("pdf.split") : mode === "ocr" ? t("pdf.ocr_run") : mergeList.length > 1 ? t("pdf.merge_n", { count: mergeList.length }) : t("pdf.mode.merge"),
   );
   const canRun = $derived(
     !busy && !app.merging && (mode === "rotate" ? true : mode === "pages" ? !!pages.trim() : mode === "split" ? splitMode === "every" || !!ranges.trim() : mode === "ocr" ? !!langs.length && !langError : mergeList.length > 1),
