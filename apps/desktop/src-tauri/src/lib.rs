@@ -67,6 +67,8 @@ pub fn run() {
             commands::cancel_all,
             commands::backend_status,
             commands::install_tool,
+            commands::tool_disk,
+            commands::uninstall_tool,
             commands::open_path,
             commands::reveal_path,
             commands::copy_files,

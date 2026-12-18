@@ -8,7 +8,9 @@
   import ShortcutInput from "./ShortcutInput.svelte";
   import ToolLayout from "./ToolLayout.svelte";
   import { X } from "@lucide/svelte";
+  import { formatBytes } from "./util";
   import { PALETTES } from "./palettes";
+  import { ENGINE_SIZE } from "./engineSizes";
 
   $effect(() => {
     app.refreshStatus();
@@ -91,6 +93,27 @@
     if (!formatGroups.length)
       api.listFormats().then((g) => (formatGroups = g.map((c) => ({ label: c.label, ids: c.formats.map((f) => f.id) })))).catch(() => {});
   });
+  // installed engines: size on disk and how they can be removed
+  let disk = $state<Record<string, { size: number | null; removal: "managed" | "winget" | "manual" }>>({});
+  $effect(() => {
+    void app.status; // re-measure after installs and removals
+    api.toolDisk().then((l) => (disk = Object.fromEntries(l.map((d) => [d.key, d])))).catch(() => {});
+  });
+  let confirmRemove = $state<string | null>(null);
+  let removing = $state<string | null>(null);
+  async function removeTool(key: string, name: string) {
+    confirmRemove = null;
+    removing = key;
+    try {
+      await api.uninstallTool(key);
+      app.toast("info", t("settings.engine_removed", { name }));
+    } catch (e) {
+      app.toast("error", String(e));
+    }
+    removing = null;
+    await app.refreshStatus();
+  }
+
   let explorer = $state(false);
   $effect(() => {
     api.explorerMenuEnabled().then((v) => (explorer = v)).catch(() => {});
@@ -420,7 +443,10 @@
               <span class="size-1.5 shrink-0 rounded-full {tl.path ? 'bg-ok' : 'bg-muted/40'}"></span>
               <div class="min-w-0 flex-1">
                 <div class="font-medium">{tOr(`tool.name.${tl.key}`, tl.name)}</div>
-                <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>{tl.path ? (tl.version ?? t("welcome.installed")) : tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}</div>
+                <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>
+                  {#if tl.path}{tl.version ?? t("welcome.installed")}{#if disk[tl.key]?.size}{" · "}{formatBytes(disk[tl.key].size!)}{/if}
+                  {:else}{tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}{#if ENGINE_SIZE[tl.key] && tl.canInstall}{" · "}{ENGINE_SIZE[tl.key]}{/if}{/if}
+                </div>
               </div>
               {#if tl.path}
                 {#if tl.key === "yt-dlp"}
@@ -428,7 +454,19 @@
                     {#if app.updatingYtdlp}<LoaderCircle size={11} class="animate-spin" />{t("download.updating")}{:else}<RefreshCw size={11} />{t("settings.update")}{/if}
                   </button>
                 {/if}
-                <Check size={13} class="shrink-0 text-ok" />
+                {@const name = tOr(`tool.name.${tl.key}`, tl.name)}
+                {#if removing === tl.key}
+                  <span class="flex shrink-0 items-center gap-1 text-[11px] text-muted"><LoaderCircle size={11} class="animate-spin" />{t("settings.removing")}</span>
+                {:else if confirmRemove === tl.key}
+                  <span class="shrink-0 text-[11px] text-muted">{disk[tl.key]?.removal === "winget" ? t("settings.remove_confirm_app") : t("settings.remove_confirm")}</span>
+                  <button onclick={() => removeTool(tl.key, name)} class="chip shrink-0 !h-6 !px-2 !text-[11px] !text-danger">{t("settings.remove")}</button>
+                  <button onclick={() => (confirmRemove = null)} class="chip shrink-0 !h-6 !px-2 !text-[11px]">{t("common.cancel")}</button>
+                {:else}
+                  <Check size={13} class="shrink-0 text-ok" />
+                  {#if disk[tl.key] && disk[tl.key].removal !== "manual"}
+                    <button onclick={() => (confirmRemove = tl.key)} class="ico-btn shrink-0 !size-6" title={t("settings.remove_engine", { name })} aria-label={t("settings.remove_engine", { name })}><Trash2 size={12} /></button>
+                  {/if}
+                {/if}
               {:else if tl.canInstall}
                 <button onclick={() => app.install(tl.key)} disabled={app.installing.includes(tl.key)} class="btn-primary !h-6 !gap-1 !px-2 !text-[11px]">
                   {#if app.installing.includes(tl.key)}<LoaderCircle size={11} class="animate-spin" />{app.installing[0] === tl.key ? t("welcome.installing") : t("welcome.queued")}{:else}<Download size={11} />{t("picker.install")}{/if}

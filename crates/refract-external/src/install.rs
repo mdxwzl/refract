@@ -403,6 +403,121 @@ fn winget_args(id: &str) -> Vec<String> {
         .collect()
 }
 
+/// How a tool can be removed again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Removal {
+    /// Lives in Refract's own tools folder: removing deletes that folder.
+    Managed,
+    /// Installed as a Windows program: removed with `winget uninstall`.
+    Winget,
+    /// Neither: the user removes it in Windows' settings.
+    Manual,
+}
+
+/// The tool's own folder inside Refract's tools folder, if it lives there.
+fn managed_folder(key: &str) -> Option<std::path::PathBuf> {
+    let base = tools::managed_dir()?;
+    let dir = base.join(key);
+    let exe = tools::find(key)?;
+    exe.starts_with(&dir).then_some(dir)
+}
+
+/// How [`uninstall_tool`] would remove `key` (only meaningful when the tool is installed).
+pub fn removal(key: &str) -> Removal {
+    if managed_folder(key).is_some() {
+        Removal::Managed
+    } else if cfg!(windows) && tools::info(key).and_then(|t| t.winget_id).is_some() && which_on_path("winget") {
+        Removal::Winget
+    } else {
+        Removal::Manual
+    }
+}
+
+/// The folder a tool is installed in, for showing its size: the managed folder, or the program folder around the
+/// executable (`…/LibreOffice/program/soffice.exe` → `…/LibreOffice`). `None` when that would be a shared folder.
+fn install_root(key: &str) -> Option<std::path::PathBuf> {
+    if let Some(dir) = managed_folder(key) {
+        return Some(dir);
+    }
+    // winget puts shims in a shared Links folder: follow them to the real file
+    let exe = std::fs::canonicalize(tools::find(key)?).ok()?;
+    let mut dir = exe.parent()?.to_path_buf();
+    let name = dir.file_name()?.to_string_lossy().to_ascii_lowercase();
+    if name == "bin" || name == "program" {
+        dir = dir.parent()?.to_path_buf();
+    }
+    let lower = dir.to_string_lossy().to_ascii_lowercase();
+    let shared =
+        ["\\windows", "\\system32", "\\links", "\\.cargo\\bin", "\\scoop\\shims"].iter().any(|s| lower.contains(s));
+    // too close to a drive or user root to be a program's own folder
+    (!shared && dir.components().count() >= 3).then_some(dir)
+}
+
+/// Bytes a tool takes on disk, if its folder can be told apart from shared ones.
+pub fn tool_size(key: &str) -> Option<u64> {
+    fn walk(dir: &std::path::Path) -> u64 {
+        let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+        rd.flatten()
+            .map(|e| match e.file_type() {
+                Ok(t) if t.is_dir() => walk(&e.path()),
+                Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+                _ => 0,
+            })
+            .sum()
+    }
+    install_root(key).map(|d| walk(&d))
+}
+
+/// `remove_dir_all`, falling back to deleting file by file: on some Windows setups (virtualised app data folders)
+/// the bulk delete fails with "reparse point" errors while plain file deletes work.
+fn remove_tree(dir: &std::path::Path) -> std::io::Result<()> {
+    if std::fs::remove_dir_all(dir).is_ok() || !dir.exists() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(dir)?.flatten() {
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            remove_tree(&path)?;
+        } else {
+            std::fs::remove_file(&path)?;
+        }
+    }
+    std::fs::remove_dir(dir)
+}
+
+/// Remove an installed tool. Managed tools lose their folder; winget programs are uninstalled silently.
+pub fn uninstall_tool(key: &str) -> Result<String> {
+    let info = tools::info(key).ok_or_else(|| Error::tool(key, "unknown tool"))?;
+    match removal(key) {
+        Removal::Managed => {
+            let dir = managed_folder(key).ok_or_else(|| Error::tool(info.name, "not installed"))?;
+            remove_tree(&dir)
+                .map_err(|e| Error::tool(info.name, format!("could not delete {} ({e})", dir.display())))?;
+        }
+        Removal::Winget => {
+            let id = info.winget_id.unwrap_or_default();
+            let out = tools::command(std::path::Path::new("winget"))
+                .args(["uninstall", "--id", id, "-e", "--silent", "--accept-source-agreements"])
+                .stdin(Stdio::null())
+                .output()
+                .map_err(|e| Error::tool("winget", format!("could not start winget ({e})")))?;
+            if !out.status.success() {
+                let tail = crate::tail_lines(&String::from_utf8_lossy(&out.stdout), 4);
+                return Err(Error::tool(
+                    "winget",
+                    if tail.is_empty() { format!("exited with {}", out.status) } else { tail },
+                ));
+            }
+        }
+        Removal::Manual => {
+            return Err(Error::tool(info.name, "remove it in Windows Settings → Apps"));
+        }
+    }
+    tools::clear_cache();
+    Ok(format!("{} removed", info.name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

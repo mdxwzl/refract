@@ -6,23 +6,9 @@
   import { app } from "./store.svelte";
   import { api } from "./api";
   import { PALETTES } from "./palettes";
+  import { ENGINE_SIZE } from "./engineSizes";
 
-  // Rough download sizes, so the choice is informed.
-  const SIZE: Record<string, string> = {
-    ffmpeg: "≈ 90 MB",
-    "yt-dlp": "≈ 20 MB",
-    gifsicle: "≈ 1 MB",
-    whisper: "≈ 150 MB",
-    soffice: "≈ 350 MB",
-    pandoc: "≈ 35 MB",
-    "ebook-convert": "≈ 200 MB",
-    gs: "≈ 70 MB",
-    tesseract: "≈ 50 MB",
-    "bg-model": "≈ 5 MB",
-    inkscape: "≈ 120 MB",
-    magick: "≈ 70 MB",
-    "7z": "≈ 2 MB",
-  };
+  const SIZE = ENGINE_SIZE;
   const LABEL: Record<string, string> = { soffice: "LibreOffice", "ebook-convert": "Calibre" };
   const RECOMMENDED = ["ffmpeg", "yt-dlp", "gifsicle", "bg-model", "7z"];
   const GROUPS: { title: TKey; icon: typeof Video; keys: string[] }[] = [
@@ -212,6 +198,27 @@
                 {/each}
               </div>
             </div>
+            <div class="row">
+              <div class="min-w-0">
+                <div>{t("settings.translucent")}</div>
+                <div class="text-[11px] text-muted">{t("settings.translucent_sub")}</div>
+              </div>
+              <button role="switch" aria-checked={app.settings.translucent !== false} aria-label={t("settings.translucent")}
+                onclick={() => { app.settings.translucent = app.settings.translucent === false; save(); }} class="switch shrink-0"><span></span></button>
+            </div>
+            {#if app.settings.translucent !== false}
+              {@const op = app.settings.windowOpacity ?? 60}
+              <div class="row !block">
+                <div class="flex items-center justify-between">
+                  <span>{t("settings.opacity")}</span>
+                  <span class="text-[11.5px] text-muted tabular-nums">{op} %</span>
+                </div>
+                <input type="range" min="10" max="95" step="1" value={op}
+                  oninput={(e) => (app.settings.windowOpacity = Number(e.currentTarget.value))} onchange={save}
+                  class="slider mt-2.5" style="--pct:calc(6px + (100% - 12px) * {(op - 10) / 85})" aria-label={t("settings.opacity")} />
+                <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("settings.opacity_clear")}</span><span>{t("settings.opacity_solid")}</span></div>
+              </div>
+            {/if}
             <div class="row">
               <div class="min-w-0">
                 <div>{t("settings.explorer")}</div>

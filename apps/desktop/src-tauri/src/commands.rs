@@ -593,6 +593,45 @@ pub fn install_tool(handle: AppHandle, state: State<'_, AppState>, key: String) 
     });
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolDisk {
+    key: String,
+    size: Option<u64>,
+    removal: refract_external::install::Removal,
+}
+
+/// Disk size and how to remove each installed tool (walks folders, so it runs off the UI thread).
+#[tauri::command]
+pub async fn tool_disk() -> CmdResult<Vec<ToolDisk>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        tools::TOOLS
+            .iter()
+            .filter(|t| t.key != "ffprobe" && tools::find(t.key).is_some())
+            .map(|t| ToolDisk {
+                key: t.key.to_string(),
+                size: refract_external::install::tool_size(t.key),
+                removal: refract_external::install::removal(t.key),
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Remove an installed tool, then re-check what every backend can do.
+#[tauri::command]
+pub async fn uninstall_tool(state: State<'_, AppState>, key: String) -> CmdResult<String> {
+    let engine = state.engine.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = refract_external::install::uninstall_tool(&key).map_err(|e| e.to_string());
+        engine.write().unwrap().refresh();
+        res
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ---------------------------------------------------------------- misc
 
 #[tauri::command]
