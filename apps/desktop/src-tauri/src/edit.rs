@@ -170,8 +170,15 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
             None => out.clone(),
         };
         let result = (|| {
-            let img = edit::open(&input).map_err(|e| e.to_string())?;
-            let img = edit::apply(img, &edits).map_err(|e| e.to_string())?;
+            let img = if edits.remove_bg.is_some() {
+                // the background step runs on the whole picture, as the preview did: reuse its decode and mask
+                let src = decoded(&req.input)?;
+                let mask = bg_mask(&req.input, &src)?;
+                edit::apply_with_mask((*src).clone(), &edits, Some(&mask)).map_err(|e| e.to_string())?
+            } else {
+                let img = edit::open(&input).map_err(|e| e.to_string())?;
+                edit::apply(img, &edits).map_err(|e| e.to_string())?
+            };
             let (width, height) = (img.width(), img.height());
             edit::save(img, &write_to).map_err(|e| e.to_string())?;
             if write_to != out {
@@ -219,6 +226,23 @@ fn decoded(path: &str) -> Result<Arc<DynamicImage>, String> {
     let img = Arc::new(edit::open(Path::new(path)).map_err(|e| e.to_string())?);
     *slot = Some((path.to_string(), mtime, img.clone()));
     Ok(img)
+}
+
+/// The background mask of the last picture cut out (path, modified time): the preview runs the model once and
+/// saving reuses that mask instead of running it again on the full picture.
+static MASK: Mutex<Option<(String, std::time::SystemTime, Arc<image::GrayImage>)>> = Mutex::new(None);
+
+fn bg_mask(path: &str, src: &DynamicImage) -> Result<Arc<image::GrayImage>, String> {
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
+    if let Some((p, t, m)) = MASK.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref()
+        && p == path
+        && *t == mtime
+    {
+        return Ok(m.clone());
+    }
+    let mask = Arc::new(edit::model_mask(src).map_err(|e| e.to_string())?);
+    *MASK.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((path.to_string(), mtime, mask.clone()));
+    Ok(mask)
 }
 
 /// Longest side of the background-removal preview.
@@ -273,7 +297,14 @@ pub async fn edit_bg_preview(
             return Err(superseded());
         }
         let opts = BgOptions { color, feather: feather.unwrap_or(0.0).max(0.0) };
-        let out = edit::remove_background_preview(&small, &opts, BG_PREVIEW_SIDE).map_err(|e| e.to_string())?;
+        let out = if edits.is_empty() {
+            // the whole picture: remember its mask for saving
+            let mask = bg_mask(&path, &src)?;
+            let k = small.width() as f32 / src.width().max(1) as f32;
+            edit::apply_mask(&small, &mask, &BgOptions { feather: opts.feather * k, ..opts })
+        } else {
+            edit::remove_background_preview(&small, &opts, BG_PREVIEW_SIDE).map_err(|e| e.to_string())?
+        };
         if token.is_cancelled() {
             return Err(superseded());
         }

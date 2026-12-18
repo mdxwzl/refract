@@ -232,10 +232,19 @@ fn load_model() -> Result<Arc<Model>> {
     Ok(model)
 }
 
-/// Run the segmentation model and return the foreground mask at the image's size (0 = background).
-pub fn foreground_mask(img: &DynamicImage) -> Result<GrayImage> {
+/// Run the segmentation model: the foreground mask as the model sees it, 320 × 320 whatever the picture's size
+/// (0 = background). Keep it to cut out the same picture again without running the model ([`apply_mask`]).
+pub fn model_mask(img: &DynamicImage) -> Result<GrayImage> {
     let model = load_model()?;
-    let rgb = img.resize_exact(MODEL_SIDE, MODEL_SIDE, FilterType::Lanczos3).to_rgb8();
+    // A quick shrink first: Lanczos straight from a large photo is slow, and the model only sees 320 px anyway.
+    let shrunk;
+    let src = if img.width().max(img.height()) > 1280 {
+        shrunk = img.thumbnail(1280, 1280);
+        &shrunk
+    } else {
+        img
+    };
+    let rgb = src.resize_exact(MODEL_SIDE, MODEL_SIDE, FilterType::Lanczos3).to_rgb8();
     let max = rgb.as_raw().iter().copied().max().unwrap_or(255).max(1) as f32;
     const MEAN: [f32; 3] = [0.485, 0.456, 0.406];
     const STD: [f32; 3] = [0.229, 0.224, 0.225];
@@ -254,18 +263,23 @@ pub fn foreground_mask(img: &DynamicImage) -> Result<GrayImage> {
     }
     let (lo, hi) = vals.iter().fold((f32::MAX, f32::MIN), |(l, h), &v| (l.min(v), h.max(v)));
     let span = (hi - lo).max(1e-6);
-    let small = GrayImage::from_fn(MODEL_SIDE, MODEL_SIDE, |x, y| {
+    Ok(GrayImage::from_fn(MODEL_SIDE, MODEL_SIDE, |x, y| {
         Luma([(((vals[y as usize * side + x as usize] - lo) / span) * 255.0).round().clamp(0.0, 255.0) as u8])
-    });
-    Ok(imageops::resize(&small, img.width(), img.height(), FilterType::Lanczos3))
+    }))
 }
 
-/// Remove the background: transparent (PNG/WebP) or filled with a colour.
-pub fn remove_background(img: &DynamicImage, opts: &BgOptions) -> Result<DynamicImage> {
-    let mut mask = foreground_mask(img)?;
+/// Cut out `img` with a mask from [`model_mask`] (of this picture, at any size): transparent or filled with a colour.
+/// The feather is applied at the mask's 320 px scale, so it costs the same for a thumbnail and a 50 MP photo.
+pub fn apply_mask(img: &DynamicImage, mask: &GrayImage, opts: &BgOptions) -> DynamicImage {
+    let (w, h) = (img.width().max(1), img.height().max(1));
+    let mut small = mask.clone();
     if opts.feather > 0.0 {
-        mask = imageops::blur(&mask, opts.feather.min(50.0));
+        let sigma = (opts.feather * (mask.width() + mask.height()) as f32 / (w + h) as f32).min(50.0);
+        if sigma > 0.05 {
+            small = imageops::blur(&small, sigma);
+        }
     }
+    let mask = imageops::resize(&small, w, h, FilterType::CatmullRom);
     let mut rgba: RgbaImage = img.to_rgba8();
     for (p, m) in rgba.pixels_mut().zip(mask.pixels()) {
         let a = (p[3] as u32 * m[0] as u32 + 127) / 255;
@@ -277,7 +291,12 @@ pub fn remove_background(img: &DynamicImage, opts: &BgOptions) -> Result<Dynamic
             None => Rgba([p[0], p[1], p[2], a as u8]),
         };
     }
-    Ok(DynamicImage::ImageRgba8(rgba))
+    DynamicImage::ImageRgba8(rgba)
+}
+
+/// Remove the background: transparent (PNG/WebP) or filled with a colour.
+pub fn remove_background(img: &DynamicImage, opts: &BgOptions) -> Result<DynamicImage> {
+    Ok(apply_mask(img, &model_mask(img)?, opts))
 }
 
 /// Fast background removal for on-screen previews: shrinks the image to at most `max_side` pixels on its long edge
@@ -315,9 +334,18 @@ pub fn parse_color(s: &str) -> Result<[u8; 3]> {
 /// Apply a whole edit set in order: background removal (on the whole picture, so a later crop keeps the same cut-out
 /// the user saw), flip, rotate, crop, resize.
 pub fn apply(img: DynamicImage, e: &Edits) -> Result<DynamicImage> {
+    apply_with_mask(img, e, None)
+}
+
+/// [`apply`], cutting the background out with a mask from [`model_mask`] of this picture when one is at hand
+/// (the preview already ran the model, so saving does not have to).
+pub fn apply_with_mask(img: DynamicImage, e: &Edits, mask: Option<&GrayImage>) -> Result<DynamicImage> {
     let mut img = img;
     if let Some(b) = &e.remove_bg {
-        img = remove_background(&img, b)?;
+        img = match mask {
+            Some(m) => apply_mask(&img, m, b),
+            None => remove_background(&img, b)?,
+        };
     }
     if e.flip_h {
         img = img.fliph();

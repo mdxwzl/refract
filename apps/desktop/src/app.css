@@ -1875,10 +1875,14 @@ html.translucent .chip.is-empty {
     color-mix(in srgb, color-mix(in srgb, var(--tc) 12%, var(--bg)) 88%, transparent);
 }
 html.translucent.dark .stage,
-html.translucent.dark .card {
+html.translucent.dark .card,
+html.translucent.dark .item,
+html.translucent.dark .search,
+html.translucent.dark .seg {
   background-color: color-mix(in srgb, var(--bg) 45%, transparent);
 }
 html.translucent:not(.dark) .stage,
-html.translucent:not(.dark) .card {
+html.translucent:not(.dark) .card,
+html.translucent:not(.dark) .item {
   background-color: color-mix(in srgb, #fff 70%, transparent);
 }
