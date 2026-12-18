@@ -30,7 +30,7 @@
   /** offline host match of the pasted link; undefined = no answer yet */
   let matched = $state<Site | null | undefined>(undefined);
 
-  const VIDEO_Q: [string, string][] = [["best", "Best"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]];
+  const VIDEO_Q: [string, string][] = [["best", "Best"], ["2160", "4K"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"], ["240", "240p"]];
   const AUDIO_Q: [string, string][] = [["best", "Best"], ["320", "320k"], ["192", "192k"], ["128", "128k"]];
   const VIDEO_T = ["webm", "mkv", "mov", "gif", "mp3", "wav"];
   const AUDIO_T = ["wav", "flac", "ogg", "m4a", "opus"];
@@ -43,9 +43,21 @@
     // video heights are rarely exact (e.g. 1076 for "1080"), so allow a little slack
     return max != null && n > (k === "video" ? max * 1.05 : max * 1.1);
   };
-  const qualities = $derived((kind === "video" ? VIDEO_Q : AUDIO_Q).filter(([v]) => !tooHigh(kind, v)));
+  /** What "Best" gives: H.264 tops out at 1080p, so higher videos still land at 1080p unless 4K is picked. */
+  const bestH = $derived(info?.maxHeight ? Math.min(Math.round(info.maxHeight), 1080) : null);
+  const qualities = $derived(
+    kind === "audio"
+      ? AUDIO_Q.filter(([v]) => !tooHigh("audio", v))
+      : VIDEO_Q.filter(([v]) => {
+          if (v === "best" || v === "2160") return !tooHigh("video", v);
+          const n = Number(v);
+          if (bestH == null) return n !== 240;
+          // only steps below what Best already gives; 240p only for videos up to 720p
+          return n < bestH * 0.95 && (n !== 240 || bestH <= 760);
+        }).map(([v, l]): [string, string] => (v === "best" && bestH ? [v, `${l} (${bestH}p)`] : [v, l])),
+  );
   $effect(() => {
-    if (tooHigh("video", videoQ)) videoQ = "best";
+    if (!qualities.some(([v]) => v === videoQ) && kind === "video") videoQ = "best";
     if (tooHigh("audio", audioQ)) audioQ = "best";
   });
   const quality = $derived(kind === "video" ? videoQ : audioQ);
@@ -263,7 +275,7 @@
         {#each qualities as [v, label] (v)}
           <button
             onclick={() => (kind === "video" ? (videoQ = v) : (audioQ = v))}
-            aria-pressed={quality === v}>{v === "best" && kind === "video" && qualities.length === 1 && info?.maxHeight ? `${label} · ${info.maxHeight}p` : label}</button>
+            aria-pressed={quality === v}>{label}</button>
         {/each}
       </div>
       {#if kind === "video"}

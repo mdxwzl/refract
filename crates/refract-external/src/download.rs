@@ -25,7 +25,7 @@ pub enum DownloadKind {
 pub struct DownloadRequest {
     pub url: String,
     pub kind: DownloadKind,
-    /// Video: `best` (H.264, up to 1080p on YouTube), `2160` (4K, any codec), `1080`, `720`, `480`, `360`. Audio: `best`, `320`, `192`, `128`.
+    /// Video: `best` (H.264, up to 1080p on YouTube), `2160` (4K, any codec), `1080`, `720`, `480`, `360`, `240`. Audio: `best`, `320`, `192`, `128`.
     pub quality: Option<String>,
     pub output_dir: PathBuf,
     /// Keep only the part from this time (`83.5`, `1:23`, `0:01:23`).
@@ -187,7 +187,7 @@ pub fn build_args(req: &DownloadRequest, ffmpeg_dir: Option<&Path>) -> Vec<Strin
     }
     match req.kind {
         DownloadKind::Video => {
-            let q = digits(req.quality.as_deref(), &["2160", "1080", "720", "480", "360"]);
+            let q = digits(req.quality.as_deref(), &["2160", "1080", "720", "480", "360", "240"]);
             a.push("-f".into());
             a.push(match q.as_deref() {
                 // 4K is only offered as VP9/AV1: take the best stream of any codec (still muxed into MP4).
