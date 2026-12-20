@@ -35,6 +35,9 @@
     "targets": ["nsis"],
     "publisher": "Refract",
     "shortDescription": "Convert anything. Locally. Fast.",
+    "longDescription": "Local file toolbox: convert, compress and download files on your own PC.",
+    "copyright": "Copyright (c) 2026 Refract",
+    "homepage": "https://github.com/mdxwzl/refract",
     "windows": {
       "nsis": { "installMode": "currentUser", "sidebarImage": "installer/sidebar.bmp" }
     },
