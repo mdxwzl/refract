@@ -58,6 +58,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_formats,
+            commands::output_formats,
             commands::inspect_files,
             commands::targets,
             commands::common_targets,

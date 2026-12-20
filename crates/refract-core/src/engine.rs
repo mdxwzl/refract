@@ -201,6 +201,11 @@ impl Engine {
         out
     }
 
+    /// Formats something can be converted to, whether or not the tool is installed.
+    pub fn output_formats(&self) -> std::collections::HashSet<&'static str> {
+        self.graph.outputs()
+    }
+
     /// Options the user can set for a route (those of its final step).
     pub fn options_for(&self, route: &Route) -> Vec<OptionSpec> {
         let Some(last) = route.steps.last() else { return vec![] };

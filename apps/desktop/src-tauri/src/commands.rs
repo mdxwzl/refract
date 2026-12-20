@@ -32,6 +32,18 @@ pub fn list_formats() -> Vec<CategoryGroup> {
     format::by_category().into_iter().map(|(c, formats)| CategoryGroup { id: c, label: c.label(), formats }).collect()
 }
 
+/// Like `list_formats`, without the formats Refract can only read.
+#[tauri::command]
+pub fn output_formats(state: State<'_, AppState>) -> Vec<CategoryGroup> {
+    let outputs = state.engine.read().unwrap().output_formats();
+    let mut groups = list_formats();
+    for g in &mut groups {
+        g.formats.retain(|f| outputs.contains(f.id));
+    }
+    groups.retain(|g| !g.formats.is_empty());
+    groups
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FormatRef {

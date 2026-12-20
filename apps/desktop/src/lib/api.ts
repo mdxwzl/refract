@@ -12,6 +12,7 @@ export interface EditsBeforeBg {
 
 export const api = {
   listFormats: () => invoke<CategoryGroup[]>("list_formats"),
+  outputFormats: () => invoke<CategoryGroup[]>("output_formats"),
   inspectFiles: (paths: string[]) => invoke<Inspected[]>("inspect_files", { paths }),
   targets: (from: string) => invoke<TargetInfo[]>("targets", { from }),
   commonTargets: (froms: string[]) => invoke<TargetInfo[]>("common_targets", { froms }),

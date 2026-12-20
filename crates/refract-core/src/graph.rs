@@ -7,7 +7,7 @@
 
 use serde::Serialize;
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::backend::Edge;
 
@@ -99,6 +99,11 @@ impl Graph {
             }
         }
         set.len()
+    }
+
+    /// Every format some backend can write (the others are source-only, like camera RAW).
+    pub fn outputs(&self) -> HashSet<&'static str> {
+        self.adj.values().flatten().map(|e| e.to).collect()
     }
 
     /// All formats that appear in at least one edge.
@@ -254,6 +259,13 @@ mod tests {
         let r = g.shortest_via_last("docx", "txt", c, &|_| true).unwrap();
         assert_eq!(r.describe(), "docx →[c] txt");
         assert!(g.shortest_via_last("png", "txt", c, &|_| true).is_none());
+    }
+
+    #[test]
+    fn outputs_leave_out_source_only_formats() {
+        let out = g().outputs();
+        assert!(out.contains("pdf") && out.contains("png"));
+        assert!(!out.contains("docx"));
     }
 
     #[test]

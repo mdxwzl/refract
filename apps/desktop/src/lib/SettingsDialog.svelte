@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Select from "./Select.svelte";
+  import Select, { type SelectOption } from "./Select.svelte";
   import { setLanguage, t, type LanguageSetting, type TKey } from "./i18n.svelte";
   import { tOr } from "./tOr";
   import { Trash2, Check, Download, ExternalLink, LoaderCircle, Monitor, Moon, RefreshCw, Sun, TriangleAlert } from "@lucide/svelte";
@@ -88,10 +88,10 @@
     setTimeout(() => group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus());
   }
   let watchTo = $state("pdf");
-  let formatGroups = $state<{ label: string; ids: string[] }[]>([]);
+  let watchFormats = $state<SelectOption[]>([]);
   $effect(() => {
-    if (!formatGroups.length)
-      api.listFormats().then((g) => (formatGroups = g.map((c) => ({ label: c.label, ids: c.formats.map((f) => f.id) })))).catch(() => {});
+    if (!watchFormats.length)
+      api.outputFormats().then((g) => (watchFormats = g.flatMap((c) => c.formats.map((f) => ({ value: f.id, label: f.id.toUpperCase(), hint: f.name.toUpperCase() === f.id.toUpperCase() ? undefined : f.name, keywords: f.extensions }))))).catch(() => {});
   });
   // installed engines: size on disk and how they can be removed
   let disk = $state<Record<string, { size: number | null; removal: "managed" | "winget" | "manual" }>>({});
@@ -299,7 +299,7 @@
           </div>
         {/each}
         <div class="row">
-          <Select bind:value={watchTo} class="!w-[130px]" ariaLabel={t("settings.watch_convert_to")} options={formatGroups.length ? formatGroups.flatMap((g) => g.ids.map((id) => ({ value: id, label: id.toUpperCase() }))) : [{ value: "pdf", label: "PDF" }]} />
+          <Select bind:value={watchTo} class="!w-[130px]" ariaLabel={t("settings.watch_convert_to")} search={t("picker.search")} noResults={t("picker.no_results")} options={watchFormats.length ? watchFormats : [{ value: "pdf", label: "PDF" }]} />
           <button onclick={() => app.addWatchRule(watchTo)} class="chip shrink-0">{t("settings.watch_add")}</button>
         </div>
       </div>
