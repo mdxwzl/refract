@@ -365,7 +365,7 @@ pub fn tools_cmd(c: &ToolsCmd) -> Result<i32> {
                 let v: Vec<_> = tools::TOOLS
                     .iter()
                     .map(|t| json!({"key": t.key, "name": t.name, "path": tools::find(t.key), "version": tools::version(t.key),
-                                    "homepage": t.homepage, "winget_id": t.winget_id, "unlocks": t.unlocks,
+                                    "homepage": t.homepage, "winget_id": t.winget_id, "brew": t.brew.map(tools::BrewPackage::name), "unlocks": t.unlocks,
                                     "models": (t.key == "whisper").then(refract_external::whisper::installed_models)}))
                     .collect();
                 println!("{}", serde_json::to_string_pretty(&v)?);

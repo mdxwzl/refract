@@ -11,7 +11,7 @@ fn is_winget_install(path: &std::path::Path) -> bool {
 }
 
 /// Update yt-dlp in place: `yt-dlp -U` for standalone executables (including the one Refract installed), or
-/// `winget upgrade` when winget owns the install. Returns a short message for the user.
+/// `winget upgrade` / `brew upgrade` when a package manager owns the install. Returns a short message for the user.
 pub fn update_ytdlp(cancel: &CancelToken) -> Result<String> {
     let exe = tools::find("yt-dlp")
         .ok_or_else(|| Error::tool("yt-dlp", format!("is not installed. {}", tools::install_hint("yt-dlp"))))?;
@@ -30,6 +30,8 @@ pub fn update_ytdlp(cancel: &CancelToken) -> Result<String> {
                     || message.to_ascii_lowercase().contains("no newer") => {}
             Err(e) => return Err(e),
         }
+    } else if let Some(package) = crate::install::brew_owner("yt-dlp") {
+        crate::install::run_brew("upgrade", package)?;
     } else {
         let mut cmd = tools::command(&exe);
         cmd.env("PYTHONIOENCODING", "utf-8").arg("-U");

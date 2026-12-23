@@ -76,6 +76,19 @@ fn file_times_roundtrip() {
 }
 
 #[test]
+fn older_modified_time_keeps_the_creation_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = jpeg(dir.path());
+    let before = read(&p).unwrap().value("created").map(str::to_string);
+    write(&p, Changes::new().set("modified", "2001-02-03 04:05:06")).unwrap();
+    let m = read(&p).unwrap();
+    assert_eq!(m.value("modified"), Some("2001-02-03 04:05:06"));
+    if fstime::CAN_SET_CREATED {
+        assert_eq!(m.value("created").map(str::to_string), before);
+    }
+}
+
+#[test]
 fn photo_exif_roundtrip_and_strip() {
     let dir = tempfile::tempdir().unwrap();
     let p = jpeg(dir.path());

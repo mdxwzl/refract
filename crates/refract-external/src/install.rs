@@ -1,12 +1,17 @@
-//! Installing external tools (Windows: via winget; Ghostscript from Artifex's GitHub releases).
+//! Installing external tools (Windows: via winget; Ghostscript from Artifex's GitHub releases. macOS: via Homebrew).
 
+use refract_core::tools::BrewPackage;
 use refract_core::{Error, Result, tools};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 /// Whether [`install_tool`] can install `key` on this machine without the user visiting a website.
 pub fn can_install(key: &str) -> bool {
     if key == "bg-model" {
         return which_on_path("curl");
+    }
+    if cfg!(target_os = "macos") {
+        return tools::info(key).is_some_and(|t| t.brew.is_some()) && brew_exe().is_some();
     }
     if !cfg!(windows) {
         return false;
@@ -19,20 +24,103 @@ pub fn can_install(key: &str) -> bool {
     }
 }
 
+/// Whether the system's package manager (winget, Homebrew) is there, so that tools can be installed with one click.
+pub fn has_package_manager() -> bool {
+    if cfg!(target_os = "macos") { brew_exe().is_some() } else { which_on_path("winget") }
+}
+
 fn which_on_path(name: &str) -> bool {
-    let exe = format!("{name}.exe");
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&exe).is_file()))
+    find_on_path(name).is_some()
+}
+
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    let exe = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
+    std::env::split_paths(&tools::search_path()).map(|d| d.join(&exe)).find(|p| p.is_file())
+}
+
+fn brew_exe() -> Option<PathBuf> {
+    find_on_path("brew")
+}
+
+/// `brew <action> --formula|--cask <package>`, set up to run without questions.
+fn brew_args(action: &str, package: BrewPackage) -> [&str; 3] {
+    let kind = match package {
+        BrewPackage::Formula(_) => "--formula",
+        BrewPackage::Cask(_) => "--cask",
+    };
+    [action, kind, package.name()]
+}
+
+/// Run Homebrew and return its error output on failure.
+pub(crate) fn run_brew(action: &str, package: BrewPackage) -> Result<()> {
+    let brew = brew_exe().ok_or_else(|| Error::tool("Homebrew", "is not installed. Get it from https://brew.sh"))?;
+    let out = tools::command(&brew)
+        .args(brew_args(action, package))
+        // Homebrew asks before it installs anything; the user has already agreed in Refract.
+        .envs([("HOMEBREW_NO_ASK", "1"), ("NONINTERACTIVE", "1"), ("HOMEBREW_NO_ENV_HINTS", "1")])
+        .env("HOMEBREW_NO_COLOR", "1")
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| Error::tool("Homebrew", format!("could not start brew ({e})")))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let mut tail = crate::tail_lines(&String::from_utf8_lossy(&out.stderr), 6);
+    if tail.is_empty() {
+        tail = crate::tail_lines(&String::from_utf8_lossy(&out.stdout), 6);
+    }
+    Err(Error::tool("Homebrew", if tail.is_empty() { format!("exited with {}", out.status) } else { tail }))
+}
+
+/// The Homebrew package that owns the installed tool; `None` when the user got it some other way.
+pub(crate) fn brew_owner(key: &str) -> Option<BrewPackage> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let exe = std::fs::canonicalize(tools::find(key)?).ok()?;
+    let prefix = brew_exe()?.parent()?.parent()?.to_path_buf();
+    owned_by_brew(tools::info(key)?.brew?, &exe, &prefix)
+}
+
+/// Pure part of [`brew_owner`]: `exe` is the resolved executable, `prefix` is e.g. `/opt/homebrew`.
+fn owned_by_brew(package: BrewPackage, exe: &Path, prefix: &Path) -> Option<BrewPackage> {
+    match package {
+        BrewPackage::Cask(name) => prefix.join("Caskroom").join(name).is_dir().then_some(package),
+        BrewPackage::Formula(name) => {
+            let cellar = prefix.join("Cellar");
+            exe.starts_with(cellar.join(name)).then_some(package).or_else(|| {
+                // the reduced build of the same tool (`ffmpeg` instead of `ffmpeg-full`)
+                let plain = name.strip_suffix("-full")?;
+                exe.starts_with(cellar.join(plain)).then_some(BrewPackage::Formula(plain))
+            })
+        }
+    }
+}
+
+fn install_with_brew(info: &tools::ToolInfo) -> Result<String> {
+    let package =
+        info.brew.ok_or_else(|| Error::Unsupported(format!("install {} from {}", info.name, info.homepage)))?;
+    let res = run_brew("install", package);
+    tools::clear_cache();
+    if tools::find(info.key).is_some() {
+        return Ok(format!("Installed {}", info.name));
+    }
+    res?;
+    Err(Error::tool(info.name, format!("Homebrew installed {}, but the program was not found", package.name())))
 }
 
 /// Install the tool with the given key (see [`refract_core::tools::TOOLS`]).
 ///
-/// On Windows this runs `winget install --id <id> -e --silent ...`; on other
+/// On Windows this runs `winget install --id <id> -e --silent ...`, on macOS `brew install ...`; on other
 /// platforms it returns [`Error::Unsupported`] telling the user where to get it.
 /// The caller is responsible for getting the user's approval first.
 pub fn install_tool(key: &str) -> Result<String> {
     let info = tools::info(key).ok_or_else(|| Error::Unsupported(format!("unknown tool '{key}'")))?;
     if key == "bg-model" {
         return install_bg_model(&mut |_| {});
+    }
+    if cfg!(target_os = "macos") {
+        return if info.key == "whisper" { install_whisper(&mut |_| {}) } else { install_with_brew(info) };
     }
     if !cfg!(windows) {
         return Err(Error::Unsupported(format!("install {} from {}", info.name, info.homepage)));
@@ -238,12 +326,29 @@ fn curl_args(extra: &[&str]) -> std::process::Command {
     c
 }
 
-/// Download the Windows CPU build of whisper.cpp and the default model into refract's tools folder.
+/// Install whisper.cpp (Windows: the CPU build into refract's tools folder; macOS: from Homebrew) and the default model.
 /// `progress` receives 0.0..=1.0 over the whole installation.
 pub fn install_whisper(progress: &mut dyn FnMut(f32)) -> Result<String> {
-    if !cfg!(windows) {
+    if cfg!(target_os = "macos") {
+        progress(0.02);
+        if let Some(info) = tools::info("whisper") {
+            install_with_brew(info)?;
+        }
+    } else if cfg!(windows) {
+        download_whisper(progress)?;
+    } else {
         return Err(Error::Unsupported("install whisper.cpp from https://github.com/ggml-org/whisper.cpp".into()));
     }
+    progress(0.15);
+    if !crate::whisper::model_installed(crate::whisper::DEFAULT_MODEL) {
+        install_whisper_model(crate::whisper::DEFAULT_MODEL, &mut |f| progress(0.15 + 0.85 * f))?;
+    }
+    progress(1.0);
+    Ok(format!("Installed Whisper with the {} model", crate::whisper::DEFAULT_MODEL))
+}
+
+/// Download the Windows CPU build of whisper.cpp into refract's tools folder.
+fn download_whisper(progress: &mut dyn FnMut(f32)) -> Result<()> {
     let run = |mut c: std::process::Command| -> Result<Vec<u8>> {
         let out =
             c.output().map_err(|e| Error::tool("curl", format!("could not start curl ({e}). Is it installed?")))?;
@@ -291,12 +396,7 @@ pub fn install_whisper(progress: &mut dyn FnMut(f32)) -> Result<String> {
     let _ = std::fs::remove_dir_all(&tmp);
     result?;
     tools::clear_cache();
-    progress(0.15);
-    if !crate::whisper::model_installed(crate::whisper::DEFAULT_MODEL) {
-        install_whisper_model(crate::whisper::DEFAULT_MODEL, &mut |f| progress(0.15 + 0.85 * f))?;
-    }
-    progress(1.0);
-    Ok(format!("Installed Whisper with the {} model", crate::whisper::DEFAULT_MODEL))
+    Ok(())
 }
 
 /// Download one ggml model (`tiny`, `base`, `small`, `medium`) into `<tools>/whisper/models/`.
@@ -411,7 +511,9 @@ pub enum Removal {
     Managed,
     /// Installed as a Windows program: removed with `winget uninstall`.
     Winget,
-    /// Neither: the user removes it in Windows' settings.
+    /// Installed with Homebrew: removed with `brew uninstall`.
+    Brew,
+    /// None of these: the user removes it the way they installed it.
     Manual,
 }
 
@@ -429,6 +531,8 @@ pub fn removal(key: &str) -> Removal {
         Removal::Managed
     } else if cfg!(windows) && tools::info(key).and_then(|t| t.winget_id).is_some() && which_on_path("winget") {
         Removal::Winget
+    } else if brew_owner(key).is_some() {
+        Removal::Brew
     } else {
         Removal::Manual
     }
@@ -442,6 +546,10 @@ fn install_root(key: &str) -> Option<std::path::PathBuf> {
     }
     // winget puts shims in a shared Links folder: follow them to the real file
     let exe = std::fs::canonicalize(tools::find(key)?).ok()?;
+    // macOS apps are folders: `/Applications/LibreOffice.app/Contents/MacOS/soffice`
+    if let Some(app) = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")) {
+        return Some(app.to_path_buf());
+    }
     let mut dir = exe.parent()?.to_path_buf();
     let name = dir.file_name()?.to_string_lossy().to_ascii_lowercase();
     if name == "bin" || name == "program" {
@@ -450,9 +558,13 @@ fn install_root(key: &str) -> Option<std::path::PathBuf> {
     let lower = dir.to_string_lossy().to_ascii_lowercase();
     let shared =
         ["\\windows", "\\system32", "\\links", "\\.cargo\\bin", "\\scoop\\shims"].iter().any(|s| lower.contains(s));
+    let shared = shared || SHARED_UNIX_DIRS.iter().any(|d| dir == Path::new(d));
     // too close to a drive or user root to be a program's own folder
     (!shared && dir.components().count() >= 3).then_some(dir)
 }
+
+/// Install prefixes that many programs share.
+const SHARED_UNIX_DIRS: [&str; 4] = ["/opt/homebrew", "/usr/local", "/opt/local", "/usr/lib"];
 
 /// Bytes a tool takes on disk, if its folder can be told apart from shared ones.
 pub fn tool_size(key: &str) -> Option<u64> {
@@ -486,7 +598,7 @@ fn remove_tree(dir: &std::path::Path) -> std::io::Result<()> {
     std::fs::remove_dir(dir)
 }
 
-/// Remove an installed tool. Managed tools lose their folder; winget programs are uninstalled silently.
+/// Remove an installed tool. Managed tools lose their folder; winget and Homebrew packages are uninstalled silently.
 pub fn uninstall_tool(key: &str) -> Result<String> {
     let info = tools::info(key).ok_or_else(|| Error::tool(key, "unknown tool"))?;
     match removal(key) {
@@ -510,8 +622,17 @@ pub fn uninstall_tool(key: &str) -> Result<String> {
                 ));
             }
         }
+        Removal::Brew => {
+            let package = brew_owner(key).ok_or_else(|| Error::tool(info.name, "not installed with Homebrew"))?;
+            run_brew("uninstall", package)?;
+        }
         Removal::Manual => {
-            return Err(Error::tool(info.name, "remove it in Windows Settings → Apps"));
+            let how = if cfg!(windows) {
+                "remove it in Windows Settings → Apps"
+            } else {
+                "remove it the way you installed it"
+            };
+            return Err(Error::tool(info.name, how));
         }
     }
     tools::clear_cache();
@@ -525,6 +646,27 @@ mod tests {
     #[test]
     fn unknown_tool_is_an_error() {
         assert!(install_tool("no-such-tool").is_err());
+    }
+
+    #[test]
+    fn brew_commands() {
+        assert_eq!(brew_args("install", BrewPackage::Formula("gifsicle")), ["install", "--formula", "gifsicle"]);
+        assert_eq!(brew_args("uninstall", BrewPackage::Cask("calibre")), ["uninstall", "--cask", "calibre"]);
+    }
+
+    #[test]
+    fn brew_only_owns_what_is_in_its_cellar() {
+        let prefix = Path::new("/opt/homebrew");
+        let full = BrewPackage::Formula("ffmpeg-full");
+        let owner = |exe: &str| owned_by_brew(full, Path::new(exe), prefix);
+        assert_eq!(owner("/opt/homebrew/Cellar/ffmpeg-full/9.1/bin/ffmpeg"), Some(full));
+        assert_eq!(owner("/opt/homebrew/Cellar/ffmpeg/9.1/bin/ffmpeg"), Some(BrewPackage::Formula("ffmpeg")));
+        assert_eq!(owner("/usr/local/bin/ffmpeg"), None);
+        let dir = tempfile::tempdir().unwrap();
+        let app = Path::new("/Applications/calibre.app/Contents/MacOS/ebook-convert");
+        assert_eq!(owned_by_brew(BrewPackage::Cask("calibre"), app, dir.path()), None);
+        std::fs::create_dir_all(dir.path().join("Caskroom/calibre")).unwrap();
+        assert!(owned_by_brew(BrewPackage::Cask("calibre"), app, dir.path()).is_some());
     }
 
     #[test]

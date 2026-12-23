@@ -11,6 +11,7 @@
 //! installing something.
 
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
@@ -29,8 +30,26 @@ pub struct ToolInfo {
     pub homepage: &'static str,
     /// winget package id, used by `refract tools install` on Windows.
     pub winget_id: Option<&'static str>,
+    /// Homebrew package, used by `refract tools install` on macOS.
+    pub brew: Option<BrewPackage>,
     /// One-line description of what it unlocks.
     pub unlocks: &'static str,
+}
+
+/// A Homebrew package: a command-line formula or an app (cask).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrewPackage {
+    Formula(&'static str),
+    Cask(&'static str),
+}
+
+impl BrewPackage {
+    /// The package name `brew` knows it by.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Formula(n) | Self::Cask(n) => n,
+        }
+    }
 }
 
 pub const TOOLS: &[ToolInfo] = &[
@@ -48,6 +67,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://ffmpeg.org/download.html",
         winget_id: Some("Gyan.FFmpeg"),
+        brew: Some(BrewPackage::Formula("ffmpeg-full")), // plain `ffmpeg` lacks libass, libvorbis and libwebp
         unlocks: "audio & video conversion",
     },
     ToolInfo {
@@ -63,6 +83,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://ffmpeg.org/download.html",
         winget_id: Some("Gyan.FFmpeg"),
+        brew: Some(BrewPackage::Formula("ffmpeg-full")),
         unlocks: "media inspection (duration, streams)",
     },
     ToolInfo {
@@ -77,6 +98,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://github.com/yt-dlp/yt-dlp",
         winget_id: Some("yt-dlp.yt-dlp"),
+        brew: Some(BrewPackage::Formula("yt-dlp")),
         unlocks: "Download video or audio from YouTube and other sites",
     },
     ToolInfo {
@@ -93,6 +115,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://www.libreoffice.org/download/",
         winget_id: Some("TheDocumentFoundation.LibreOffice"),
+        brew: Some(BrewPackage::Cask("libreoffice")),
         unlocks: "Word, Excel, PowerPoint, OpenDocument, RTF, Visio, Apple iWork",
     },
     ToolInfo {
@@ -108,6 +131,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://pandoc.org/installing.html",
         winget_id: Some("JohnMacFarlane.Pandoc"),
+        brew: Some(BrewPackage::Formula("pandoc")),
         unlocks: "Markdown, LaTeX, reStructuredText, Org, AsciiDoc, DocBook, wikis",
     },
     ToolInfo {
@@ -122,6 +146,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://calibre-ebook.com/download",
         winget_id: Some("calibre.calibre"),
+        brew: Some(BrewPackage::Cask("calibre")),
         unlocks: "EPUB, MOBI, AZW3, FB2, LIT and other ebooks",
     },
     ToolInfo {
@@ -131,6 +156,7 @@ pub const TOOLS: &[ToolInfo] = &[
         known_paths: &["/opt/homebrew/bin/gs", "/usr/local/bin/gs", "/usr/bin/gs"],
         homepage: "https://ghostscript.com/releases/gsdnld.html",
         winget_id: None, // not on winget; refract-external installs it from Artifex's GitHub releases
+        brew: Some(BrewPackage::Formula("ghostscript")),
         unlocks: "PostScript, EPS, PDF/A, PDF compression",
     },
     ToolInfo {
@@ -140,15 +166,17 @@ pub const TOOLS: &[ToolInfo] = &[
         known_paths: &["/opt/homebrew/bin/gifsicle", "/usr/local/bin/gifsicle", "/usr/bin/gifsicle"],
         homepage: "https://www.lcdf.org/gifsicle/",
         winget_id: None, // not on winget; refract-external installs the official Windows build
+        brew: Some(BrewPackage::Formula("gifsicle")),
         unlocks: "much smaller GIFs (lossy compression, optimisation)",
     },
     ToolInfo {
         key: "whisper",
         name: "Whisper (whisper.cpp)",
         exe_names: &["whisper-cli"],
-        known_paths: &[],
+        known_paths: &["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"],
         homepage: "https://github.com/ggml-org/whisper.cpp",
         winget_id: None, // refract-external installs the official Windows build plus the base model
+        brew: Some(BrewPackage::Formula("whisper.cpp")),
         unlocks: "Subtitles and transcripts from speech, offline",
     },
     ToolInfo {
@@ -158,6 +186,7 @@ pub const TOOLS: &[ToolInfo] = &[
         known_paths: &[],
         homepage: "https://github.com/danielgatis/rembg/releases/tag/v0.0.0",
         winget_id: None, // refract-external downloads the u2netp model (4.7 MB) into the tools folder
+        brew: None,
         unlocks: "removing image backgrounds, offline",
     },
     ToolInfo {
@@ -171,6 +200,7 @@ pub const TOOLS: &[ToolInfo] = &[
         ],
         homepage: "https://inkscape.org/release/",
         winget_id: Some("Inkscape.Inkscape"),
+        brew: Some(BrewPackage::Cask("inkscape")),
         unlocks: "Illustrator, EMF/WMF, CorelDRAW, vector ↔ vector",
     },
     ToolInfo {
@@ -180,6 +210,7 @@ pub const TOOLS: &[ToolInfo] = &[
         known_paths: &["/opt/homebrew/bin/magick", "/usr/local/bin/magick", "/usr/bin/magick"],
         homepage: "https://imagemagick.org/script/download.php",
         winget_id: Some("ImageMagick.ImageMagick"),
+        brew: Some(BrewPackage::Formula("imagemagick-full")), // plain `imagemagick` lacks JPEG 2000 and SVG
         unlocks: "rare image formats (XCF, PCX, JPEG 2000, SGI …)",
     },
     ToolInfo {
@@ -190,10 +221,12 @@ pub const TOOLS: &[ToolInfo] = &[
             "%ProgramFiles%\\7-Zip\\7z.exe",
             "%ProgramFiles(x86)%\\7-Zip\\7z.exe",
             "/opt/homebrew/bin/7zz",
+            "/usr/local/bin/7zz",
             "/usr/bin/7z",
         ],
         homepage: "https://www.7-zip.org/download.html",
         winget_id: Some("7zip.7zip"),
+        brew: Some(BrewPackage::Formula("sevenzip")),
         unlocks: "RAR, CAB, ISO and other archives",
     },
     ToolInfo {
@@ -203,10 +236,12 @@ pub const TOOLS: &[ToolInfo] = &[
         known_paths: &[
             "%ProgramFiles%\\Tesseract-OCR\\tesseract.exe",
             "/opt/homebrew/bin/tesseract",
+            "/usr/local/bin/tesseract",
             "/usr/bin/tesseract",
         ],
         homepage: "https://github.com/tesseract-ocr/tesseract",
         winget_id: Some("UB-Mannheim.TesseractOCR"),
+        brew: Some(BrewPackage::Formula("tesseract")),
         unlocks: "OCR: images & scanned PDFs → text",
     },
 ];
@@ -224,7 +259,8 @@ pub fn clear_cache() {
     cache().lock().unwrap().clear();
 }
 
-/// refract's data directory (`%APPDATA%\refract` on Windows).
+/// refract's data directory (`%APPDATA%\refract` on Windows, `~/Library/Application Support/dev.refract.refract` on
+/// macOS).
 pub fn data_dir() -> Option<PathBuf> {
     directories::ProjectDirs::from("dev", "refract", "refract").map(|d| d.data_dir().to_path_buf())
 }
@@ -244,6 +280,40 @@ pub fn find(key: &str) -> Option<PathBuf> {
     tracing::debug!("tool {}: {:?}", info.key, found);
     cache().lock().unwrap().insert(info.key, found.clone());
     found
+}
+
+/// `PATH` for looking up tools and for the processes they start in turn.
+///
+/// Apps opened from Finder or the Dock only get `/usr/bin:/bin:/usr/sbin:/sbin`, so on macOS the folders where
+/// Homebrew and `MacPorts` put their tools are added.
+pub fn search_path() -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if cfg!(target_os = "macos") { extend_path(&path, MAC_BIN_DIRS) } else { path }
+}
+
+const MAC_BIN_DIRS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+
+/// `path` with the `extra` folders it doesn't contain yet at the end.
+fn extend_path(path: &OsStr, extra: &[&str]) -> OsString {
+    let mut dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
+    for d in extra.iter().map(PathBuf::from) {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_else(|_| path.to_os_string())
+}
+
+/// Where Homebrew keeps the complete builds that it doesn't link into its `bin` folder ("keg-only").
+#[cfg(target_os = "macos")]
+fn find_keg_only(info: &ToolInfo) -> Option<PathBuf> {
+    let Some(BrewPackage::Formula(formula)) = info.brew.filter(|b| b.name().ends_with("-full")) else { return None };
+    ["/opt/homebrew", "/usr/local"]
+        .iter()
+        .flat_map(|prefix| {
+            info.exe_names.iter().map(move |n| Path::new(prefix).join("opt").join(formula).join("bin").join(n))
+        })
+        .find(|p| p.is_file())
 }
 
 fn exe(name: &str) -> String {
@@ -285,9 +355,15 @@ fn locate(info: &ToolInfo) -> Option<PathBuf> {
             }
         }
     }
+    // macOS: prefer Homebrew's complete builds over a reduced one on PATH.
+    #[cfg(target_os = "macos")]
+    if let Some(p) = find_keg_only(info) {
+        return Some(p);
+    }
     // 4. PATH
+    let cwd = std::env::current_dir().unwrap_or_default();
     for name in info.exe_names {
-        if let Ok(p) = which::which(name) {
+        if let Ok(p) = which::which_in(name, Some(search_path()), &cwd) {
             return Some(p);
         }
     }
@@ -390,7 +466,7 @@ fn expand_env(s: &str) -> String {
     out
 }
 
-/// Build a `Command` for a tool that never opens a console window on Windows.
+/// Build a `Command` for a tool that never opens a console window on Windows and finds Homebrew's tools on macOS.
 pub fn command(program: &Path) -> Command {
     #[allow(unused_mut)]
     let mut cmd = Command::new(program);
@@ -400,6 +476,8 @@ pub fn command(program: &Path) -> Command {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    #[cfg(target_os = "macos")]
+    cmd.env("PATH", search_path());
     cmd
 }
 
@@ -444,9 +522,12 @@ pub fn install_hint(key: &str) -> String {
             "Install it with `refract tools install whisper` or from Settings (downloads whisper.cpp and a model)"
                 .to_string()
         }
-        Some(t) => match t.winget_id {
-            Some(id) if cfg!(windows) => {
+        Some(t) => match (t.winget_id, t.brew) {
+            (Some(id), _) if cfg!(windows) => {
                 format!("Install it with `refract tools install {}` (winget {id}) or from {}", t.key, t.homepage)
+            }
+            (_, Some(b)) if cfg!(target_os = "macos") => {
+                format!("Install it with `refract tools install {}` (brew {}) or from {}", t.key, b.name(), t.homepage)
             }
             _ => format!("Install {} from {}", t.name, t.homepage),
         },
@@ -496,4 +577,24 @@ pub fn run(tool: &str, mut cmd: Command, cancel: &crate::backend::CancelToken) -
         return Err(crate::Error::tool(tool, if msg.is_empty() { format!("exited with {status}") } else { msg }));
     }
     Ok(std::process::Output { status, stdout, stderr })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extra_folders_go_last_and_only_once() {
+        let path = std::env::join_paths(["/usr/bin", "/opt/homebrew/bin"]).unwrap();
+        let out = extend_path(&path, &["/opt/homebrew/bin", "/usr/local/bin"]);
+        let dirs: Vec<PathBuf> = std::env::split_paths(&out).collect();
+        assert_eq!(dirs, ["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+
+    #[test]
+    fn every_program_has_a_homebrew_package() {
+        for t in TOOLS {
+            assert_eq!(t.brew.is_none(), t.key == "bg-model", "{}", t.key);
+        }
+    }
 }
