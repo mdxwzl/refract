@@ -64,7 +64,7 @@ Refract runs **entirely on your computer**: drop a file, pick a format, done. No
 
 Needs macOS 14 or newer on Apple silicon.
 
-1. Open `Refract_x.y.z_aarch64.dmg` and drag Refract into **Applications**.
+1. Download `Refract_x.y.z_aarch64.dmg` from the **Releases** page, open it and drag Refract into **Applications**.
 2. The app isn't notarized by Apple yet, so macOS blocks the first start: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 3. On first start, pick the optional engines you want. Refract installs them with [Homebrew](https://brew.sh), so install that first if you don't have it.
 
@@ -187,7 +187,7 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 ## Roadmap
 
 - GPU-accelerated Whisper and larger models out of the box
-- macOS releases from CI, signed and notarized
+- Signed and notarized macOS builds
 - Linux builds
 
 Already in: PDF tools, image editing, video tools, metadata editing, file name patterns, clipboard paste, drag-out, update checks, presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
