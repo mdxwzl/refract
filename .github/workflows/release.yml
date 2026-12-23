@@ -20,11 +20,12 @@ name: Release
 #
 # A Windows build without a cache takes ~45 minutes instead of ~7, so the cache is kept alive:
 # - GitHub deletes caches nobody used for 7 days; the keep-cache job restores them on a schedule.
-# - The key contains every installed Rust version. TOOLCHAIN pins ours, and the runner's own
-#   "stable" is removed, or a new runner image would drop the cache. Raising TOOLCHAIN costs one
+# - The key contains every installed Rust version. PINNED_RUST sets ours, and the runner's own
+#   "stable" is removed, or a new runner image would drop the cache. Raising PINNED_RUST costs one
 #   slow release.
-# - It also contains all CARGO*, RUST*, CC*, CXX* and CMAKE* variables a job sets, hence the name
-#   TOOLCHAIN, and CARGO_BUILD_JOBS only on the build steps.
+# - It also contains all CARGO*, RUST*, CC*, CXX* and CMAKE* variables a job sets, so PINNED_RUST
+#   must not start with one of these, and CARGO_BUILD_JOBS is only set on the build steps.
+# - Don't call it TOOLCHAIN: rust-toolchain uses a variable "toolchain", and Windows ignores case.
 #
 # The desktop app and the CLI are built in parallel on two runners (their
 # feature sets differ, so they would otherwise compile much of the tree twice).
@@ -36,7 +37,9 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ["apps/desktop/src-tauri/tauri.conf.json"]
+    # This file too: fixing it after a failed release starts that release again. Without an
+    # unreleased version only the short version job runs.
+    paths: ["apps/desktop/src-tauri/tauri.conf.json", ".github/workflows/release.yml"]
   workflow_dispatch: # manual run: builds and uploads artifacts, no release
     inputs:
       macos:
@@ -57,7 +60,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  TOOLCHAIN: "1.100.1"
+  PINNED_RUST: "1.100.1"
 
 jobs:
   version:
@@ -100,7 +103,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ env.TOOLCHAIN }}
+          toolchain: ${{ env.PINNED_RUST }}
       - run: rustup toolchain uninstall stable
 
       - uses: Swatinem/rust-cache@v2
@@ -159,7 +162,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ env.TOOLCHAIN }}
+          toolchain: ${{ env.PINNED_RUST }}
       - run: rustup toolchain uninstall stable
 
       - uses: Swatinem/rust-cache@v2
@@ -192,7 +195,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ env.TOOLCHAIN }}
+          toolchain: ${{ env.PINNED_RUST }}
       - run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -245,7 +248,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: ${{ env.TOOLCHAIN }}
+          toolchain: ${{ env.PINNED_RUST }}
       - run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
         with:
