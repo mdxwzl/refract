@@ -85,7 +85,7 @@ pub enum Command {
     /// List or install external tools (ffmpeg, yt-dlp, Whisper, ...).
     #[command(
         subcommand,
-        after_help = "Examples:\n  refract tools list                          what is installed (and which Whisper models)\n  refract tools install ffmpeg\n  refract tools update yt-dlp                 yt-dlp -U (or winget upgrade)\n  refract tools install yt-dlp --yes\n  refract tools install whisper --model small"
+        after_help = "Examples:\n  refract tools list                          what is installed (and which Whisper models)\n  refract tools install ffmpeg\n  refract tools update yt-dlp                 yt-dlp -U (or winget / brew upgrade)\n  refract tools install yt-dlp --yes\n  refract tools install whisper --model small"
     )]
     Tools(ToolsCmd),
     /// Manage saved presets for convert and compress.
@@ -416,7 +416,7 @@ Examples:
   refract meta photo.jpg                                   show every field
   refract meta photo.jpg --json                            the same, machine readable
   refract meta photo.jpg --set date-taken=\"2024-05-01 12:00:00\" gps=remove
-  refract meta photo.jpg --set created=2024-05-01 modified=2024-05-01   (creation time: Windows only)
+  refract meta photo.jpg --set created=2024-05-01 modified=2024-05-01   (creation time: Windows and macOS)
   refract meta song.mp3 --set title=Intro artist=Me album=Demo year=2024
   refract meta report.pdf --set author=\"Jane Doe\" title=Report
   refract meta clip.mp4 --set creation-time=\"2024-05-01 12:00\"
@@ -616,7 +616,7 @@ pub enum ToolsCmd {
         #[arg(default_value = "yt-dlp")]
         key: String,
     },
-    /// Install a tool (winget or a direct download).
+    /// Install a tool (winget, Homebrew or a direct download).
     Install {
         /// Tool key, e.g. ffmpeg, pandoc (see `refract tools list`).
         key: String,

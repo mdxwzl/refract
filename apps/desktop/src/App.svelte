@@ -26,6 +26,7 @@
   import Welcome from "./lib/Welcome.svelte";
   import { api } from "./lib/api";
   import { locale, setLanguage, t } from "./lib/i18n.svelte";
+  import { isMac } from "./lib/platform";
   import { app, TOOL_IDS, type ToolId } from "./lib/store.svelte";
   import { toolDef } from "./lib/tools";
   import { basename } from "./lib/util";
@@ -60,7 +61,7 @@
     if (shown) api.setAppIcon(palette).catch(() => {});
   });
 
-  // ---- window: translucent background (Mica / Acrylic) and the window theme
+  // ---- window: translucent background (Mica / Acrylic / vibrancy) and the window theme
   $effect(() => {
     const want = app.settings.translucent !== false;
     const theme = app.settings.theme === "system" ? null : app.settings.theme;
@@ -176,17 +177,20 @@
 <svelte:window {onkeydown} {onpaste} bind:innerWidth={innerW} />
 
 <div class="ambient" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="grain"></i></div>
-<div class="frame" aria-hidden="true"></div>
-{#each EDGES as [k, dir] (k)}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="rz rz-{k}" onpointerdown={(e) => { e.preventDefault(); resizeFrom(dir); }}></div>
-{/each}
+{#if !isMac}
+  <!-- the frameless window draws its own border and edges; macOS brings both -->
+  <div class="frame" aria-hidden="true"></div>
+  {#each EDGES as [k, dir] (k)}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="rz rz-{k}" onpointerdown={(e) => { e.preventDefault(); resizeFrom(dir); }}></div>
+  {/each}
+{/if}
 
 <div class="app-shell">
   {#if onboarded}<Sidebar {rail} />{/if}
 
   <div class="relative flex min-w-0 flex-1 flex-col">
-    <header class="content-header" data-tauri-drag-region>
+    <header class="content-header {onboarded ? '' : 'is-alone'}" data-tauri-drag-region>
       {#if !onboarded}
         <div data-tauri-drag-region class="flex flex-1 items-center gap-2">
           <Logo />
@@ -212,9 +216,11 @@
           <button class="ico-btn" onclick={() => (app.sitesOpen = true)} title={t("app.sites_title")} aria-label={t("app.sites_title")}><Globe size={15} /></button>
         {/if}
         <button class="ico-btn" onclick={() => (app.paletteOpen = true)} title={t("app.commands_hint")} aria-label={t("app.command_palette")}><Command size={15} /></button>
-        <span class="mx-1 h-4 w-px bg-line"></span>
+        {#if !isMac}<span class="mx-1 h-4 w-px bg-line"></span>{/if}
       {/if}
-      <button class="ico-btn hover:!bg-danger/15 hover:!text-danger" onclick={() => api.hideWindow().catch(() => {})} title={t("app.close_to_tray")} aria-label={t("app.close_to_tray")}><X size={15} /></button>
+      {#if !isMac}
+        <button class="ico-btn hover:!bg-danger/15 hover:!text-danger" onclick={() => api.hideWindow().catch(() => {})} title={t("app.close_to_tray")} aria-label={t("app.close_to_tray")}><X size={15} /></button>
+      {/if}
     </header>
 
     {#if app.appUpdate && !app.updateBannerHidden && onboarded}

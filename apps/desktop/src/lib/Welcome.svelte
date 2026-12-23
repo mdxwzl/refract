@@ -7,6 +7,7 @@
   import { api } from "./api";
   import { PALETTES } from "./palettes";
   import { ENGINE_SIZE } from "./engineSizes";
+  import { isMac, keys } from "./platform";
 
   const SIZE = ENGINE_SIZE;
   const LABEL: Record<string, string> = { soffice: "LibreOffice", "ebook-convert": "Calibre" };
@@ -219,13 +220,15 @@
                 <div class="mt-1 flex justify-between text-[10px] text-muted/70"><span>{t("settings.opacity_clear")}</span><span>{t("settings.opacity_solid")}</span></div>
               </div>
             {/if}
-            <div class="row">
-              <div class="min-w-0">
-                <div>{t("settings.explorer")}</div>
-                <div class="text-[11px] text-muted">{t("settings.explorer_sub")}</div>
+            {#if !isMac}
+              <div class="row">
+                <div class="min-w-0">
+                  <div>{t("settings.explorer")}</div>
+                  <div class="text-[11px] text-muted">{t("settings.explorer_sub")}</div>
+                </div>
+                <button role="switch" aria-checked={explorer} aria-label={t("settings.explorer")} onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
               </div>
-              <button role="switch" aria-checked={explorer} aria-label={t("settings.explorer")} onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
-            </div>
+            {/if}
             <div class="row">
               <div class="min-w-0">
                 <div>{t("settings.check_updates")}</div>
@@ -266,8 +269,8 @@
             <h3 class="sect">{t("setup.tips")}</h3>
             <div class="card divide-y divide-line text-[12px]">
               <div class="row !py-2"><span>{t("setup.tip.drop")}</span><FilePlus size={13} class="text-muted" /></div>
-              <div class="row !py-2"><span>{t("setup.tip.link")}</span><kbd>Ctrl V</kbd></div>
-              <div class="row !py-2"><span>{t("setup.tip.palette")}</span><kbd>Ctrl K</kbd></div>
+              <div class="row !py-2"><span>{t("setup.tip.link")}</span><kbd>{keys("Ctrl+V")}</kbd></div>
+              <div class="row !py-2"><span>{t("setup.tip.palette")}</span><kbd>{keys("Ctrl+K")}</kbd></div>
             </div>
           </section>
         {/if}

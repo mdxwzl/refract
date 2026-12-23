@@ -330,7 +330,7 @@ pub struct EditsBeforeBg {
 }
 
 /// Text recognition on the picture as it is oriented in the editor, or on a part of it (`edits.crop`).
-/// Uses the OCR engine built into Windows (the languages of the user profile); no download needed.
+/// Uses the OCR engine built into Windows (the languages of the user profile) or macOS; no download needed.
 #[tauri::command]
 pub async fn edit_ocr(path: String, edits: Option<EditsBeforeBg>) -> CmdResult<String> {
     tauri::async_runtime::spawn_blocking(move || {

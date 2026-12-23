@@ -11,6 +11,7 @@
   import { formatBytes } from "./util";
   import { PALETTES } from "./palettes";
   import { ENGINE_SIZE } from "./engineSizes";
+  import { isMac } from "./platform";
 
   $effect(() => {
     app.refreshStatus();
@@ -94,7 +95,7 @@
       api.outputFormats().then((g) => (watchFormats = g.flatMap((c) => c.formats.map((f) => ({ value: f.id, label: f.id.toUpperCase(), hint: f.name.toUpperCase() === f.id.toUpperCase() ? undefined : f.name, keywords: f.extensions }))))).catch(() => {});
   });
   // installed engines: size on disk and how they can be removed
-  let disk = $state<Record<string, { size: number | null; removal: "managed" | "winget" | "manual" }>>({});
+  let disk = $state<Record<string, { size: number | null; removal: "managed" | "winget" | "brew" | "manual" }>>({});
   $effect(() => {
     void app.status; // re-measure after installs and removals
     api.toolDisk().then((l) => (disk = Object.fromEntries(l.map((d) => [d.key, d])))).catch(() => {});
@@ -341,13 +342,15 @@
           </div>
           <button onclick={() => app.go("history")} class="chip shrink-0">{t("common.open")}</button>
         </div>
-        <div class="row">
-          <div class="min-w-0">
-            <div>{t("settings.explorer")}</div>
-            <div class="text-[11px] text-muted">{t("settings.explorer_sub")}</div>
+        {#if !isMac}
+          <div class="row">
+            <div class="min-w-0">
+              <div>{t("settings.explorer")}</div>
+              <div class="text-[11px] text-muted">{t("settings.explorer_sub")}</div>
+            </div>
+            <button role="switch" aria-checked={explorer} aria-label={t("settings.explorer")} onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
           </div>
-          <button role="switch" aria-checked={explorer} aria-label={t("settings.explorer")} onclick={toggleExplorer} class="switch shrink-0"><span></span></button>
-        </div>
+        {/if}
         {#if app.sharexFound}
           <div class="row">
             <div class="min-w-0">
@@ -458,7 +461,7 @@
                 {#if removing === tl.key}
                   <span class="flex shrink-0 items-center gap-1 text-[11px] text-muted"><LoaderCircle size={11} class="animate-spin" />{t("settings.removing")}</span>
                 {:else if confirmRemove === tl.key}
-                  <span class="shrink-0 text-[11px] text-muted">{disk[tl.key]?.removal === "winget" ? t("settings.remove_confirm_app") : t("settings.remove_confirm")}</span>
+                  <span class="shrink-0 text-[11px] text-muted">{["winget", "brew"].includes(disk[tl.key]?.removal) ? t("settings.remove_confirm_app") : t("settings.remove_confirm")}</span>
                   <button onclick={() => removeTool(tl.key, name)} class="chip shrink-0 !h-6 !px-2 !text-[11px] !text-danger">{t("settings.remove")}</button>
                   <button onclick={() => (confirmRemove = null)} class="chip shrink-0 !h-6 !px-2 !text-[11px]">{t("common.cancel")}</button>
                 {:else}
@@ -495,7 +498,7 @@
         </div>
         <p class="mt-2 px-1 text-[11px] leading-snug text-muted">
           {t("settings.built_in", { list: app.status.backends.filter((b) => b.availability.status === "ready" && b.id.startsWith("native")).map((b) => tOr(`backend.name.${b.id}`, b.name.replace(/^Built-in /, ""))).join(", ") || t("common.none") })}
-          {#if !app.status.winget}{t("settings.needs_winget")}{/if}
+          {#if !app.status.packageManager}{t("settings.needs_winget")}{/if}
         </p>
       {/if}
     </section>

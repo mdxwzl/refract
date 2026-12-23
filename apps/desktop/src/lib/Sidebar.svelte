@@ -4,6 +4,7 @@
   import { t } from "./i18n.svelte";
   import { Download, History, Inbox, Settings } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
+  import { isMac } from "./platform";
   import { app, type ViewId } from "./store.svelte";
   import { TOOLS } from "./tools";
 
@@ -41,6 +42,7 @@
 {/snippet}
 
 <nav class="sidebar {rail ? 'is-rail' : ''}" aria-label={t("app.main_nav")}>
+  {#if isMac}<div data-tauri-drag-region class="traffic-lights"></div>{/if}
   <div data-tauri-drag-region class="brand {rail ? 'justify-center' : 'px-2'}">
     <Logo size={rail ? 24 : 22} shimmer />
     {#if !rail}

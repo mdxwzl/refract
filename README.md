@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-7c5cff">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-7c5cff">
   <img alt="Rust" src="https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri-22d3ee">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-60a5fa">
   <img alt="Made with Claude" src="https://img.shields.io/badge/made%20with-Claude-a78bfa">
@@ -25,7 +25,7 @@
 ## Why Refract?
 
 Online converters upload your files to someone else's server, show you ads and make you wait.
-Refract runs **entirely on your PC**: drop a file, pick a format, done. No account, no upload, no tracking.
+Refract runs **entirely on your computer**: drop a file, pick a format, done. No account, no upload, no tracking.
 
 - **~200 formats, 3,600+ direct conversions.** Images, video, audio, documents, ebooks, data, archives, subtitles, fonts, 3D.
 - **Smart routes.** Refract plans multi-step conversions on its own (for example `docx → pdf → png`) and picks the fastest chain.
@@ -52,11 +52,23 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 
 ## Install
 
+### Windows
+
 1. Download `Refract_x.y.z_x64-setup.exe` from the **Releases** page.
 2. Run it. No admin rights needed, it installs for your user only.
 3. On first start, pick the optional engines you want (FFmpeg, LibreOffice, yt-dlp, …). Refract installs them for you via `winget`.
 
 > Windows SmartScreen may warn because the installer isn't code-signed yet: click **More info → Run anyway**.
+
+### macOS
+
+Needs macOS 14 or newer on Apple silicon.
+
+1. Open `Refract_x.y.z_aarch64.dmg` and drag Refract into **Applications**.
+2. The app isn't notarized by Apple yet, so macOS blocks the first start: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. On first start, pick the optional engines you want. Refract installs them with [Homebrew](https://brew.sh), so install that first if you don't have it.
+
+What differs from Windows: files are sent to Refract with **Open With** in Finder instead of an Explorer menu entry, text in pictures is read by Apple's Vision framework, and ShareX upload is Windows only. In the shortcuts below, use <kbd>⌘</kbd> for <kbd>Ctrl</kbd>.
 
 ## Using the app
 
@@ -79,7 +91,7 @@ Refract runs **entirely on your PC**: drop a file, pick a format, done. No accou
 | Show / hide Refract from anywhere | Set your own shortcut in **Settings → Open shortcut** |
 | Keep your window size | **Settings → Window size → Save current size** |
 
-Closing the window sends Refract to the tray. Left-click the tray icon to bring it back, right-click → **Quit** to exit.
+Closing the window sends Refract to the tray (the menu bar on macOS). Left-click the tray icon to bring it back, right-click → **Quit** to exit.
 
 ## Engines
 
@@ -135,6 +147,8 @@ cargo build --release -p refract-cli
 .\scripts\install-cli.ps1
 ```
 
+On macOS: `cargo install --path crates/refract-cli` puts it into `~/.cargo/bin`.
+
 ## Building from source
 
 You need **Rust** (stable), **Node.js 20+** and **pnpm**.
@@ -143,7 +157,7 @@ You need **Rust** (stable), **Node.js 20+** and **pnpm**.
 cd apps/desktop
 pnpm install
 pnpm tauri dev      # run in development
-pnpm tauri build    # installer in target/release/bundle/nsis
+pnpm tauri build    # installer in target/release/bundle (nsis on Windows, dmg on macOS)
 ```
 
 Run the checks before a pull request:
@@ -173,7 +187,8 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 ## Roadmap
 
 - GPU-accelerated Whisper and larger models out of the box
-- macOS and Linux builds
+- macOS releases from CI, signed and notarized
+- Linux builds
 
 Already in: PDF tools, image editing, video tools, metadata editing, file name patterns, clipboard paste, drag-out, update checks, presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
 

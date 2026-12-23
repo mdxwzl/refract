@@ -516,7 +516,8 @@ pub struct ToolStatus {
 pub struct Status {
     backends: Vec<refract_core::BackendStatus>,
     tools: Vec<ToolStatus>,
-    winget: bool,
+    /// winget or Homebrew is there, so engines can be installed with one click.
+    package_manager: bool,
     cpus: usize,
     /// Whisper models present on disk (`tiny`, `base`, ...).
     whisper_models: Vec<&'static str>,
@@ -528,7 +529,6 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
     let engine = state.engine.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let backends = engine.read().unwrap().status();
-        let winget = which::which("winget").is_ok();
         let tools = tools::TOOLS
             .iter()
             .map(|t| {
@@ -547,7 +547,7 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
         Status {
             backends,
             tools,
-            winget,
+            package_manager: refract_external::install::has_package_manager(),
             cpus: default_concurrency(),
             whisper_models: refract_external::whisper::installed_models(),
             version: env!("CARGO_PKG_VERSION"),
@@ -710,28 +710,16 @@ pub fn paths_exist(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|p| Path::new(p).exists()).collect()
 }
 
-/// Put files on the clipboard so they can be pasted into Explorer, Discord, mail...
+/// Put files on the clipboard so they can be pasted into Explorer, Finder, Discord, mail...
 #[tauri::command]
 pub fn copy_files(paths: Vec<String>) -> CmdResult<()> {
-    #[cfg(windows)]
-    {
-        use clipboard_win::{Clipboard, Setter, formats};
-        if paths.is_empty() {
-            return Err("Nothing to copy".into());
-        }
-        let missing = paths.iter().find(|p| !Path::new(p).exists());
-        if let Some(p) = missing {
-            return Err(format!("File no longer exists: {p}"));
-        }
-        let _clip = Clipboard::new_attempts(10).map_err(|e| format!("Clipboard is busy: {e}"))?;
-        clipboard_win::raw::empty().map_err(|e| format!("Could not copy: {e}"))?;
-        formats::FileList.write_clipboard(paths.as_slice()).map_err(|e| format!("Could not copy: {e}"))
+    if paths.is_empty() {
+        return Err("Nothing to copy".into());
     }
-    #[cfg(not(windows))]
-    {
-        let _ = paths;
-        Err("Copying files is only supported on Windows".into())
+    if let Some(p) = paths.iter().find(|p| !Path::new(p).exists()) {
+        return Err(format!("File no longer exists: {p}"));
     }
+    crate::clipboard::write_files(&paths)
 }
 
 #[tauri::command]
@@ -751,8 +739,11 @@ pub async fn thumbnail(path: String) -> Option<String> {
     .flatten()
 }
 
-/// Files passed on the command line (e.g. "Open with").
+/// Files the app was started with: from the command line (e.g. "Open with") or, on macOS, handed over by Finder.
 #[tauri::command]
 pub fn initial_files() -> Vec<String> {
-    std::env::args().skip(1).filter(|a| !a.starts_with('-') && Path::new(a).exists()).collect()
+    let mut files: Vec<String> =
+        std::env::args().skip(1).filter(|a| !a.starts_with('-') && Path::new(a).exists()).collect();
+    files.extend(crate::opened::take());
+    files
 }

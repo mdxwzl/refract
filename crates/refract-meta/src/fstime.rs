@@ -12,7 +12,7 @@ pub struct Times {
 }
 
 /// Whether the creation time can be changed on this platform.
-pub const CAN_SET_CREATED: bool = cfg!(windows);
+pub const CAN_SET_CREATED: bool = cfg!(any(windows, target_os = "macos"));
 
 pub fn get(path: &Path) -> Times {
     match std::fs::metadata(path) {
@@ -69,7 +69,28 @@ pub fn set(path: &Path, t: &Times) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+/// macOS moves the creation time back when a file gets an older modification time, so the current one is written along
+/// with it unless a new one is given.
+#[cfg(target_os = "macos")]
+pub fn set(path: &Path, t: &Times) -> io::Result<()> {
+    use std::os::macos::fs::FileTimesExt;
+    if t.created.is_none() && t.modified.is_none() && t.accessed.is_none() {
+        return Ok(());
+    }
+    let mut times = std::fs::FileTimes::new();
+    if let Some(c) = t.created.or_else(|| get(path).created) {
+        times = times.set_created(c);
+    }
+    if let Some(a) = t.accessed {
+        times = times.set_accessed(a);
+    }
+    if let Some(m) = t.modified {
+        times = times.set_modified(m);
+    }
+    std::fs::File::open(path)?.set_times(times)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn set(path: &Path, t: &Times) -> io::Result<()> {
     if t.created.is_some() {
         return Err(io::Error::new(io::ErrorKind::Unsupported, "the creation time cannot be changed on this system"));
