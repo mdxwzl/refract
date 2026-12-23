@@ -1,5 +1,5 @@
 // Renders the Refract logo (a faceted prism in spectrum colors) to app-icon.svg/png.
-// Run `pnpm icons` to regenerate every platform icon from it.
+// Run `pnpm icons` to regenerate every platform icon from it (macOS gets its own icon with the margin Apple's grid asks for).
 import { Resvg } from "@resvg/resvg-js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -47,13 +47,33 @@ const iconSvg = (c, size = 1024) => `<svg xmlns="http://www.w3.org/2000/svg" wid
   <rect x="32" y="32" width="960" height="960" rx="224" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="6"/>
 </svg>`;
 
+const png = (source, size) => new Resvg(source, { fitTo: { mode: "width", value: size } }).render().asPng();
+
+/** macOS icons keep a margin: the tile is 824 of 1024 px, here it is 960. */
+const macSvg = iconSvg(AURORA)
+  .replace("</defs>", '</defs>\n  <g transform="translate(512 512) scale(0.8583) translate(-512 -512)">')
+  .replace("</svg>", "</g>\n</svg>");
+
+/** An .icns file: a list of PNGs, each with a four letter code for its size. */
+function icns(source) {
+  const sizes = { icp4: 16, icp5: 32, ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 };
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.write(type, "latin1");
+    head.writeUInt32BE(data.length + 8, 4);
+    return Buffer.concat([head, data]);
+  };
+  return chunk("icns", Buffer.concat(Object.entries(sizes).map(([type, size]) => chunk(type, png(source, size)))));
+}
+
 const svg = iconSvg(AURORA);
 writeFileSync("app-icon.svg", svg);
-writeFileSync("app-icon.png", new Resvg(svg, { fitTo: { mode: "width", value: 1024 } }).render().asPng());
+writeFileSync("app-icon.png", png(svg, 1024));
+writeFileSync("src-tauri/icons/macos.icns", icns(macSvg));
 
 // One 256px icon per accent palette, for the runtime window / tray icon (set_app_icon).
 const dir = "src-tauri/icons/palettes";
 mkdirSync(dir, { recursive: true });
 for (const [id, c] of Object.entries(palettes())) {
-  writeFileSync(`${dir}/${id}.png`, new Resvg(iconSvg(c, 256), { fitTo: { mode: "width", value: 256 } }).render().asPng());
+  writeFileSync(`${dir}/${id}.png`, png(iconSvg(c, 256), 256));
 }

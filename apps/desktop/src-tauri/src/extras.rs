@@ -72,20 +72,13 @@ pub fn save_clipboard_image(request: Request<'_>) -> CmdResult<String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Files copied in Explorer (`CF_HDROP`), as paths. Empty when the clipboard holds none.
+/// Files copied in Explorer or Finder, as paths. Empty when the clipboard holds none.
 #[tauri::command]
 pub fn clipboard_files() -> Vec<String> {
-    #[cfg(windows)]
-    {
-        clipboard_win::get_clipboard::<Vec<String>, _>(clipboard_win::formats::FileList).unwrap_or_default()
-    }
-    #[cfg(not(windows))]
-    {
-        Vec::new()
-    }
+    crate::clipboard::read_files()
 }
 
-/// Update yt-dlp (`-U`, or winget when winget owns it). Resolves to a message.
+/// Update yt-dlp (`-U`, or the package manager that owns it). Resolves to a message.
 #[tauri::command]
 pub async fn update_ytdlp() -> CmdResult<String> {
     let r = blocking(|| update::update_ytdlp(&CancelToken::new()).map_err(|e| e.to_string())).await;

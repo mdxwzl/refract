@@ -1862,6 +1862,23 @@ input[type="checkbox"]:disabled {
   color: color-mix(in srgb, var(--muted) 75%, transparent);
 }
 
+/* ---- macOS: the system draws the window frame and its buttons on top of the page ---- */
+html.mac .app-shell {
+  border-radius: 0;
+}
+html.mac .traffic-lights {
+  flex-shrink: 0;
+  height: 30px;
+}
+/* as wide as the three buttons */
+html.mac .sidebar.is-rail {
+  width: 82px;
+}
+/* no sidebar (first start): the header itself makes room for them */
+html.mac .content-header.is-alone {
+  padding-left: 88px;
+}
+
 /* ---- translucent window: keep icons readable over bright wallpapers ---- */
 html.translucent.dark {
   --tc-mix: #fff;

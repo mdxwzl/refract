@@ -3,7 +3,10 @@ import "@fontsource-variable/geist";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
+import { isMac } from "./lib/platform";
 import { initSegmented } from "./lib/segmented";
+
+document.documentElement.classList.toggle("mac", isMac);
 
 const instance = mount(App, { target: document.getElementById("app")! });
 initSegmented();

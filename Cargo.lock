@@ -4814,6 +4814,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-vision"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bfc194758a2d5d7540b1ad283bfb9ca318ec608991892326e95b428230b2689b"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-web-kit"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5786,10 +5796,14 @@ dependencies = [
 name = "refract-desktop"
 version = "0.4.14"
 dependencies = [
+ "arboard",
  "base64 0.22.1",
  "clipboard-win",
  "image",
  "notify",
+ "objc2",
+ "objc2-foundation",
+ "objc2-vision",
  "refract-backends",
  "refract-compress",
  "refract-core",
@@ -5806,7 +5820,6 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
- "which",
  "windows 0.62.2",
  "winreg",
 ]

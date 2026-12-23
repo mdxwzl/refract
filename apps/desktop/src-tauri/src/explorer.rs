@@ -1,5 +1,7 @@
 //! "Open in Refract" entries in the Explorer right-click menu (per-user, HKCU). The entry launches the app with the
 //! clicked path; the running instance adds the files to the queue and shows its window.
+//! macOS needs no switch for this: `Info.plist` lists the file types, and Finder offers Refract under "Open With".
+#![cfg_attr(not(windows), allow(dead_code))]
 
 /// The menu label for a UI locale.
 pub fn label(locale: &str) -> &'static str {

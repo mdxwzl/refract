@@ -23,7 +23,7 @@ export const api = {
   cancelAll: () => invoke<void>("cancel_all"),
   backendStatus: () => invoke<Status>("backend_status"),
   installTool: (key: string) => invoke<void>("install_tool", { key }),
-  toolDisk: () => invoke<{ key: string; size: number | null; removal: "managed" | "winget" | "manual" }[]>("tool_disk"),
+  toolDisk: () => invoke<{ key: string; size: number | null; removal: "managed" | "winget" | "brew" | "manual" }[]>("tool_disk"),
   uninstallTool: (key: string) => invoke<string>("uninstall_tool", { key }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
@@ -85,7 +85,7 @@ export const api = {
    */
   edBgPreview: (path: string, editsBeforeBg?: EditsBeforeBg, color?: string | null, feather?: number) =>
     invoke<string>("edit_bg_preview", { path, editsBeforeBg: editsBeforeBg ?? null, color: color ?? null, feather: feather ?? 0 }),
-  /** Text in the picture (oriented like the editor; `edits.crop` limits it to a part), via the Windows OCR engine. */
+  /** Text in the picture (oriented like the editor; `edits.crop` limits it to a part), via the system's OCR engine. */
   edOcr: (path: string, edits?: EditsBeforeBg) => invoke<string>("edit_ocr", { path, edits: edits ?? null }),
   /** Tells the backend (tray menu, Explorer entry) which language the UI uses. */
   setLocaleBackend: (locale: "en" | "de") => invoke<void>("set_locale", { locale }),

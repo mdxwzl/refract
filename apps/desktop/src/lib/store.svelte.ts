@@ -933,7 +933,7 @@ class AppStore {
       this.toast("error", String(e));
     }
   }
-  /** Queue an install; installs run one at a time (winget doesn't like parallel runs). */
+  /** Queue an install; installs run one at a time (winget and Homebrew don't like parallel runs). */
   install(key: string) {
     if (this.installing.includes(key)) return;
     this.installing.push(key);

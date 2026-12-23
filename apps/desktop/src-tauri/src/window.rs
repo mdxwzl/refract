@@ -1,9 +1,9 @@
 //! Window placement and look: a resizable window anchored to one of nine spots of the work area, and the
-//! translucent (Mica / Acrylic) background.
+//! translucent (Mica / Acrylic, on macOS vibrancy) background.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::utils::config::WindowEffectsConfig;
-use tauri::window::{Color, Effect, EffectsBuilder};
+use tauri::window::{Color, Effect, EffectState, EffectsBuilder};
 use tauri::{Emitter, PhysicalPosition, PhysicalSize, Theme, WebviewWindow, Window, WindowEvent};
 
 /// The window is created hidden and shown by the first placement, so it never flashes at the wrong spot or size.
@@ -26,7 +26,7 @@ pub fn track(window: &Window, event: &WindowEvent) {
     }
 }
 
-/// Default and limits (logical px); keep in step with `tauri.conf.json`.
+/// Default and limits (logical px); keep in step with `tauri.conf.json` and `tauri.macos.conf.json`.
 const DEFAULT_SIZE: (f64, f64) = (920.0, 700.0);
 const MIN_SIZE: (f64, f64) = (480.0, 440.0);
 const MAX_SIZE: (f64, f64) = (1400.0, 1000.0);
@@ -95,7 +95,7 @@ pub fn place_window(
 }
 
 /// Sets the window theme (`"dark"`, `"light"` or `None` for the system's) and switches the translucent background
-/// on or off. Resolves to what is active: `"mica"`, `"acrylic"` or `"none"`.
+/// on or off. Resolves to what is active: `"mica"`, `"acrylic"`, `"vibrancy"` or `"none"`.
 #[tauri::command]
 pub fn set_window_look(window: WebviewWindow, translucent: bool, theme: Option<String>) -> Result<String, String> {
     let theme = match theme.as_deref() {
@@ -107,6 +107,11 @@ pub fn set_window_look(window: WebviewWindow, translucent: bool, theme: Option<S
     if !translucent {
         window.set_effects(None::<WindowEffectsConfig>).map_err(|e| e.to_string())?;
         return Ok("none".into());
+    }
+    if cfg!(target_os = "macos") {
+        // stays translucent in the background too, like Acrylic on Windows
+        let blur = EffectsBuilder::new().effect(Effect::UnderWindowBackground).state(EffectState::Active).build();
+        return window.set_effects(blur).map(|()| "vibrancy".into()).map_err(|e| e.to_string());
     }
     // Acrylic blurs what is behind the window (Mica only tints with the wallpaper, so nothing shows through).
     // No tint here: the page paints its own veil, whose strength the user sets in Settings.

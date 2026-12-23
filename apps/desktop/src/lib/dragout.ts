@@ -28,7 +28,7 @@ const THRESHOLD = 6;
 
 /**
  * Svelte action: dragging the element (not its buttons) out of the window hands the files to the OS, so they can
- * be dropped into Explorer, Discord, browser upload fields... `files()` returns absolute paths (empty = no drag).
+ * be dropped into Explorer, Finder, Discord, browser upload fields... `files()` returns absolute paths (empty = no drag).
  */
 export function dragOut(node: HTMLElement, files: () => string[]) {
   let start: { x: number; y: number } | null = null;

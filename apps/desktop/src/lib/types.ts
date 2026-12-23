@@ -69,7 +69,8 @@ export interface BackendStatus {
 export interface Status {
   backends: BackendStatus[];
   tools: ToolStatus[];
-  winget: boolean;
+  /** winget or Homebrew is there: engines can be installed with one click */
+  packageManager: boolean;
   cpus: number;
   whisperModels: string[];
   version: string;

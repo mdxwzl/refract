@@ -2,6 +2,7 @@
   import { t } from "./i18n.svelte";
   import { X } from "@lucide/svelte";
   import { api } from "./api";
+  import { isMac } from "./platform";
   import { app } from "./store.svelte";
 
   let recording = $state(false);
@@ -27,6 +28,7 @@
   const PRETTY: Record<string, string> = {
     ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Backquote: "`", Minus: "-", Equal: "=",
     BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/",
+    ...(isMac ? { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Super: "⌘" } : {}),
   };
   const parts = $derived(recording ? held : (app.settings.shortcut?.split("+") ?? []));
 

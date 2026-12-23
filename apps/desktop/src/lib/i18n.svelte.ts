@@ -17,10 +17,13 @@
  * Also tell the backend (tray + Explorer entry): `api.setLocaleBackend(locale.value)`.
  *
  * Adding a string: add the key to locales/en.ts, then to locales/de.ts (the compiler fails if they differ).
+ * Wording that differs on macOS (Ctrl / ⌘, PC / Mac) goes into locales/mac.ts under the same key.
  * Tool, engine and format names are not translated.
  */
 import { de } from "./locales/de";
 import { en, type Dict } from "./locales/en";
+import { mac } from "./locales/mac";
+import { isMac } from "./platform";
 
 export type Locale = "en" | "de";
 export type LanguageSetting = "auto" | Locale;
@@ -29,7 +32,7 @@ type Raw = keyof Dict;
 /** Keys usable with t(): plural variants (`x_one` / `x_other`) are addressed by their base key `x`. */
 export type TKey = Raw extends infer K ? (K extends `${infer B}_${"one" | "other"}` ? B : K) : never;
 
-const dictionaries: Record<Locale, Record<string, string>> = { en, de };
+const dictionaries: Record<Locale, Record<string, string>> = isMac ? { en: { ...en, ...mac.en }, de: { ...de, ...mac.de } } : { en, de };
 
 export function detectLocale(lang: string | undefined = typeof navigator !== "undefined" ? navigator.language : "en"): Locale {
   return (lang ?? "").toLowerCase().startsWith("de") ? "de" : "en";

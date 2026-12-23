@@ -1,6 +1,7 @@
 //! refract desktop: thin Tauri layer over `refract-core`.
 
 mod audio;
+mod clipboard;
 mod commands;
 mod downloads;
 mod edit;
@@ -8,6 +9,7 @@ mod explorer;
 mod extras;
 mod jobs;
 mod ocr;
+mod opened;
 mod pdf;
 mod sharex;
 mod tray;
@@ -119,6 +121,21 @@ pub fn run() {
             extras::update_ytdlp,
             extras::check_app_update,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running refract");
+        .build(tauri::generate_context!())
+        .expect("error while running refract")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            match event {
+                // a click on the Dock icon brings the hidden window back
+                tauri::RunEvent::Reopen { .. } => tray::show(app),
+                // "Open With" in Finder, or files dropped on the Dock icon
+                tauri::RunEvent::Opened { urls } => {
+                    let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                    opened::files(app, paths.map(|p| p.to_string_lossy().into_owned()).collect());
+                }
+                _ => {}
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
