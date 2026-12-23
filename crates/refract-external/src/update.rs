@@ -5,6 +5,10 @@ use std::process::Stdio;
 
 const REPO_API: &str = "https://api.github.com/repos/mdxwzl/refract/releases/latest";
 
+/// File a release must contain before this platform announces it. The `.dmg` is attached after the release is
+/// published and can be missing when the macOS build failed; the Windows installer is there from the start.
+const REQUIRED_ASSET: Option<&str> = if cfg!(target_os = "macos") { Some(".dmg") } else { None };
+
 /// Is this yt-dlp a winget install (then winget has to update it)?
 fn is_winget_install(path: &std::path::Path) -> bool {
     path.to_string_lossy().to_ascii_lowercase().contains("winget")
@@ -76,13 +80,24 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     a > b
 }
 
-/// Interpret the GitHub "latest release" response. Anything but a 200 (no releases yet, rate limit) means "nothing".
-fn parse_release(status: u32, body: &str, current: &str) -> Option<AppUpdate> {
+/// Does the release contain a file with this ending?
+fn has_asset(release: &serde_json::Value, suffix: &str) -> bool {
+    release["assets"]
+        .as_array()
+        .is_some_and(|assets| assets.iter().filter_map(|a| a["name"].as_str()).any(|name| name.ends_with(suffix)))
+}
+
+/// Interpret the GitHub "latest release" response. Anything but a 200 (no releases yet, rate limit) means "nothing",
+/// and so does a release without the `required_asset`.
+fn parse_release(status: u32, body: &str, current: &str, required_asset: Option<&str>) -> Option<AppUpdate> {
     if status != 200 {
         return None;
     }
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     if v["draft"].as_bool() == Some(true) || v["prerelease"].as_bool() == Some(true) {
+        return None;
+    }
+    if required_asset.is_some_and(|suffix| !has_asset(&v, suffix)) {
         return None;
     }
     let tag = v["tag_name"].as_str()?;
@@ -91,7 +106,8 @@ fn parse_release(status: u32, body: &str, current: &str) -> Option<AppUpdate> {
         .then(|| AppUpdate { version: tag.trim_start_matches(['v', 'V']).to_string(), url: url.to_string() })
 }
 
-/// Ask GitHub for the latest Refract release. `Ok(None)` when up to date or when there is no release (404).
+/// Ask GitHub for the latest Refract release. `Ok(None)` when up to date, when there is no release (404) or when it
+/// has no download for this platform.
 /// Network errors are returned so a manual "Check now" can say so.
 pub fn check_app_update(current: &str) -> Result<Option<AppUpdate>> {
     let out = tools::command(std::path::Path::new("curl"))
@@ -105,7 +121,7 @@ pub fn check_app_update(current: &str) -> Result<Option<AppUpdate>> {
     }
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     let (body, code) = text.rsplit_once('\n').unwrap_or(("", "0"));
-    Ok(parse_release(code.trim().parse().unwrap_or(0), body, current))
+    Ok(parse_release(code.trim().parse().unwrap_or(0), body, current, REQUIRED_ASSET))
 }
 
 #[cfg(test)]
@@ -124,11 +140,26 @@ mod tests {
     #[test]
     fn release_parsing_is_silent_on_errors() {
         let body = r#"{"tag_name":"v0.4.0","html_url":"https://github.com/x/y/releases/tag/v0.4.0"}"#;
-        let u = parse_release(200, body, "0.3.0").unwrap();
+        let u = parse_release(200, body, "0.3.0", None).unwrap();
         assert_eq!(u.version, "0.4.0");
-        assert!(parse_release(200, body, "0.4.0").is_none());
-        assert!(parse_release(404, r#"{"message":"Not Found"}"#, "0.3.0").is_none());
-        assert!(parse_release(200, "garbage", "0.3.0").is_none());
+        assert!(parse_release(200, body, "0.4.0", None).is_none());
+        assert!(parse_release(404, r#"{"message":"Not Found"}"#, "0.3.0", None).is_none());
+        assert!(parse_release(200, "garbage", "0.3.0", None).is_none());
+    }
+
+    #[test]
+    fn release_needs_the_required_asset() {
+        let release = |assets: &str| format!(r#"{{"tag_name":"v0.4.0","html_url":"https://x/v0.4.0"{assets}}}"#);
+        let windows_only = release(r#","assets":[{"name":"Refract_0.4.0_x64-setup.exe"}]"#);
+        let both =
+            release(r#","assets":[{"name":"Refract_0.4.0_x64-setup.exe"},{"name":"Refract_0.4.0_aarch64.dmg"}]"#);
+
+        assert!(parse_release(200, &windows_only, "0.3.0", None).is_some());
+        assert!(parse_release(200, &windows_only, "0.3.0", Some(".dmg")).is_none());
+        assert!(parse_release(200, &release(r#","assets":[]"#), "0.3.0", Some(".dmg")).is_none());
+        assert!(parse_release(200, &release(""), "0.3.0", Some(".dmg")).is_none());
+        assert_eq!(parse_release(200, &both, "0.3.0", Some(".dmg")).unwrap().version, "0.4.0");
+        assert!(parse_release(200, &both, "0.4.0", Some(".dmg")).is_none());
     }
 
     #[test]

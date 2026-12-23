@@ -2,8 +2,8 @@ name: Release
 
 # A release is a commit on main that changes the version in
 # apps/desktop/src-tauri/tauri.conf.json (keep Cargo.toml in step). This run
-# builds the Windows installer + CLI, creates the tag v<version> and publishes
-# the GitHub Release.
+# builds the Windows installer + CLI and the macOS .dmg, creates the tag
+# v<version> and publishes the GitHub Release.
 #
 # Why main and not a pushed tag: GitHub caches are scoped to the ref that saved
 # them, and a new tag can never see the cache of an earlier tag, so every tag
@@ -15,16 +15,26 @@ name: Release
 # ~160 MB registry was cached and every release compiled everything again).
 #
 # rust-cache's key ignores [profile.*] and .cargo/config.toml: after changing a build
-# profile or the cargo config, bump the -vN of both shared-keys, or the old cache keeps "fully
+# profile or the cargo config, bump the -vN of all shared-keys, or the old cache keeps "fully
 # matching", is never re-saved, and every run recompiles all dependencies.
 #
 # The desktop app and the CLI are built in parallel on two runners (their
 # feature sets differ, so they would otherwise compile much of the tree twice).
+#
+# macOS minutes are the most expensive ones on a private repo, so that job runs for
+# releases only; a manual run has to ask for it. It is separate from the Windows
+# jobs: if it fails, the release still goes out, just without a .dmg. "Re-run failed
+# jobs" then adds it later.
 on:
   push:
     branches: [main]
     paths: ["apps/desktop/src-tauri/tauri.conf.json"]
   workflow_dispatch: # manual run: builds and uploads artifacts, no release
+    inputs:
+      macos:
+        description: Also build the macOS .dmg (expensive runner)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -97,6 +107,7 @@ jobs:
           releaseName: "Refract ${{ needs.version.outputs.tag }}"
           releaseBody: |
             **Windows installer:** `Refract_*_x64-setup.exe` (per-user install, adds a Start menu entry).
+            **macOS (Apple silicon, 14 or newer):** `Refract_*_aarch64.dmg`. Not notarized yet, so allow the first start under System Settings → Privacy & Security → Open Anyway.
             **CLI:** `refract-windows-x64.zip` — unzip `refract.exe` somewhere on your PATH.
 
             Optional engines (install with `refract tools install <name>` or from the app's Settings → Engines):
@@ -110,6 +121,47 @@ jobs:
         with:
           name: Refract-installer
           path: target/release/bundle/nsis/*.exe
+
+  macos:
+    needs: version
+    if: needs.version.outputs.release == 'true' || inputs.macos
+    runs-on: macos-latest # arm64
+    timeout-minutes: 90 # a hanging build would otherwise be billed for 6 hours
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-macos-v1
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
+      # Ad-hoc signed (signingIdentity "-" in tauri.macos.conf.json), so no secrets are needed.
+      - name: Build desktop app
+        working-directory: apps/desktop
+        env:
+          CI: "true" # skips laying out the DMG window, which needs a Finder session
+        run: pnpm tauri build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Refract-dmg
+          path: target/release/bundle/dmg/*_aarch64.dmg
+          if-no-files-found: error
 
   cli:
     needs: version
@@ -143,3 +195,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ needs.version.outputs.tag }}" refract-windows-x64.zip --clobber --repo "${{ github.repository }}"
+
+  # Waits for the desktop job, which creates the release.
+  attach-macos:
+    if: needs.version.outputs.release == 'true'
+    needs: [version, desktop, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Refract-dmg
+      - name: Attach .dmg to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ needs.version.outputs.tag }}" ./*.dmg --clobber --repo "${{ github.repository }}"
