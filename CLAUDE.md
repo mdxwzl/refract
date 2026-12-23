@@ -27,6 +27,13 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 - Options: describe with `OptionSpec` in `Backend::options`, read with `req.options.i64_or("quality", 85)` etc. Keys are kebab-case; reuse common keys: `quality` (1–100), `width`, `height`, `dpi`, `bitrate`, `sample-rate`, `channels`, `fps`, `pages`, `compression-level`.
 - Errors: `refract_core::Error::other(e)` / `Error::tool(..)`; no panics on bad input.
 
+## macOS
+- `tauri.macos.conf.json` is merged over `tauri.conf.json`: native title bar (overlay, traffic lights), `.app` + `.dmg`, ad-hoc signature. Its `windows` entry replaces the whole list, so keep both files in step.
+- Apps started from Finder get a minimal `PATH`. Always look tools up with `tools::find` and start them with `tools::command`, which add the Homebrew folders.
+- Engines are installed with Homebrew (`ToolInfo::brew`). FFmpeg and ImageMagick use the keg-only `-full` formulas: the plain ones lack libass, libvorbis and libwebp, or OpenJPEG and librsvg.
+- UI wording that differs (⌘, Mac, Homebrew) goes into `src/lib/locales/mac.ts`, shortcuts through `keys()` in `src/lib/platform.ts`.
+- Over SSH, build with `CI=true pnpm tauri build`: laying out the DMG window needs a Finder session.
+
 ## Conventions
 - `cargo fmt` (max_width 120), `cargo clippy --workspace --all-targets -- -D warnings` clean (extra lints are set in the root `Cargo.toml`).
 - Tests next to code; sample files are generated in tests (don't commit large binaries). Small fixtures go in `tests/corpus/`.
