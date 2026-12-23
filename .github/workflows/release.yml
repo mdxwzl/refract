@@ -18,6 +18,14 @@ name: Release
 # profile or the cargo config, bump the -vN of all shared-keys, or the old cache keeps "fully
 # matching", is never re-saved, and every run recompiles all dependencies.
 #
+# A Windows build without a cache takes ~45 minutes instead of ~7, so the cache is kept alive:
+# - GitHub deletes caches nobody used for 7 days; the keep-cache job restores them on a schedule.
+# - The key contains every installed Rust version. TOOLCHAIN pins ours, and the runner's own
+#   "stable" is removed, or a new runner image would drop the cache. Raising TOOLCHAIN costs one
+#   slow release.
+# - It also contains all CARGO*, RUST*, CC*, CXX* and CMAKE* variables a job sets, hence the name
+#   TOOLCHAIN, and CARGO_BUILD_JOBS only on the build steps.
+#
 # The desktop app and the CLI are built in parallel on two runners (their
 # feature sets differ, so they would otherwise compile much of the tree twice).
 #
@@ -35,20 +43,25 @@ on:
         description: Also build the macOS .dmg (expensive runner)
         type: boolean
         default: false
+  schedule:
+    - cron: "23 4 */5 * *" # keep-cache only; never more than 5 days apart
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  # Scheduled runs get their own group: they must not push a waiting release out of the queue.
+  group: release-${{ github.event_name == 'schedule' && 'keep-cache' || github.ref }}
   cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  TOOLCHAIN: "1.100.1"
 
 jobs:
   version:
+    if: github.event_name != 'schedule' # skips every job that needs this one
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.v.outputs.tag }}
@@ -85,7 +98,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - run: rustup toolchain uninstall stable
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -100,6 +116,7 @@ jobs:
       - name: Build desktop app
         uses: tauri-apps/tauri-action@v0
         env:
+          CARGO_BUILD_JOBS: default # all cores of the runner, not the 12 from .cargo/config.toml
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
@@ -140,7 +157,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - run: rustup toolchain uninstall stable
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -154,6 +174,7 @@ jobs:
       - name: Build desktop app
         working-directory: apps/desktop
         env:
+          CARGO_BUILD_JOBS: default
           CI: "true" # skips laying out the DMG window, which needs a Finder session
         run: pnpm tauri build
 
@@ -169,11 +190,16 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - run: rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: release-cli-v4
       - name: Build CLI
+        env:
+          CARGO_BUILD_JOBS: default
         run: cargo build --release -p refract-cli
       - name: Package CLI
         shell: pwsh
@@ -209,3 +235,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ needs.version.outputs.tag }}" ./*.dmg --clobber --repo "${{ github.repository }}"
+
+  # Restoring counts as use. The toolchain and the variables have to match the release jobs.
+  keep-cache:
+    if: github.event_name == 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.TOOLCHAIN }}
+      - run: rustup toolchain uninstall stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-desktop-v4
+          save-if: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-cli-v4
+          save-if: false
