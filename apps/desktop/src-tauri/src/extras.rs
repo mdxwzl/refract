@@ -86,7 +86,8 @@ pub async fn update_ytdlp() -> CmdResult<String> {
     r
 }
 
-/// Check GitHub for a newer Refract. `None` when up to date or when there is no release yet.
+/// Check GitHub for a newer Refract. `None` when up to date, when there is no release yet, or on macOS when the
+/// release has no `.dmg`.
 #[tauri::command]
 pub async fn check_app_update() -> CmdResult<Option<AppUpdate>> {
     blocking(|| update::check_app_update(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())).await
