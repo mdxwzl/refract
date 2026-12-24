@@ -17,6 +17,13 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 ## Working on the desktop app
 - Iterate in dev mode: `pnpm tauri dev` in `apps/desktop` (hot reload). Build installers only when a release is wanted.
 
+## Changelog and releases
+- `CHANGELOG.md` (English) is the text of the GitHub releases. Every change a user can notice gets an entry under `## [Unreleased]` in the same commit as the change: `### Added`, `### Changed`, `### Fixed` or `### Removed`. Leave out groups without entries.
+- Write for users, one short line per change: what they can do now or what works again, not which code changed. Leave out refactoring, CI and docs.
+- To release: compare `git log <last tag>..HEAD` with `[Unreleased]` and add what is missing, rename that heading to `## [x.y.z] - YYYY-MM-DD` and put an empty `## [Unreleased]` above it. If nothing changed for users, say so in one sentence.
+- Then set the version in `Cargo.toml`, `apps/desktop/package.json` and `apps/desktop/src-tauri/tauri.conf.json`, run `cargo update --offline -w`, commit as `Release vX.Y.Z` and push main (ask the owner first). The workflow creates the tag; never push one.
+- `scripts/release-notes.sh x.y.z` prints what the release will say. The workflow uses it too and stops when the section is missing or empty.
+
 ## Updates
 - The Windows app installs new releases itself (`src-tauri/src/updater.rs`, tauri-plugin-updater). It needs `latest.json` in the GitHub release; without it the app only links to the release page. macOS always links.
 - The release workflow signs the installer when the secret `TAURI_SIGNING_PRIVATE_KEY` is set (`tauri.updater.conf.json`). The public key is in `tauri.conf.json`. If the private key is lost, installed apps can never update themselves again.

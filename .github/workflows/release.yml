@@ -3,7 +3,8 @@ name: Release
 # A release is a commit on main that changes the version in
 # apps/desktop/src-tauri/tauri.conf.json (keep Cargo.toml in step). This run
 # builds the Windows installer + CLI and the macOS .dmg, creates the tag
-# v<version> and publishes the GitHub Release.
+# v<version> and publishes the GitHub Release. Its text starts with the section of
+# that version in CHANGELOG.md; without one the run stops before it builds anything.
 #
 # Why main and not a pushed tag: GitHub caches are scoped to the ref that saved
 # them, and a new tag can never see the cache of an earlier tag, so every tag
@@ -39,7 +40,8 @@ on:
     branches: [main]
     # This file too: fixing it after a failed release starts that release again. Without an
     # unreleased version only the short version job runs.
-    paths: ["apps/desktop/src-tauri/tauri.conf.json", ".github/workflows/release.yml"]
+    # The changelog too: adding a missing section starts the release that stopped because of it.
+    paths: ["apps/desktop/src-tauri/tauri.conf.json", ".github/workflows/release.yml", "CHANGELOG.md"]
   workflow_dispatch: # manual run: builds and uploads artifacts, no release
     inputs:
       macos:
@@ -69,6 +71,7 @@ jobs:
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       release: ${{ steps.v.outputs.release }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
       - id: v
@@ -81,6 +84,14 @@ jobs:
           else
             echo "release=false" >> "$GITHUB_OUTPUT"
           fi
+      - id: notes
+        name: Read the release notes from CHANGELOG.md
+        if: steps.v.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          notes="$(bash scripts/release-notes.sh "${TAG#v}")"
+          { echo "notes<<END_OF_NOTES"; echo "$notes"; echo "END_OF_NOTES"; } >> "$GITHUB_OUTPUT"
 
   desktop:
     needs: version
@@ -131,6 +142,10 @@ jobs:
           tagName: ${{ env.IS_RELEASE == 'true' && needs.version.outputs.tag || '' }}
           releaseName: "Refract ${{ needs.version.outputs.tag }}"
           releaseBody: |
+            ${{ needs.version.outputs.notes }}
+
+            ---
+
             **Windows installer:** `Refract_*_x64-setup.exe` (per-user install, adds a Start menu entry).
             **macOS (Apple silicon, 14 or newer):** `Refract_*_aarch64.dmg`. Not notarized yet, so allow the first start under System Settings → Privacy & Security → Open Anyway.
             **CLI:** `refract-windows-x64.zip` — unzip `refract.exe` somewhere on your PATH.
