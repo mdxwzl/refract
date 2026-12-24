@@ -33,7 +33,7 @@ Refract runs **entirely on your computer**: drop a file, pick a format, done. No
 - **Download videos and music.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, Vimeo, Reddit, SoundCloud or 1,000+ other sites and get an MP4 or MP3. Trim it, grab whole playlists or subtitles, or convert it straight into something else.
 - **Subtitles from speech.** Turn any video or song into SRT, VTT or a plain transcript with Whisper, fully offline.
 - **PDF tools.** Merge PDFs and images, split, extract, delete or rotate pages, make scans searchable (OCR) and shrink big PDFs.
-- **Edit images.** Crop, rotate, flip, resize, remove the background with a small local AI model and copy the text out of any picture (or just the part you mark).
+- **Edit images.** Crop, rotate, flip, resize, remove the background with a small local AI model (and touch it up with a brush), and copy the text out of any picture (or just the part you mark).
 - **Video tools.** Cut clips into MP4, GIF or WebM on a filmstrip timeline, mute, extract audio, join videos, burn in subtitles and change the speed.
 - **Audio tools.** Even out loudness (streaming, podcast, broadcast), trim on the waveform, fade in and out, cut silence, change tempo or pitch, join and split.
 - **Metadata.** See and edit dates (created, modified, date taken), tags and document info, or strip everything (including GPS) in one click.
@@ -54,9 +54,11 @@ Refract runs **entirely on your computer**: drop a file, pick a format, done. No
 
 ### Windows
 
-1. Download `Refract_x.y.z_x64-setup.exe` from the **Releases** page.
+1. Download `Refract_x.y.z_x64-setup.exe` from the [Releases](https://github.com/mdxwzl/refract/releases/latest) page.
 2. Run it. No admin rights needed, it installs for your user only.
 3. On first start, pick the optional engines you want (FFmpeg, LibreOffice, yt-dlp, …). Refract installs them for you via `winget`.
+
+New versions show up inside the app: click **Update and restart** and Refract installs them itself.
 
 > Windows SmartScreen may warn because the installer isn't code-signed yet: click **More info → Run anyway**.
 
@@ -64,8 +66,8 @@ Refract runs **entirely on your computer**: drop a file, pick a format, done. No
 
 Needs macOS 14 or newer on Apple silicon.
 
-1. Download `Refract_x.y.z_aarch64.dmg` from the **Releases** page, open it and drag Refract into **Applications**.
-2. The app isn't notarized by Apple yet, so macOS blocks the first start: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+1. Download `Refract_x.y.z_aarch64.dmg` from the [Releases](https://github.com/mdxwzl/refract/releases/latest) page, open it and drag Refract into **Applications**.
+2. The app isn't notarized by Apple yet, so macOS blocks the first start: open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. New versions are announced in the app and link to the download.
 3. On first start, pick the optional engines you want. Refract installs them with [Homebrew](https://brew.sh), so install that first if you don't have it.
 
 What differs from Windows: files are sent to Refract with **Open With** in Finder instead of an Explorer menu entry, text in pictures is read by Apple's Vision framework, and ShareX upload is Windows only. In the shortcuts below, use <kbd>⌘</kbd> for <kbd>Ctrl</kbd>.
@@ -190,7 +192,7 @@ Every engine only declares *edges* ("I can turn X into Y at cost N"). The planne
 - Signed and notarized macOS builds
 - Linux builds
 
-Already in: PDF tools, image editing, video tools, metadata editing, file name patterns, clipboard paste, drag-out, update checks, presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
+Already in: PDF tools, image editing, video tools, metadata editing, file name patterns, clipboard paste, drag-out, in-app updates, presets, offline Whisper subtitles, fit to size (e.g. under 8 MB), Explorer right-click menu, compression with a live size estimate, trimming, playlists and subtitles for downloads, history, watch folders, copy to clipboard and ShareX upload.
 
 Ideas and pull requests are welcome.
 

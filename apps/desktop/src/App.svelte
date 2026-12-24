@@ -278,7 +278,7 @@
 {/if}
 
 {#if app.dragging}
-  <div class="fade-in drop-pulse pointer-events-none fixed inset-1.5 z-[70] flex items-center justify-center rounded-xl bg-[#05070c]/80 shadow-[inset_0_0_0_1.5px_var(--accent)] backdrop-blur-sm">
+  <div class="fade-in drop-pulse pointer-events-none fixed inset-1.5 z-[70] flex items-center justify-center rounded-xl bg-[var(--bg)]/80 shadow-[inset_0_0_0_1.5px_var(--accent)] backdrop-blur-sm">
     <div class="flex items-center gap-2 text-[13px] font-medium"><Upload size={16} class="text-accent" />{t("app.drop_to_add")}</div>
   </div>
 {/if}

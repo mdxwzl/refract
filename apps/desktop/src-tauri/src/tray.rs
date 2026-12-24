@@ -133,6 +133,7 @@ pub fn set_shortcut(app: AppHandle, accelerator: Option<String>) -> Result<(), S
 #[tauri::command]
 pub async fn set_app_icon(app: AppHandle, palette: String) -> Result<(), String> {
     let bytes: &'static [u8] = match palette.as_str() {
+        "onyx" => include_bytes!("../icons/palettes/onyx.png"),
         "sunset" => include_bytes!("../icons/palettes/sunset.png"),
         "ocean" => include_bytes!("../icons/palettes/ocean.png"),
         "ember" => include_bytes!("../icons/palettes/ember.png"),

@@ -7,6 +7,11 @@
   --base: #6d4cff; --base2: #2563eb;
   --acc-rgb: 124 92 255; --sp3-rgb: 34 211 238; --acc-hi: #9b83ff; --acc-lo: #5b3df0; --accent-fg: #ffffff;
 }
+:root[data-palette="onyx"] {
+  --sp0: #cfe0ff; --sp1: #8ab4ff; --sp2: #4d8df6; --sp3: #2bb3f3; --sp3l: #a9e0ff;
+  --base: #2e6fe4; --base2: #1746a8;
+  --acc-rgb: 46 111 228; --sp3-rgb: 43 179 243; --acc-hi: #5b91f0; --acc-lo: #1f55bb; --accent-fg: #ffffff;
+}
 :root[data-palette="sunset"] {
   --sp0: #fed7aa; --sp1: #fdba74; --sp2: #f472b6; --sp3: #e879f9; --sp3l: #fbcfe8;
   --base: #f97316; --base2: #c026d3;
@@ -48,6 +53,8 @@
 /* ---- tokens: light ---- */
 :root {
   --bg: #f3f5f9;
+  /* second colour of the light behind the panels */
+  --light2-rgb: var(--sp3-rgb);
   --surface: rgb(255 255 255 / 0.75);
   --surface-hover: rgb(255 255 255 / 0.95);
   --surface-2: rgb(16 24 40 / 0.05);
@@ -104,6 +111,25 @@
   --tc-mix: #000;
   --tc-amt: 0%;
   color-scheme: dark;
+}
+
+/* ---- Onyx: a strong blue and its light on a neutral black without any tint ---- */
+:root[data-palette="onyx"] {
+  --light2-rgb: var(--acc-rgb);
+  --glow-2: transparent;
+  --tint: transparent;
+}
+.dark[data-palette="onyx"] {
+  --bg: #080808;
+  --fg: #ededed;
+  --muted: #8b8b8b;
+  --glow-a: 0.34;
+  --glow-b: 0.2;
+}
+:root:not(.dark)[data-palette="onyx"] {
+  --bg: #f5f5f5;
+  --fg: #111111;
+  --muted: #666666;
 }
 
 @theme inline {
@@ -218,7 +244,7 @@ button:disabled {
   height: 75%;
   right: -18%;
   top: -36%;
-  background: radial-gradient(closest-side, rgb(var(--sp3-rgb) / var(--glow-b)), transparent);
+  background: radial-gradient(closest-side, rgb(var(--light2-rgb) / var(--glow-b)), transparent);
   filter: blur(30px);
   animation: orbit 24s ease-in-out infinite;
 }
@@ -807,7 +833,7 @@ button:disabled {
     cursor: pointer;
     --fill: linear-gradient(90deg, var(--accent), var(--accent));
     /* opaque, so the full-width fill underneath doesn't shine through */
-    --track: color-mix(in srgb, #ffffff 9%, #0a0b12);
+    --track: color-mix(in srgb, #ffffff 9%, var(--bg));
   }
   :root:not(.dark) .slider {
     --track: color-mix(in srgb, #101828 12%, #ffffff);
@@ -1511,6 +1537,9 @@ button:disabled {
 :root:not(.dark) [data-tool="audio"] { --tc: #d99106; }
 :root:not(.dark) [data-tool="subtitles"] { --tc: #0ea5c4; }
 :root:not(.dark) [data-tool="image"] { --tc: #3b82f6; }
+/* its accent is blue already */
+:root[data-palette="onyx"] [data-tool="image"] { --tc: #a78bfa; }
+:root[data-palette="onyx"]:not(.dark) [data-tool="image"] { --tc: #7c5cff; }
 
 .tool-tile:hover .ti {
   background: color-mix(in srgb, var(--tc) 13%, transparent);

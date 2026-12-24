@@ -1,8 +1,9 @@
 /** Accent palettes. The matching CSS variables live in app.css (`:root[data-palette]`). */
-export type PaletteId = "aurora" | "sunset" | "ocean" | "ember" | "synthwave" | "lagoon" | "rose" | "glacier";
+export type PaletteId = "aurora" | "onyx" | "sunset" | "ocean" | "ember" | "synthwave" | "lagoon" | "rose" | "glacier";
 
 export const PALETTES: { id: PaletteId; name: string; colors: [string, string, string] }[] = [
   { id: "aurora", name: "Aurora", colors: ["#a78bfa", "#60a5fa", "#22d3ee"] },
+  { id: "onyx", name: "Onyx", colors: ["#2e6fe4", "#0a0a0a", "#262626"] },
   { id: "sunset", name: "Sunset", colors: ["#fdba74", "#f472b6", "#e879f9"] },
   { id: "ocean", name: "Ocean", colors: ["#7dd3fc", "#38bdf8", "#2dd4bf"] },
   { id: "ember", name: "Ember", colors: ["#fde047", "#fb923c", "#f97316"] },

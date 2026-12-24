@@ -13,15 +13,17 @@ function palettes() {
   const out = {};
   for (const m of css.matchAll(/data-palette="(\w+)"\]\s*\{([^}]*)\}/g)) {
     const v = Object.fromEntries([...m[2].matchAll(/--([\w-]+):\s*([^;]+);/g)].map((x) => [x[1], x[2].trim()]));
+    if (!v["acc-rgb"]) continue; // a block with extra tweaks for a palette
     out[m[1]] = { sp0: v.sp0, sp3: v.sp3, sp3l: v.sp3l, base: v.base, base2: v.base2, accent: hex(v["acc-rgb"]) };
   }
+  out.onyx.tile = ["#1c1c1c", "#050505"]; // neutral, like the theme itself
   return out;
 }
 
 const iconSvg = (c, size = 1024) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1a1538"/><stop offset="1" stop-color="#07080f"/>
+      <stop offset="0" stop-color="${c.tile?.[0] ?? "#1a1538"}"/><stop offset="1" stop-color="${c.tile?.[1] ?? "#07080f"}"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
       <stop offset="0" stop-color="${c.accent}" stop-opacity="0.5"/><stop offset="1" stop-color="${c.accent}" stop-opacity="0"/>

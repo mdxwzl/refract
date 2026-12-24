@@ -705,13 +705,13 @@
     display: flex;
     flex-direction: column;
     border-radius: 0 !important;
-    background: #05070c;
+    background: var(--bg);
   }
   .pv-full .pv-stage {
     flex: 1;
     min-height: 0;
     max-height: none;
-    background: #05070c;
+    background: var(--bg);
   }
   .pv-full .pv-wrap {
     height: 100%;
