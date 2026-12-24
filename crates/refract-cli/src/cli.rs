@@ -684,58 +684,6 @@ pub fn normalize_args(args: Vec<OsString>) -> Vec<OsString> {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn norm(v: &[&str]) -> Vec<String> {
-        normalize_args(v.iter().map(OsString::from).collect()).into_iter().map(|s| s.to_string_lossy().into()).collect()
-    }
-
-    #[test]
-    fn implicit_convert() {
-        assert_eq!(norm(&["refract", "a.png", "--to", "jpg"]), ["refract", "convert", "a.png", "--to", "jpg"]);
-        assert_eq!(norm(&["refract", "-v", "a.png"]), ["refract", "-v", "convert", "a.png"]);
-        assert_eq!(norm(&["refract", "-", "--from", "csv"]), ["refract", "convert", "-", "--from", "csv"]);
-    }
-
-    #[test]
-    fn explicit_subcommands_untouched() {
-        assert_eq!(norm(&["refract", "formats", "png"]), ["refract", "formats", "png"]);
-        assert_eq!(norm(&["refract", "--help"]), ["refract", "--help"]);
-        assert_eq!(norm(&["refract", "-vv", "doctor"]), ["refract", "-vv", "doctor"]);
-        assert_eq!(norm(&["refract"]), ["refract"]);
-    }
-
-    #[test]
-    fn parses_convert() {
-        let cli = Cli::try_parse_from(norm(&[
-            "refract",
-            "a.png",
-            "b.png",
-            "--to",
-            "webp",
-            "-o",
-            "quality=80",
-            "-j",
-            "3",
-            "-r",
-        ]))
-        .unwrap();
-        let Command::Convert(c) = cli.command else { panic!() };
-        assert_eq!(c.inputs, ["a.png", "b.png"]);
-        assert_eq!(c.to.as_deref(), Some("webp"));
-        assert_eq!(c.options, ["quality=80"]);
-        assert_eq!(c.jobs, Some(3));
-        assert!(c.recursive);
-    }
-
-    #[test]
-    fn overwrite_conflicts_with_skip() {
-        assert!(Cli::try_parse_from(["refract", "convert", "a", "--overwrite", "--skip-existing"]).is_err());
-    }
-}
-
 #[derive(Args, Debug)]
 #[command(after_help = "\
 Examples:
@@ -1206,4 +1154,56 @@ pub struct AudioSplitArgs {
     pub every: String,
     #[command(flatten)]
     pub out: AudioOut,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn norm(v: &[&str]) -> Vec<String> {
+        normalize_args(v.iter().map(OsString::from).collect()).into_iter().map(|s| s.to_string_lossy().into()).collect()
+    }
+
+    #[test]
+    fn implicit_convert() {
+        assert_eq!(norm(&["refract", "a.png", "--to", "jpg"]), ["refract", "convert", "a.png", "--to", "jpg"]);
+        assert_eq!(norm(&["refract", "-v", "a.png"]), ["refract", "-v", "convert", "a.png"]);
+        assert_eq!(norm(&["refract", "-", "--from", "csv"]), ["refract", "convert", "-", "--from", "csv"]);
+    }
+
+    #[test]
+    fn explicit_subcommands_untouched() {
+        assert_eq!(norm(&["refract", "formats", "png"]), ["refract", "formats", "png"]);
+        assert_eq!(norm(&["refract", "--help"]), ["refract", "--help"]);
+        assert_eq!(norm(&["refract", "-vv", "doctor"]), ["refract", "-vv", "doctor"]);
+        assert_eq!(norm(&["refract"]), ["refract"]);
+    }
+
+    #[test]
+    fn parses_convert() {
+        let cli = Cli::try_parse_from(norm(&[
+            "refract",
+            "a.png",
+            "b.png",
+            "--to",
+            "webp",
+            "-o",
+            "quality=80",
+            "-j",
+            "3",
+            "-r",
+        ]))
+        .unwrap();
+        let Command::Convert(c) = cli.command else { panic!() };
+        assert_eq!(c.inputs, ["a.png", "b.png"]);
+        assert_eq!(c.to.as_deref(), Some("webp"));
+        assert_eq!(c.options, ["quality=80"]);
+        assert_eq!(c.jobs, Some(3));
+        assert!(c.recursive);
+    }
+
+    #[test]
+    fn overwrite_conflicts_with_skip() {
+        assert!(Cli::try_parse_from(["refract", "convert", "a", "--overwrite", "--skip-existing"]).is_err());
+    }
 }

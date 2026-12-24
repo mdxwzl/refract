@@ -20,6 +20,8 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
   CARGO_INCREMENTAL: 0
+  # A fixed version, the same as in release.yml: a new stable brings new lints and would fail runs out of the blue.
+  PINNED_RUST: "1.100.1"
   CRATES: -p refract-core -p refract-native-media -p refract-native-data -p refract-external -p refract-backends -p refract-compress -p refract-pdf -p refract-meta -p refract-cli
 
 jobs:
@@ -27,8 +29,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.PINNED_RUST }}
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
@@ -42,7 +45,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.PINNED_RUST }}
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: test
