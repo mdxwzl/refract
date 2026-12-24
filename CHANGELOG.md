@@ -5,6 +5,8 @@ the top of its GitHub release. How to keep this file is described in [CLAUDE.md]
 
 ## [Unreleased]
 
+## [0.4.19] - 2026-12-24
+
 ### Added
 - Videos can be converted on the graphics card (NVIDIA, AMD or Intel), which is up to several times faster. Choose
   between processor and graphics card in Settings. Compressing always uses the processor.

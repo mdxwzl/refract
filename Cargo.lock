@@ -5815,7 +5815,7 @@ dependencies = [
 
 [[package]]
 name = "refract-backends"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "refract-core",
  "refract-external",
@@ -5825,7 +5825,7 @@ dependencies = [
 
 [[package]]
 name = "refract-cli"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "anyhow",
  "arboard",
@@ -5859,7 +5859,7 @@ dependencies = [
 
 [[package]]
 name = "refract-compress"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "image",
  "imagequant",
@@ -5875,7 +5875,7 @@ dependencies = [
 
 [[package]]
 name = "refract-core"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "chrono",
  "directories",
@@ -5891,7 +5891,7 @@ dependencies = [
 
 [[package]]
 name = "refract-desktop"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -5926,7 +5926,7 @@ dependencies = [
 
 [[package]]
 name = "refract-external"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "refract-core",
  "serde",
@@ -5937,7 +5937,7 @@ dependencies = [
 
 [[package]]
 name = "refract-meta"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "chrono",
  "crc32fast",
@@ -5955,7 +5955,7 @@ dependencies = [
 
 [[package]]
 name = "refract-native-data"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "base64 0.22.1",
  "bson",
@@ -5998,7 +5998,7 @@ dependencies = [
 
 [[package]]
 name = "refract-native-media"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "flacenc",
  "flate2",
@@ -6026,7 +6026,7 @@ dependencies = [
 
 [[package]]
 name = "refract-pdf"
-version = "0.4.18"
+version = "0.4.19"
 dependencies = [
  "image",
  "lopdf 0.48.0",
