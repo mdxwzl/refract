@@ -90,5 +90,6 @@ pub async fn update_ytdlp() -> CmdResult<String> {
 /// release has no `.dmg`.
 #[tauri::command]
 pub async fn check_app_update() -> CmdResult<Option<AppUpdate>> {
-    blocking(|| update::check_app_update(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())).await
+    let found = blocking(|| update::check_app_update(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())).await?;
+    Ok(found.map(|u| AppUpdate { installable: u.installable && crate::updater::available(), ..u }))
 }

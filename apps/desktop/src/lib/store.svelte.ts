@@ -117,6 +117,8 @@ class AppStore {
   /** newer Refract release found on GitHub */
   appUpdate = $state<AppUpdate | null>(null);
   updateBannerHidden = $state(false);
+  /** 0..1 while the new version is being downloaded, else null */
+  updateProgress = $state<number | null>(null);
   updatingYtdlp = $state(false);
   checkingUpdate = $state(false);
   /** queue item the compress view is open for */
@@ -754,6 +756,22 @@ class AppStore {
       this.checkingUpdate = false;
     }
   }
+  /** Download the new version and restart into it. Running work would be lost, so that has to finish first. */
+  async installAppUpdate() {
+    if (this.updateProgress !== null) return;
+    if (this.activeCount || this.joining || this.installing.length || this.downloads.some((d) => d.status === "running")) {
+      this.toast("info", t("toast.update_busy"));
+      return;
+    }
+    this.updateProgress = 0;
+    try {
+      await api.installAppUpdate();
+    } catch (e) {
+      this.toast("error", t("toast.update_install_failed", { error: String(e) }));
+    } finally {
+      this.updateProgress = null;
+    }
+  }
   private maybeCheckAppUpdate() {
     if (this.settings.checkUpdates === false) return;
     if (Date.now() - (this.settings.lastUpdateCheck ?? 0) < DAY) return;
@@ -1013,6 +1031,9 @@ class AppStore {
     });
     await listen<{ key: string; progress: number }>("tool-install-progress", (e) => {
       this.installProgress[e.payload.key] = e.payload.progress;
+    });
+    await listen<number>("update-progress", (e) => {
+      if (this.updateProgress !== null) this.updateProgress = e.payload;
     });
     await listen<{ key: string; ok: boolean; message: string }>("tool-installed", (e) => {
       this.installDone(e.payload.key);

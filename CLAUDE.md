@@ -17,6 +17,11 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 ## Working on the desktop app
 - Iterate in dev mode: `pnpm tauri dev` in `apps/desktop` (hot reload). Build installers only when a release is wanted.
 
+## Updates
+- The Windows app installs new releases itself (`src-tauri/src/updater.rs`, tauri-plugin-updater). It needs `latest.json` in the GitHub release; without it the app only links to the release page. macOS always links.
+- The release workflow signs the installer when the secret `TAURI_SIGNING_PRIVATE_KEY` is set (`tauri.updater.conf.json`). The public key is in `tauri.conf.json`. If the private key is lost, installed apps can never update themselves again.
+- To try it in dev mode, set `REFRACT_UPDATE_URL` to a local `latest.json`.
+
 ## Backend rules
 - Every crate exposes `pub fn backends() -> Vec<BackendRef>`.
 - Edges use canonical format ids from `formats_table.rs` (e.g. `jpg`, not `jpeg`; `tar.gz`). Unknown ids are silently dropped by the graph — check with the `every_edge_uses_known_formats` style test.

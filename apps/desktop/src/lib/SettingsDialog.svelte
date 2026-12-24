@@ -7,6 +7,7 @@
   import { app } from "./store.svelte";
   import ShortcutInput from "./ShortcutInput.svelte";
   import ToolLayout from "./ToolLayout.svelte";
+  import UpdateButton from "./UpdateButton.svelte";
   import { X } from "@lucide/svelte";
   import { formatBytes } from "./util";
   import { PALETTES } from "./palettes";
@@ -426,7 +427,7 @@
             </div>
           </div>
           <div class="flex shrink-0 gap-1">
-            {#if app.appUpdate}<button onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})} class="chip">{t("common.view_release")}</button>{/if}
+            <UpdateButton />
             <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="chip !gap-1">
               {#if app.checkingUpdate}<LoaderCircle size={11} class="animate-spin" />{t("settings.checking")}{:else}{t("settings.check_now")}{/if}
             </button>

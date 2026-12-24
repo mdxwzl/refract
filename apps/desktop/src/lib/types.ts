@@ -228,6 +228,8 @@ export interface UrlCheck {
 export interface AppUpdate {
   version: string;
   url: string;
+  /** the app can install it by itself; otherwise only the release page is offered */
+  installable: boolean;
 }
 
 export interface MetaField {

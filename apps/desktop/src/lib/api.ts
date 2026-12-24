@@ -78,6 +78,8 @@ export const api = {
   clipboardFiles: () => invoke<string[]>("clipboard_files"),
   updateYtdlp: () => invoke<string>("update_ytdlp"),
   checkAppUpdate: () => invoke<AppUpdate | null>("check_app_update"),
+  /** Download and start the newest installer; the app closes. Only comes back when it failed. */
+  installAppUpdate: () => invoke<void>("install_app_update"),
   setShortcut: (accelerator: string | null) => invoke<void>("set_shortcut", { accelerator }),
   /**
    * Background-removal preview (max 640 px, PNG data URL). Newer calls supersede older ones: a superseded call

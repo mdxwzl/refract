@@ -27,6 +27,7 @@ refract-meta.workspace = true
 refract-pdf.workspace = true
 refract-native-media.workspace = true
 serde.workspace = true
+serde_json.workspace = true # used by tauri's generated code for plugin settings
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 notify = "8"
@@ -36,6 +37,7 @@ sys-locale = "0.3.2"
 clipboard-win = "5"
 winreg = "0.56"
 windows = { version = "0.62", features = ["Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 arboard = { version = "3", default-features = false, features = ["image-data"] }

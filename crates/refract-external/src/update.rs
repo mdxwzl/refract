@@ -57,6 +57,8 @@ pub struct AppUpdate {
     pub version: String,
     /// Release page.
     pub url: String,
+    /// The release has signed update data, so the app can install it by itself.
+    pub installable: bool,
 }
 
 /// Numeric parts of `v1.2.3-beta` -> [1, 2, 3].
@@ -102,8 +104,11 @@ fn parse_release(status: u32, body: &str, current: &str, required_asset: Option<
     }
     let tag = v["tag_name"].as_str()?;
     let url = v["html_url"].as_str()?;
-    is_newer(tag, current)
-        .then(|| AppUpdate { version: tag.trim_start_matches(['v', 'V']).to_string(), url: url.to_string() })
+    is_newer(tag, current).then(|| AppUpdate {
+        version: tag.trim_start_matches(['v', 'V']).to_string(),
+        url: url.to_string(),
+        installable: has_asset(&v, "latest.json"),
+    })
 }
 
 /// Ask GitHub for the latest Refract release. `Ok(None)` when up to date, when there is no release (404) or when it
@@ -154,7 +159,9 @@ mod tests {
         let both =
             release(r#","assets":[{"name":"Refract_0.4.0_x64-setup.exe"},{"name":"Refract_0.4.0_aarch64.dmg"}]"#);
 
-        assert!(parse_release(200, &windows_only, "0.3.0", None).is_some());
+        assert!(!parse_release(200, &windows_only, "0.3.0", None).unwrap().installable);
+        let signed = release(r#","assets":[{"name":"Refract_0.4.0_x64-setup.exe"},{"name":"latest.json"}]"#);
+        assert!(parse_release(200, &signed, "0.3.0", None).unwrap().installable);
         assert!(parse_release(200, &windows_only, "0.3.0", Some(".dmg")).is_none());
         assert!(parse_release(200, &release(r#","assets":[]"#), "0.3.0", Some(".dmg")).is_none());
         assert!(parse_release(200, &release(""), "0.3.0", Some(".dmg")).is_none());

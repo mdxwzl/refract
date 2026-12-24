@@ -13,6 +13,7 @@ mod opened;
 mod pdf;
 mod sharex;
 mod tray;
+mod updater;
 mod video;
 mod watch;
 mod window;
@@ -29,7 +30,10 @@ pub struct AppState {
 pub fn run() {
     let state =
         AppState { engine: Arc::new(RwLock::new(refract_backends::engine())), pool: Arc::new(jobs::Pool::default()) };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         // A second launch (Start menu, "Open with") brings the running window back and hands over its files.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let files: Vec<String> =
@@ -121,6 +125,7 @@ pub fn run() {
             extras::clipboard_files,
             extras::update_ytdlp,
             extras::check_app_update,
+            updater::install_app_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while running refract")

@@ -21,6 +21,7 @@
   import SitesView from "./lib/SitesView.svelte";
   import SubtitlesView from "./lib/SubtitlesView.svelte";
   import Toasts from "./lib/Toasts.svelte";
+  import UpdateButton from "./lib/UpdateButton.svelte";
   import VideoView from "./lib/VideoView.svelte";
   import AudioView from "./lib/AudioView.svelte";
   import Welcome from "./lib/Welcome.svelte";
@@ -227,7 +228,7 @@
       <div class="mx-4 mb-2 flex items-center gap-2 rounded-lg border border-line bg-surface-2/60 py-1.5 pr-1 pl-2.5 text-[12px]" transition:slide={{ duration: 180 }}>
         <Sparkles size={13} class="shrink-0 text-accent" />
         <span class="min-w-0 flex-1 truncate">{t("app.update_available", { version: app.appUpdate.version })}</span>
-        <button class="chip shrink-0" onclick={() => api.openPath(app.appUpdate!.url).catch(() => {})}>{t("common.view_release")}</button>
+        <UpdateButton />
         <button class="ico-btn" onclick={() => (app.updateBannerHidden = true)} title={t("common.dismiss")} aria-label={t("common.dismiss")}><X size={13} /></button>
       </div>
     {/if}

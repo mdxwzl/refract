@@ -88,6 +88,7 @@ jobs:
     runs-on: windows-latest
     env:
       IS_RELEASE: ${{ needs.version.outputs.release }}
+      CAN_SIGN: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -121,8 +122,12 @@ jobs:
         env:
           CARGO_BUILD_JOBS: default # all cores of the runner, not the 12 from .cargo/config.toml
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           projectPath: apps/desktop
+          # Signs the installer for the updater in the app and adds latest.json to the release. Without the
+          # secret the release still goes out; the app then links to it instead of installing it.
+          args: ${{ env.CAN_SIGN == 'true' && '--config src-tauri/tauri.updater.conf.json' || '' }}
           tagName: ${{ env.IS_RELEASE == 'true' && needs.version.outputs.tag || '' }}
           releaseName: "Refract ${{ needs.version.outputs.tag }}"
           releaseBody: |
