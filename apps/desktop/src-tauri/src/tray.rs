@@ -60,9 +60,7 @@ fn main_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> {
 /// Bring the window back (from the tray, a shortcut or a second launch).
 pub fn show<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = main_window(app) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        crate::window::show(&w);
     }
 }
 
@@ -70,7 +68,7 @@ pub fn show<R: Runtime>(app: &AppHandle<R>) {
 pub fn toggle<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = main_window(app) {
         if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
-            let _ = w.hide();
+            let _ = crate::window::hide(&w);
         } else {
             show(app);
         }
@@ -94,7 +92,7 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 let app = tray.app_handle();
                 match main_window(app) {
                     Some(w) if w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false) => {
-                        let _ = w.hide();
+                        let _ = crate::window::hide(&w);
                     }
                     _ => show(app),
                 }
@@ -110,7 +108,7 @@ pub fn init<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 /// Hide the window to the tray.
 #[tauri::command]
 pub fn hide_window(window: WebviewWindow) -> Result<(), String> {
-    window.hide().map_err(|e| e.to_string())
+    crate::window::hide(&window).map_err(|e| e.to_string())
 }
 
 /// Replaces the global "open refract" shortcut. `None` or an empty string removes it.

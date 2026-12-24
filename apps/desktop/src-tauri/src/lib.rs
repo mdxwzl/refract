@@ -16,11 +16,12 @@ mod tray;
 mod updater;
 mod video;
 mod watch;
+mod whats_new;
 mod window;
 
 use refract_core::Engine;
 use std::sync::{Arc, RwLock};
-use tauri::{Emitter, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
 
 pub struct AppState {
     pub engine: SharedEngine,
@@ -72,7 +73,9 @@ pub fn run() {
             window::track(window, event);
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+                    let _ = window::hide(&w);
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -89,6 +92,9 @@ pub fn run() {
             commands::install_tool,
             commands::tool_disk,
             commands::tool_versions,
+            commands::set_gpu,
+            commands::gpu_name,
+            whats_new::whats_new,
             commands::uninstall_tool,
             commands::open_path,
             commands::reveal_path,

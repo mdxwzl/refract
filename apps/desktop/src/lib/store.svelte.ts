@@ -5,7 +5,7 @@ import { api } from "./api";
 import { t, type TKey } from "./i18n.svelte";
 import { basename, editableImage } from "./util";
 import { friendlyError } from "./errors";
-import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, Settings, Status, TargetInfo } from "./types";
+import type { AppUpdate, DownloadExtra, DownloadItem, FormatRef, HistoryEntry, Preset, ReleaseNotes, Settings, Status, TargetInfo } from "./types";
 
 /** formats the compress feature handles */
 export const compressible = (id: string) =>
@@ -754,6 +754,21 @@ class AppStore {
     }
   }
 
+  // ---- what changed
+  whatsNew = $state<ReleaseNotes[] | null>(null);
+  async showWhatsNew(since?: string) {
+    const notes = await api.whatsNew(since).catch(() => []);
+    if (notes.length) this.whatsNew = notes;
+  }
+  /** After an update: show once what changed. A fresh install has nothing to compare with. */
+  private noteVersion(version: string) {
+    const last = this.settings.lastVersion;
+    if (last === version) return;
+    this.settings.lastVersion = version;
+    this.persist();
+    if (this.settings.onboarded) void this.showWhatsNew(last);
+  }
+
   // ---- app updates
   /** Look for a newer Refract release. Automatic checks are silent unless something newer exists. */
   async checkAppUpdate(manual = false) {
@@ -1084,7 +1099,8 @@ class AppStore {
     if (this.settings.watchRules?.some((r) => r.enabled)) this.syncWatch();
     await listen<string[]>("open-files", (e) => this.addAndSelect(e.payload));
     if (this.settings.shortcut) api.setShortcut(this.settings.shortcut).catch((e) => this.toast("error", String(e)));
-    this.refreshStatus();
+    api.setGpu(this.settings.gpu !== false).catch(() => {});
+    void this.refreshStatus().then(() => this.status && this.noteVersion(this.status.version));
     setTimeout(() => this.maybeCheckAppUpdate(), 4000);
     api.initialFiles().then((f) => this.addPaths(f)).catch(() => {});
   }

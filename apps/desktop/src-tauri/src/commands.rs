@@ -577,6 +577,20 @@ pub async fn tool_versions() -> CmdResult<BTreeMap<&'static str, String>> {
     .map_err(join_err)
 }
 
+/// Let video conversions use the graphics card.
+#[tauri::command]
+pub fn set_gpu(on: bool) {
+    refract_external::gpu::set_enabled(on);
+}
+
+/// The hardware video encoder of this computer, if there is one that works.
+#[tauri::command]
+pub async fn gpu_name() -> CmdResult<Option<&'static str>> {
+    tauri::async_runtime::spawn_blocking(|| refract_external::gpu::detect().map(refract_external::gpu::Gpu::name))
+        .await
+        .map_err(join_err)
+}
+
 #[derive(Serialize, Clone)]
 struct Installed {
     key: String,

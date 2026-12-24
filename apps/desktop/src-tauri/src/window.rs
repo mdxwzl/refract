@@ -26,6 +26,46 @@ pub fn track(window: &Window, event: &WindowEvent) {
     }
 }
 
+/// Hide the window to the tray. The page stays loaded and keeps working (watched folders, running jobs), but gives back
+/// the memory for drawing.
+pub fn hide<R: tauri::Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    window.hide()?;
+    save_memory(window, true);
+    Ok(())
+}
+
+/// Bring the window back and in front.
+pub fn show<R: tauri::Runtime>(window: &WebviewWindow<R>) {
+    save_memory(window, false);
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+#[cfg(windows)]
+fn save_memory<R: tauri::Runtime>(window: &WebviewWindow<R>, on: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19,
+    };
+    use windows::core::Interface;
+    let _ = window.with_webview(move |webview| {
+        let level =
+            if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let controller = webview.controller();
+        // SAFETY: plain COM calls on the live controller, on the UI thread that `with_webview` runs this on.
+        unsafe {
+            let _ = controller.SetIsVisible(!on);
+            // not there in old WebView2 versions
+            if let Ok(core) = controller.CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_19>()) {
+                let _ = core.SetMemoryUsageTargetLevel(level);
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn save_memory<R: tauri::Runtime>(_window: &WebviewWindow<R>, _on: bool) {}
+
 /// Default and limits (logical px); keep in step with `tauri.conf.json` and `tauri.macos.conf.json`.
 const DEFAULT_SIZE: (f64, f64) = (920.0, 700.0);
 const MIN_SIZE: (f64, f64) = (480.0, 440.0);

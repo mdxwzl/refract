@@ -102,6 +102,18 @@
     api.toolDisk().then((l) => (disk = Object.fromEntries(l.map((d) => [d.key, d])))).catch(() => {});
     void app.loadToolVersions();
   });
+  // a graphics card that can encode video, and notes about the running version
+  let gpu = $state<string | null>(null);
+  let hasNews = $state(false);
+  $effect(() => {
+    api.gpuName().then((n) => (gpu = n)).catch(() => {});
+    api.whatsNew().then((n) => (hasNews = n.length > 0)).catch(() => {});
+  });
+  function useGpu(on: boolean) {
+    app.settings.gpu = on;
+    save();
+    api.setGpu(on).catch(() => {});
+  }
   let confirmRemove = $state<string | null>(null);
   let removing = $state<string | null>(null);
   async function removeTool(key: string, name: string) {
@@ -382,6 +394,18 @@
             <span></span>
           </button>
         </div>
+        {#if gpu}
+          <div class="row">
+            <div class="min-w-0">
+              <div>{t("settings.gpu")}</div>
+              <div class="text-[11px] text-muted">{app.settings.gpu === false ? t("settings.gpu_off_sub") : t("settings.gpu_sub", { name: gpu })}</div>
+            </div>
+            <div class="seg w-[232px] shrink-0" role="group" aria-label={t("settings.gpu")}>
+              <button aria-pressed={app.settings.gpu === false} onclick={() => useGpu(false)}>{t("settings.gpu_off")}</button>
+              <button aria-pressed={app.settings.gpu !== false} onclick={() => useGpu(true)}>{t("settings.gpu_on")}</button>
+            </div>
+          </div>
+        {/if}
         <div class="block px-3 pt-2.5 pb-3">
           <div class="flex items-baseline justify-between">
             <span>{t("settings.parallel")}</span>
@@ -429,6 +453,7 @@
           </div>
           <div class="flex shrink-0 gap-1">
             <UpdateButton />
+            {#if hasNews}<button onclick={() => app.showWhatsNew()} class="chip">{t("news.title")}</button>{/if}
             <button onclick={() => app.checkAppUpdate(true)} disabled={app.checkingUpdate} class="chip !gap-1">
               {#if app.checkingUpdate}<LoaderCircle size={11} class="animate-spin" />{t("settings.checking")}{:else}{t("settings.check_now")}{/if}
             </button>

@@ -121,7 +121,16 @@ export interface Preset {
   /** compress: advanced overrides */
   opts?: Record<string, string>;
 }
+export interface ReleaseNotes {
+  version: string;
+  date: string;
+  groups: { title: string; entries: string[] }[];
+}
 export interface Settings {
+  /** version that ran last; a newer one shows what changed */
+  lastVersion?: string;
+  /** convert videos on the graphics card when it can (default on) */
+  gpu?: boolean;
   presets?: Preset[];
   watchRules?: WatchRule[];
   theme: "system" | "light" | "dark";

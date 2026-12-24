@@ -5,7 +5,13 @@ the top of its GitHub release. How to keep this file is described in [CLAUDE.md]
 
 ## [Unreleased]
 
+### Added
+- Videos can be converted on the graphics card (NVIDIA, AMD or Intel), which is up to several times faster. Choose
+  between processor and graphics card in Settings. Compressing always uses the processor.
+- After an update Refract shows once what is new. You can open it again in Settings under Updates.
+
 ### Changed
+- Less memory: long file lists only keep the rows you see, and in the tray Refract gives most of its memory back.
 - Refract needs far less CPU: the animated background and logo redraw less often and pause while you use another window.
 - The download page, the tools and the engine list are ready at once instead of after several seconds.
 - Long file lists scroll smoothly.

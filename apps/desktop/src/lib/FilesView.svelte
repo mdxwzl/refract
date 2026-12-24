@@ -6,7 +6,7 @@
   import { fly, slide } from "svelte/transition";
   import Logo from "./Logo.svelte";
   import OptionsDrawer from "./OptionsDrawer.svelte";
-  import QueueRow from "./QueueRow.svelte";
+  import QueueSlot from "./QueueSlot.svelte";
   import ToolLayout from "./ToolLayout.svelte";
   import Toolbar from "./Toolbar.svelte";
   import { api } from "./api";
@@ -101,9 +101,9 @@
       <FilePlus2 size={14} />{t("files.drop_more")}
     </button>
     <div class="queue-list space-y-1.5">
-      {#each app.items as item (item.id)}
+      {#each app.items as item, i (item.id)}
         <div animate:flip={{ duration: 220, easing: cubicOut }} in:fly={{ y: 8, duration: 240, easing: cubicOut }} out:slide={{ duration: 180 }}>
-          <QueueRow {item} />
+          <QueueSlot {item} first={i < 20} />
         </div>
       {/each}
     </div>

@@ -25,6 +25,7 @@
   import VideoView from "./lib/VideoView.svelte";
   import AudioView from "./lib/AudioView.svelte";
   import Welcome from "./lib/Welcome.svelte";
+  import WhatsNew from "./lib/WhatsNew.svelte";
   import { api } from "./lib/api";
   import { locale, setLanguage, t } from "./lib/i18n.svelte";
   import { isMac } from "./lib/platform";
@@ -276,6 +277,8 @@
     </div>
   </div>
 {/if}
+
+{#if app.whatsNew}<WhatsNew notes={app.whatsNew} />{/if}
 
 {#if app.dragging}
   <div class="fade-in drop-pulse pointer-events-none fixed inset-1.5 z-[70] flex items-center justify-center rounded-xl bg-[var(--bg)]/80 shadow-[inset_0_0_0_1.5px_var(--accent)] backdrop-blur-sm">

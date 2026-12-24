@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioPeaks, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo, EditStroke } from "./types";
+import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioPeaks, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo, EditStroke, ReleaseNotes } from "./types";
 
 export interface EditsBeforeBg {
   /** Clockwise degrees: 0, 90, 180, 270. */
@@ -23,6 +23,12 @@ export const api = {
   cancelAll: () => invoke<void>("cancel_all"),
   backendStatus: () => invoke<Status>("backend_status"),
   installTool: (key: string) => invoke<void>("install_tool", { key }),
+  /** Let video conversions use the graphics card. */
+  setGpu: (on: boolean) => invoke<void>("set_gpu", { on }),
+  /** The hardware video encoder that works here; the first call tries it out. */
+  gpuName: () => invoke<string | null>("gpu_name"),
+  /** Changelog of the versions after `since`; without it only the running one. */
+  whatsNew: (since?: string) => invoke<ReleaseNotes[]>("whats_new", { since }),
   /** Starts every engine once: takes a second or two. */
   toolVersions: () => invoke<Record<string, string>>("tool_versions"),
   toolDisk: () => invoke<{ key: string; size: number | null; removal: "managed" | "winget" | "brew" | "manual" }[]>("tool_disk"),

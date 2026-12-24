@@ -753,7 +753,7 @@ impl Backend for Ffmpeg {
             effective_duration(probe_duration(req.input, ctx), start, dur)
         };
         ctx.check_cancel()?;
-        let r = run_ffmpeg(&path, &args, ctx, total);
+        let r = crate::gpu::run(&path, &args, ctx, total, None);
         if r.is_err() {
             let _ = std::fs::remove_file(req.output);
         }

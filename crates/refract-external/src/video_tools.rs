@@ -2,9 +2,10 @@
 //! speed change and rotate.
 //!
 //! Every operation builds its argument vector in a pure function (unit-tested without `FFmpeg`), then runs it
-//! with progress and cancellation through [`run_ffmpeg_in`].
+//! with progress and cancellation through [`gpu::run`].
 
-use crate::ffmpeg::{parse_time, run_ffmpeg_in};
+use crate::ffmpeg::parse_time;
+use crate::gpu;
 use refract_core::{Ctx, Error, Options, Result, StepRequest, format, tools};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -215,7 +216,7 @@ pub fn clip(input: &Path, output: &Path, o: &ClipOptions, ctx: &Ctx) -> Result<(
     let top = if gif_opt { 0.9 } else { 1.0 };
     let scaled = |f: f32| ctx.progress(f * top);
     let sub = Ctx::new(&scaled, ctx.cancel_token(), ctx.scratch);
-    run_ffmpeg_in(&exe, &args, &sub, len, None)?;
+    gpu::run(&exe, &args, &sub, len, None)?;
     if gif_opt {
         ctx.check_cancel()?;
         optimize_gif(output, ctx);
@@ -257,7 +258,7 @@ pub fn mute_args(input: &Path, output: &Path) -> Vec<OsString> {
 pub fn mute(input: &Path, output: &Path, ctx: &Ctx) -> Result<()> {
     check_input(input)?;
     let exe = ffmpeg()?;
-    run_ffmpeg_in(&exe, &mute_args(input, output), ctx, duration_of(input, ctx), None)
+    gpu::run(&exe, &mute_args(input, output), ctx, duration_of(input, ctx), None)
 }
 
 /// Audio formats [`extract_audio`] writes.
@@ -294,7 +295,7 @@ pub fn audio_args(input: &Path, output: &Path) -> Result<Vec<OsString>> {
 pub fn extract_audio(input: &Path, output: &Path, ctx: &Ctx) -> Result<()> {
     check_input(input)?;
     let args = audio_args(input, output)?;
-    run_ffmpeg_in(&ffmpeg()?, &args, ctx, duration_of(input, ctx), None)
+    gpu::run(&ffmpeg()?, &args, ctx, duration_of(input, ctx), None)
 }
 
 /// `atempo` chain for a speed factor (each stage must be within 0.5..=2).
@@ -340,7 +341,7 @@ pub fn speed(input: &Path, output: &Path, factor: f64, ctx: &Ctx) -> Result<()> 
     check_input(input)?;
     let probe = probe(input, ctx.cancel_token())?;
     let args = speed_args(input, output, factor, probe.audio.is_some())?;
-    run_ffmpeg_in(&ffmpeg()?, &args, ctx, Some(probe.duration / factor), None)
+    gpu::run(&ffmpeg()?, &args, ctx, Some(probe.duration / factor), None)
 }
 
 /// `transpose` filter for a clockwise rotation of 90, 180 or 270 degrees.
@@ -368,7 +369,7 @@ pub fn rotate_args(input: &Path, output: &Path, degrees: i32) -> Result<Vec<OsSt
 pub fn rotate(input: &Path, output: &Path, degrees: i32, ctx: &Ctx) -> Result<()> {
     check_input(input)?;
     let args = rotate_args(input, output, degrees)?;
-    run_ffmpeg_in(&ffmpeg()?, &args, ctx, duration_of(input, ctx), None)
+    gpu::run(&ffmpeg()?, &args, ctx, duration_of(input, ctx), None)
 }
 
 // ───────────────────────────── subtitles ─────────────────────────────
@@ -473,7 +474,7 @@ pub fn burn_subs(input: &Path, source: &SubsSource, output: &Path, o: &SubsOptio
     let mapped = move |f: f32| ctx.progress(from + (to - from) * f);
     let sub = Ctx::new(&mapped, ctx.cancel_token(), ctx.scratch);
     let args = subs_args(input, output, &name, o);
-    run_ffmpeg_in(&exe, &args, &sub, duration_of(input, ctx), Some(&dir))?;
+    gpu::run(&exe, &args, &sub, duration_of(input, ctx), Some(&dir))?;
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
@@ -654,10 +655,10 @@ pub fn join(inputs: &[PathBuf], output: &Path, ctx: &Ctx) -> Result<JoinMode> {
     if can_copy_join(&infos) {
         let list = ctx.scratch.join("concat.txt");
         std::fs::write(&list, concat_list(inputs))?;
-        run_ffmpeg_in(&exe, &join_copy_args(&list, output), ctx, Some(total), None)?;
+        gpu::run(&exe, &join_copy_args(&list, output), ctx, Some(total), None)?;
         Ok(JoinMode::Copied)
     } else {
-        run_ffmpeg_in(&exe, &join_reencode_args(inputs, &infos, output), ctx, Some(total), None)?;
+        gpu::run(&exe, &join_reencode_args(inputs, &infos, output), ctx, Some(total), None)?;
         Ok(JoinMode::Reencoded)
     }
 }

@@ -22,6 +22,7 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 - Write for users, one short line per change: what they can do now or what works again, not which code changed. Leave out refactoring, CI and docs.
 - To release: compare `git log <last tag>..HEAD` with `[Unreleased]` and add what is missing, rename that heading to `## [x.y.z] - YYYY-MM-DD` and put an empty `## [Unreleased]` above it. If nothing changed for users, say so in one sentence.
 - Then set the version in `Cargo.toml`, `apps/desktop/package.json` and `apps/desktop/src-tauri/tauri.conf.json`, run `cargo update --offline -w`, commit as `Release vX.Y.Z` and push main (ask the owner first). The workflow creates the tag; never push one.
+- The changelog is also built into the app, which shows it after an update (`src-tauri/src/whats_new.rs`), so keep to the format: `### Group`, `- entry`, only `**bold**` and `` `code` `` inside.
 - `scripts/release-notes.sh x.y.z` prints what the release will say. The workflow uses it too and stops when the section is missing or empty.
 
 ## Updates
@@ -37,6 +38,7 @@ Local-first file toolbox: convert between formats, compress images/GIFs/video/au
 - Always write to `req.output` (the engine moves it into place). Use `ctx.scratch` for temp files. Call `ctx.progress(f)` and `ctx.check_cancel()?` in loops.
 - External processes: `refract_core::tools::find(key)` for the path, `tools::command(path)` (no console window) and `tools::run(tool, cmd, ctx.cancel_token())` (cancel + stderr tail in errors). Never invoke through a shell.
 - Options: describe with `OptionSpec` in `Backend::options`, read with `req.options.i64_or("quality", 85)` etc. Keys are kebab-case; reuse common keys: `quality` (1–100), `width`, `height`, `dpi`, `bitrate`, `sample-rate`, `channels`, `fps`, `pages`, `compression-level`.
+- Video re-encoding runs through `gpu::run` (`refract-external/src/gpu.rs`): build the arguments for libx264, it swaps in the graphics card when the user wants that and falls back on errors. Compression stays on the processor.
 - Errors: `refract_core::Error::other(e)` / `Error::tool(..)`; no panics on bad input.
 
 ## macOS

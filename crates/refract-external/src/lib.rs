@@ -9,6 +9,7 @@ use refract_core::{Availability, BackendRef, Error, Result, tools};
 use std::path::{Path, PathBuf};
 
 pub mod download;
+pub mod gpu;
 pub mod install;
 pub mod sites;
 pub mod update;
