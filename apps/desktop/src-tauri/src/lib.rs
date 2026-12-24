@@ -89,6 +89,7 @@ pub fn run() {
             edit::edit_run,
             edit::edit_bg_preview,
             edit::edit_ocr,
+            edit::edit_copy,
             pdf::pdf_info,
             pdf::pdf_langs,
             pdf::pdf_run,

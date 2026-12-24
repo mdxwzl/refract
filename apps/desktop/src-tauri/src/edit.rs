@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use image::DynamicImage;
-use refract_native_media::edit::{self, BgOptions, Edits, Rect, ResizeSpec};
+use refract_native_media::edit::{self, BgOptions, Edits, Rect, ResizeSpec, Stroke, TouchUp};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 
@@ -72,6 +72,24 @@ pub struct BgReq {
     color: Option<String>,
     #[serde(default)]
     feather: f32,
+    #[serde(default)]
+    strokes: Vec<StrokeReq>,
+}
+
+/// A brush stroke correcting the cut-out, in pixels of the full, unrotated picture.
+#[derive(Deserialize)]
+pub struct StrokeReq {
+    erase: bool,
+    #[serde(default)]
+    smart: bool,
+    radius: f32,
+    points: Vec<[f32; 2]>,
+}
+
+impl From<&StrokeReq> for Stroke {
+    fn from(s: &StrokeReq) -> Self {
+        Self { erase: s.erase, smart: s.smart, radius: s.radius, points: s.points.clone() }
+    }
 }
 
 #[derive(Deserialize)]
@@ -118,6 +136,50 @@ fn out_ext(input: &Path, bg_transparent: bool) -> String {
     }
 }
 
+impl EditRequest {
+    fn edits(&self) -> Result<Edits, String> {
+        let color = match self.remove_bg.as_ref().and_then(|b| b.color.as_deref()) {
+            Some(c) => Some(edit::parse_color(c).map_err(|e| e.to_string())?),
+            None => None,
+        };
+        Ok(Edits {
+            flip_h: self.flip_h,
+            flip_v: self.flip_v,
+            rotate: self.rotate,
+            crop: self.crop.as_ref().map(|c| Rect { x: c.x, y: c.y, w: c.w, h: c.h }),
+            resize: self.resize.as_ref().map(|r| match *r {
+                ResizeReq::Width { w } => ResizeSpec::Width(w),
+                ResizeReq::Height { h } => ResizeSpec::Height(h),
+                ResizeReq::Percent { percent } => ResizeSpec::Percent(percent),
+                ResizeReq::Fit { w, h } => ResizeSpec::Fit(w, h),
+                ResizeReq::Exact { w, h } => ResizeSpec::Exact(w, h),
+            }),
+            remove_bg: self.remove_bg.as_ref().map(|b| BgOptions { color, feather: b.feather.max(0.0) }),
+        })
+    }
+}
+
+/// The picture with every pending edit applied.
+fn render(req: &EditRequest, edits: &Edits) -> Result<DynamicImage, String> {
+    let Some(bg) = &req.remove_bg else {
+        let img = edit::open(Path::new(&req.input)).map_err(|e| e.to_string())?;
+        return edit::apply(img, edits).map_err(|e| e.to_string());
+    };
+    // the background step runs on the whole picture, as the preview did: reuse its decode and mask
+    let src = decoded(&req.input)?;
+    let (mask, feather) = cut_mask(&req.input, &src, bg.feather.max(0.0), &bg.strokes)?;
+    let edits = Edits { remove_bg: edits.remove_bg.map(|b| BgOptions { feather, ..b }), ..edits.clone() };
+    edit::apply_with_mask((*src).clone(), &edits, Some(&mask)).map_err(|e| e.to_string())
+}
+
+/// Put the picture with every pending edit on the clipboard, without writing a file.
+#[tauri::command]
+pub async fn edit_copy(req: EditRequest) -> CmdResult<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::clipboard::write_image(&render(&req, &req.edits()?)?))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Apply every pending edit (flip/rotate, crop, resize, background) and write `<name>-edited.<ext>`.
 #[tauri::command]
 pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult<EditDone> {
@@ -125,24 +187,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
     tauri::async_runtime::spawn_blocking(move || {
         let started = Instant::now();
         let input = PathBuf::from(&req.input);
-        let color = match req.remove_bg.as_ref().and_then(|b| b.color.as_deref()) {
-            Some(c) => Some(edit::parse_color(c).map_err(|e| e.to_string())?),
-            None => None,
-        };
-        let edits = Edits {
-            flip_h: req.flip_h,
-            flip_v: req.flip_v,
-            rotate: req.rotate,
-            crop: req.crop.as_ref().map(|c| Rect { x: c.x, y: c.y, w: c.w, h: c.h }),
-            resize: req.resize.as_ref().map(|r| match *r {
-                ResizeReq::Width { w } => ResizeSpec::Width(w),
-                ResizeReq::Height { h } => ResizeSpec::Height(h),
-                ResizeReq::Percent { percent } => ResizeSpec::Percent(percent),
-                ResizeReq::Fit { w, h } => ResizeSpec::Fit(w, h),
-                ResizeReq::Exact { w, h } => ResizeSpec::Exact(w, h),
-            }),
-            remove_bg: req.remove_bg.as_ref().map(|b| BgOptions { color, feather: b.feather.max(0.0) }),
-        };
+        let edits = req.edits()?;
         if edits.is_empty() {
             return Err("Nothing to apply yet".to_string());
         }
@@ -170,15 +215,7 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
             None => out.clone(),
         };
         let result = (|| {
-            let img = if edits.remove_bg.is_some() {
-                // the background step runs on the whole picture, as the preview did: reuse its decode and mask
-                let src = decoded(&req.input)?;
-                let mask = bg_mask(&req.input, &src)?;
-                edit::apply_with_mask((*src).clone(), &edits, Some(&mask)).map_err(|e| e.to_string())?
-            } else {
-                let img = edit::open(&input).map_err(|e| e.to_string())?;
-                edit::apply(img, &edits).map_err(|e| e.to_string())?
-            };
+            let img = render(&req, &edits)?;
             let (width, height) = (img.width(), img.height());
             edit::save(img, &write_to).map_err(|e| e.to_string())?;
             if write_to != out {
@@ -245,6 +282,45 @@ fn bg_mask(path: &str, src: &DynamicImage) -> Result<Arc<image::GrayImage>, Stri
     Ok(mask)
 }
 
+/// The last cut-out corrected by hand, so that a new stroke does not paint all earlier ones again.
+struct Touched {
+    path: String,
+    mtime: std::time::SystemTime,
+    feather: f32,
+    strokes: Vec<Stroke>,
+    result: TouchUp,
+}
+static TOUCHED: Mutex<Option<Touched>> = Mutex::new(None);
+
+/// The mask to cut out with, and the feather still to be applied to it: the model's mask as it is, or the one
+/// corrected with brush strokes (which has its feather already).
+fn cut_mask(
+    path: &str,
+    src: &DynamicImage,
+    feather: f32,
+    strokes: &[StrokeReq],
+) -> Result<(Arc<image::GrayImage>, f32), String> {
+    let model = bg_mask(path, src)?;
+    if strokes.is_empty() {
+        return Ok((model, feather));
+    }
+    let strokes: Vec<Stroke> = strokes.iter().map(Stroke::from).collect();
+    let mtime = std::fs::metadata(path).and_then(|m| m.modified()).map_err(|e| e.to_string())?;
+    let mut slot = TOUCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (done, mut result) = match slot.take() {
+        Some(t) if t.path == path && t.mtime == mtime && t.feather == feather && strokes.starts_with(&t.strokes) => {
+            (t.strokes.len(), t.result)
+        }
+        _ => (0, TouchUp::new(src, &model, feather)),
+    };
+    for s in &strokes[done..] {
+        result.paint(s);
+    }
+    let mask = Arc::new(result.mask().clone());
+    *slot = Some(Touched { path: path.to_string(), mtime, feather, strokes, result });
+    Ok((mask, 0.0))
+}
+
 /// Longest side of the background-removal preview.
 const BG_PREVIEW_SIDE: u32 = 640;
 
@@ -258,6 +334,7 @@ pub async fn edit_bg_preview(
     edits_before_bg: Option<EditsBeforeBg>,
     color: Option<String>,
     feather: Option<f32>,
+    strokes: Option<Vec<StrokeReq>>,
 ) -> CmdResult<String> {
     static RUNNING: Mutex<Option<refract_core::CancelToken>> = Mutex::new(None);
     let token = refract_core::CancelToken::new();
@@ -299,9 +376,9 @@ pub async fn edit_bg_preview(
         let opts = BgOptions { color, feather: feather.unwrap_or(0.0).max(0.0) };
         let out = if edits.is_empty() {
             // the whole picture: remember its mask for saving
-            let mask = bg_mask(&path, &src)?;
+            let (mask, feather) = cut_mask(&path, &src, opts.feather, &strokes.unwrap_or_default())?;
             let k = small.width() as f32 / src.width().max(1) as f32;
-            edit::apply_mask(&small, &mask, &BgOptions { feather: opts.feather * k, ..opts })
+            edit::apply_mask(&small, &mask, &BgOptions { feather: feather * k, ..opts })
         } else {
             edit::remove_background_preview(&small, &opts, BG_PREVIEW_SIDE).map_err(|e| e.to_string())?
         };

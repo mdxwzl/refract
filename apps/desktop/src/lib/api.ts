@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioPeaks, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo } from "./types";
+import type { EditDone, EditPreview, EditRequest, PdfInfo, PdfRequest, PdfDone, VideoInfo, VideoRequest, VideoDone, AudioInfo, AudioPeaks, AudioRequest, AudioDone, Meta, MetaChanges, StripOptions, StripResult, CategoryGroup, CompressEstimate, CompressPlan, DownloadExtra, DownloadKind, UrlInfo, Site, UrlCheck, AppUpdate, WatchRule, Inspected, JobSpec, RouteInfo, Status, TargetInfo, EditStroke } from "./types";
 
 export interface EditsBeforeBg {
   /** Clockwise degrees: 0, 90, 180, 270. */
@@ -83,8 +83,10 @@ export const api = {
    * Background-removal preview (max 640 px, PNG data URL). Newer calls supersede older ones: a superseded call
    * rejects with "superseded", which callers should ignore.
    */
-  edBgPreview: (path: string, editsBeforeBg?: EditsBeforeBg, color?: string | null, feather?: number) =>
-    invoke<string>("edit_bg_preview", { path, editsBeforeBg: editsBeforeBg ?? null, color: color ?? null, feather: feather ?? 0 }),
+  edBgPreview: (path: string, editsBeforeBg?: EditsBeforeBg, color?: string | null, feather?: number, strokes?: EditStroke[]) =>
+    invoke<string>("edit_bg_preview", { path, editsBeforeBg: editsBeforeBg ?? null, color: color ?? null, feather: feather ?? 0, strokes: strokes ?? null }),
+  /** Put the picture with all pending edits on the clipboard; no file is written. */
+  editCopy: (req: EditRequest) => invoke<void>("edit_copy", { req }),
   /** Text in the picture (oriented like the editor; `edits.crop` limits it to a part), via the system's OCR engine. */
   edOcr: (path: string, edits?: EditsBeforeBg) => invoke<string>("edit_ocr", { path, edits: edits ?? null }),
   /** Tells the backend (tray menu, Explorer entry) which language the UI uses. */

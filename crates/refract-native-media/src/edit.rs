@@ -55,6 +55,18 @@ pub struct BgOptions {
     pub feather: f32,
 }
 
+/// A brush stroke that corrects the cut-out by hand, in pixels of the picture as [`open`] returns it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Stroke {
+    /// Take away what is under the brush; otherwise bring it back.
+    pub erase: bool,
+    /// Only what belongs together with the picture under the brush's centre line; whatever sticks out of the brush
+    /// and is separated from it by an edge stays as it is.
+    pub smart: bool,
+    pub radius: f32,
+    pub points: Vec<[f32; 2]>,
+}
+
 /// A set of edits applied in a fixed order by [`apply`].
 #[derive(Debug, Clone, Default)]
 pub struct Edits {
@@ -272,14 +284,7 @@ pub fn model_mask(img: &DynamicImage) -> Result<GrayImage> {
 /// The feather is applied at the mask's 320 px scale, so it costs the same for a thumbnail and a 50 MP photo.
 pub fn apply_mask(img: &DynamicImage, mask: &GrayImage, opts: &BgOptions) -> DynamicImage {
     let (w, h) = (img.width().max(1), img.height().max(1));
-    let mut small = mask.clone();
-    if opts.feather > 0.0 {
-        let sigma = (opts.feather * (mask.width() + mask.height()) as f32 / (w + h) as f32).min(50.0);
-        if sigma > 0.05 {
-            small = imageops::blur(&small, sigma);
-        }
-    }
-    let mask = imageops::resize(&small, w, h, FilterType::CatmullRom);
+    let mask = imageops::resize(&feathered(mask, opts.feather, (w, h)), w, h, FilterType::CatmullRom);
     let mut rgba: RgbaImage = img.to_rgba8();
     for (p, m) in rgba.pixels_mut().zip(mask.pixels()) {
         let a = (p[3] as u32 * m[0] as u32 + 127) / 255;
@@ -292,6 +297,232 @@ pub fn apply_mask(img: &DynamicImage, mask: &GrayImage, opts: &BgOptions) -> Dyn
         };
     }
     DynamicImage::ImageRgba8(rgba)
+}
+
+/// Soften a mask of a `w`x`h` picture; the feather is in pixels of that picture.
+fn feathered(mask: &GrayImage, feather: f32, (w, h): (u32, u32)) -> GrayImage {
+    let sigma = (feather * (mask.width() + mask.height()) as f32 / (w + h).max(1) as f32).min(50.0);
+    if sigma > 0.05 { imageops::blur(mask, sigma) } else { mask.clone() }
+}
+
+/// Longest side of the mask while it is corrected by hand.
+const TOUCH_SIDE: u32 = 1536;
+
+/// A cut-out corrected with brush strokes. The mask has a fixed size that depends on the picture only, so the preview
+/// and the saved file show the same edges. More strokes can be added at any time.
+#[derive(Clone)]
+pub struct TouchUp {
+    mask: GrayImage,
+    /// slightly blurred copy at the size of the mask, for finding edges
+    pic: Arc<RgbaImage>,
+    /// mask size / picture size
+    k: f32,
+}
+
+impl TouchUp {
+    /// Start from a mask of [`model_mask`]; the feather is applied before the strokes, which stay crisp.
+    pub fn new(img: &DynamicImage, mask: &GrayImage, feather: f32) -> Self {
+        let small = if img.width().max(img.height()) > TOUCH_SIDE {
+            img.thumbnail(TOUCH_SIDE, TOUCH_SIDE).to_rgba8()
+        } else {
+            img.to_rgba8()
+        };
+        let (w, h) = small.dimensions();
+        Self {
+            mask: imageops::resize(
+                &feathered(mask, feather, (img.width(), img.height())),
+                w,
+                h,
+                FilterType::CatmullRom,
+            ),
+            pic: Arc::new(imageops::blur(&small, 0.8)),
+            k: w as f32 / img.width().max(1) as f32,
+        }
+    }
+
+    /// The corrected mask, for [`apply_mask`] without a feather.
+    pub fn mask(&self) -> &GrayImage {
+        &self.mask
+    }
+
+    /// Paint one stroke: a round brush with a slightly soft edge, dragged along the points. Going over the same spot
+    /// twice changes nothing more, so slow and fast strokes look the same.
+    pub fn paint(&mut self, s: &Stroke) {
+        let Some(area) = BrushArea::new(s, self.k, self.mask.dimensions()) else { return };
+        let part = s.smart.then(|| self.same_object(&area, s.erase));
+        for y in 0..area.h {
+            for x in 0..area.w {
+                let i = y * area.w + x;
+                let mut cover = area.cover(i);
+                if let Some(p) = &part {
+                    cover *= p[i];
+                }
+                if cover > 0.0 {
+                    let v = &mut self.mask.get_pixel_mut((area.x0 + x) as u32, (area.y0 + y) as u32)[0];
+                    let full = (cover * 255.0).round() as u8;
+                    *v = if s.erase { (*v).min(255 - full) } else { (*v).max(full) };
+                }
+            }
+        }
+    }
+
+    /// Which pixels under the brush (0..1) go with what its centre line touches. Two regions grow over the picture:
+    /// one from the centre line, one from the pixels just outside the brush that must stay as they are. A pixel closer
+    /// in colour to where the second one started lies on the other side of an edge.
+    fn same_object(&self, area: &BrushArea, erase: bool) -> Vec<f32> {
+        // a colour difference that is no edge yet
+        const SAME: u32 = 12 * COST_UNIT;
+        let colour = |i: usize| self.pic.get_pixel((area.x0 + i % area.w) as u32, (area.y0 + i / area.w) as u32).0;
+        let stays = |i: usize| {
+            let m = self.mask.get_pixel((area.x0 + i % area.w) as u32, (area.y0 + i / area.w) as u32)[0];
+            colour(i)[3] > 127 && (m > 127) == erase
+        };
+        let cells = 0..area.w * area.h;
+        let core: Vec<usize> = cells.clone().filter(|&i| area.dist[i] <= (area.r * 0.3).max(0.75)).collect();
+        let ring: Vec<usize> = cells
+            .clone()
+            .filter(|&i| area.dist[i] > area.reach && area.dist[i] <= area.reach + 2.5 && stays(i))
+            .collect();
+        if core.is_empty() || ring.is_empty() {
+            return vec![1.0; area.w * area.h];
+        }
+        let from_core = area.grow(&core, &colour);
+        let from_ring = area.grow(&ring, &colour);
+        let goes: Vec<bool> = cells.map(|i| from_core[i] <= SAME || from_core[i] <= from_ring[i]).collect();
+        // The soft rim of the object is neither its colour nor the other side's: what would stay as a hairline goes too.
+        let solid: Vec<bool> = goes.iter().enumerate().map(|(i, &g)| !g && stays(i)).collect();
+        let part: Vec<f32> = area.opened(&solid).iter().map(|&keep| if keep { 0.0 } else { 1.0 }).collect();
+        area.smooth(&part)
+    }
+}
+
+/// Fixed-point scale of the way costs in [`BrushArea::grow`].
+const COST_UNIT: u32 = 16;
+
+/// The part of the mask a stroke can touch, with the distance of every pixel to the brush's centre line.
+struct BrushArea {
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+    r: f32,
+    soft: f32,
+    /// distance at which the brush ends completely
+    reach: f32,
+    dist: Vec<f32>,
+}
+
+impl BrushArea {
+    fn new(s: &Stroke, k: f32, (mw, mh): (u32, u32)) -> Option<Self> {
+        let r = s.radius * k;
+        if !r.is_finite() || r <= 0.0 {
+            return None;
+        }
+        let r = r.max(0.5);
+        let soft = (r * 0.12).clamp(1.0, 12.0);
+        let reach = r + soft / 2.0;
+        let pts: Vec<[f32; 2]> =
+            s.points.iter().map(|p| [p[0] * k, p[1] * k]).filter(|p| p[0].is_finite() && p[1].is_finite()).collect();
+        let first = *pts.first()?;
+        let (mut lo, mut hi) = (first, first);
+        for p in &pts {
+            lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+            hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        }
+        // the ring around the brush belongs to the area; the casts clamp to 0
+        let pad = reach + 3.0;
+        let (x0, y0) = ((lo[0] - pad).floor() as usize, (lo[1] - pad).floor() as usize);
+        let x1 = ((hi[0] + pad).ceil() as usize).min(mw as usize);
+        let y1 = ((hi[1] + pad).ceil() as usize).min(mh as usize);
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let (w, h) = (x1 - x0, y1 - y0);
+        let mut dist = vec![f32::MAX; w * h];
+        for i in 0..pts.len() {
+            if i == 0 && pts.len() > 1 {
+                continue;
+            }
+            let (a, b) = (pts[i.saturating_sub(1)], pts[i]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let len2 = dx * dx + dy * dy;
+            let near = |v: f32, o: usize, n: usize| (v.max(0.0) as usize).saturating_sub(o).min(n);
+            for y in near(a[1].min(b[1]) - pad, y0, h)..near(a[1].max(b[1]) + pad + 1.0, y0, h) {
+                for x in near(a[0].min(b[0]) - pad, x0, w)..near(a[0].max(b[0]) + pad + 1.0, x0, w) {
+                    let (px, py) = ((x0 + x) as f32 + 0.5 - a[0], (y0 + y) as f32 + 0.5 - a[1]);
+                    let t = if len2 > 0.0 { ((px * dx + py * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
+                    let d = &mut dist[y * w + x];
+                    *d = d.min((px - t * dx).hypot(py - t * dy));
+                }
+            }
+        }
+        Some(Self { x0, y0, w, h, r, soft, reach, dist })
+    }
+
+    /// How much of the brush lies on a pixel, 0..1.
+    fn cover(&self, i: usize) -> f32 {
+        ((self.reach - self.dist[i]) / self.soft).clamp(0.0, 1.0)
+    }
+
+    fn neighbours(&self, i: usize) -> impl Iterator<Item = usize> + use<> {
+        let (w, h) = (self.w, self.h);
+        let (x, y) = (i % w, i / w);
+        (y.saturating_sub(1)..(y + 2).min(h))
+            .flat_map(move |ny| (x.saturating_sub(1)..(x + 2).min(w)).map(move |nx| ny * w + nx))
+            .filter(move |&n| n != i)
+    }
+
+    /// Reach every pixel under the brush from `seeds`. The cost is the largest colour difference on the way to the seed
+    /// it started from (not to the pixel before: soft edges would let it slip across in small steps), plus a little
+    /// for the distance.
+    fn grow(&self, seeds: &[usize], colour: &impl Fn(usize) -> [u8; 4]) -> Vec<u32> {
+        use std::cmp::Reverse;
+        let mut cost = vec![u32::MAX; self.w * self.h];
+        let mut start = vec![[0u8; 4]; self.w * self.h];
+        let mut open = std::collections::BinaryHeap::new();
+        for &i in seeds {
+            cost[i] = 0;
+            start[i] = colour(i);
+            open.push(Reverse((0u32, i)));
+        }
+        while let Some(Reverse((c, i))) = open.pop() {
+            if c > cost[i] {
+                continue;
+            }
+            let a = start[i];
+            for n in self.neighbours(i) {
+                if self.dist[n] > self.reach + 2.5 {
+                    continue;
+                }
+                let b = colour(n);
+                let d = (0..3).map(|k| (a[k] as f32 - b[k] as f32).powi(2)).sum::<f32>().sqrt();
+                let next = c.max((d * COST_UNIT as f32) as u32) + 1;
+                if next < cost[n] {
+                    cost[n] = next;
+                    start[n] = a;
+                    open.push(Reverse((next, n)));
+                }
+            }
+        }
+        cost
+    }
+
+    /// Drop everything thinner than 5 pixels (erode, then grow back). The border of the area does not count as thin.
+    fn opened(&self, v: &[bool]) -> Vec<bool> {
+        let erode = |v: &[bool]| (0..v.len()).map(|i| v[i] && self.neighbours(i).all(|n| v[n])).collect::<Vec<_>>();
+        let grow = |v: &[bool]| (0..v.len()).map(|i| v[i] || self.neighbours(i).any(|n| v[n])).collect::<Vec<_>>();
+        grow(&grow(&erode(&erode(v))))
+    }
+
+    /// 3x3 average, so the edge found does not look like stairs.
+    fn smooth(&self, v: &[f32]) -> Vec<f32> {
+        (0..v.len())
+            .map(|i| {
+                let (sum, n) = self.neighbours(i).fold((v[i], 1.0), |(s, n), j| (s + v[j], n + 1.0));
+                sum / n
+            })
+            .collect()
+    }
 }
 
 /// Remove the background: transparent (PNG/WebP) or filled with a colour.
@@ -450,6 +681,100 @@ mod tests {
         // 40x20 -> rotated 20x40 -> cropped 10x20 -> halved 5x10
         assert_eq!(apply(img(40, 20), &e).unwrap().dimensions_pair(), (5, 10));
         assert!(Edits::default().is_empty());
+    }
+
+    fn alpha_at(t: &TouchUp, x: u32, y: u32) -> u8 {
+        t.mask().get_pixel(x, y)[0]
+    }
+
+    #[test]
+    fn strokes_erase_and_restore() {
+        let i = img(100, 60);
+        let full = GrayImage::from_pixel(32, 32, Luma([255]));
+        let erase = Stroke { erase: true, smart: false, radius: 8.0, points: vec![[20.0, 30.0], [80.0, 30.0]] };
+        let mut t = TouchUp::new(&i, &full, 0.0);
+        t.paint(&erase);
+        t.paint(&Stroke { erase: false, smart: false, radius: 5.0, points: vec![[50.0, 30.0]] });
+        assert_eq!(alpha_at(&t, 30, 30), 0, "erased along the line");
+        assert_eq!(alpha_at(&t, 50, 30), 255, "brought back");
+        assert_eq!(alpha_at(&t, 30, 50), 255, "outside the brush");
+        // applied before rotating
+        let e = Edits { rotate: 90, remove_bg: Some(BgOptions::default()), ..Default::default() };
+        let out = apply_with_mask(i.clone(), &e, Some(t.mask())).unwrap().to_rgba8();
+        assert_eq!((out.width(), out.height()), (60, 100));
+        assert_eq!(out.get_pixel(29, 30)[3], 0);
+        // off the picture, empty or broken strokes are harmless
+        for smart in [false, true] {
+            t.paint(&Stroke {
+                erase: true,
+                smart,
+                radius: 5.0,
+                points: vec![[-900.0, -900.0], [f32::NAN, 1.0], [9e9, 9e9]],
+            });
+            t.paint(&Stroke { erase: true, smart, radius: f32::INFINITY, points: vec![[1.0, 1.0]] });
+            t.paint(&Stroke { erase: true, smart, radius: 5.0, points: vec![[-50.0, -50.0]] });
+            t.paint(&Stroke { erase: true, smart, radius: 5.0, points: vec![] });
+        }
+    }
+
+    #[test]
+    fn smart_strokes_stop_at_edges() {
+        // a dark shirt on the left, an orange pan on the right, some noise on both; the edge is at x = 100
+        let i = DynamicImage::ImageRgba8(RgbaImage::from_fn(200, 100, |x, y| {
+            let n = ((x * 7 + y * 13) % 5) as u8;
+            if x < 100 { Rgba([30 + n, 30, 36 + n, 255]) } else { Rgba([200 - n, 130 + n, 60, 255]) }
+        }));
+        let full = GrayImage::from_pixel(32, 32, Luma([255]));
+        // the brush covers x 85..125 and with it a good bit of shirt
+        let stroke = |erase, smart| Stroke { erase, smart, radius: 20.0, points: vec![[108.0, 30.0], [108.0, 70.0]] };
+        let mut t = TouchUp::new(&i, &full, 0.0);
+        t.paint(&stroke(true, true));
+        assert_eq!(alpha_at(&t, 95, 50), 255, "the shirt stays");
+        assert_eq!(alpha_at(&t, 104, 50), 0, "the pan goes up to the edge");
+        assert_eq!(alpha_at(&t, 122, 50), 0, "and as far as the brush reaches");
+        assert_eq!(alpha_at(&t, 140, 50), 255);
+        let mut plain = TouchUp::new(&i, &full, 0.0);
+        plain.paint(&stroke(true, false));
+        assert_eq!(alpha_at(&plain, 95, 50), 0, "without edges everything under the brush goes");
+        // a dark pan in front of a dark shirt: a faint edge counts too
+        let dark = DynamicImage::ImageRgba8(RgbaImage::from_fn(200, 100, |x, _| {
+            if x < 100 { Rgba([30, 30, 36, 255]) } else { Rgba([60, 55, 50, 255]) }
+        }));
+        let mut t = TouchUp::new(&dark, &full, 0.0);
+        t.paint(&stroke(true, true));
+        assert_eq!((alpha_at(&t, 95, 50), alpha_at(&t, 122, 50)), (255, 0));
+        // bringing back works the same way round
+        let mut t = TouchUp::new(&i, &GrayImage::from_pixel(32, 32, Luma([0])), 0.0);
+        t.paint(&stroke(false, true));
+        assert_eq!((alpha_at(&t, 95, 50), alpha_at(&t, 108, 50)), (0, 255));
+    }
+
+    #[test]
+    fn smart_strokes_do_not_leak_along_soft_edges() {
+        // a dark pan (an ellipse with a soft rim) in front of a dark shirt; where the rim runs flat, its colour changes
+        // in tiny steps from pan to shirt
+        let i = DynamicImage::ImageRgba8(RgbaImage::from_fn(400, 200, |x, y| {
+            let d = ((x as f32 - 250.0) / 150.0).hypot((y as f32 - 100.0) / 50.0);
+            let pan = ((1.0 - d) * 30.0 + 0.5).clamp(0.0, 1.0);
+            let mix = |a: f32, b: f32| (a + (b - a) * pan).round() as u8;
+            Rgba([mix(30.0, 60.0), mix(30.0, 55.0), mix(36.0, 50.0), 255])
+        }));
+        let mut t = TouchUp::new(&i, &GrayImage::from_pixel(32, 32, Luma([255])), 0.0);
+        t.paint(&Stroke { erase: true, smart: true, radius: 80.0, points: vec![[200.0, 100.0], [300.0, 100.0]] });
+        assert_eq!(alpha_at(&t, 250, 100), 0);
+        assert_eq!(alpha_at(&t, 200, 135), 0, "the pan up to its rim");
+        assert_eq!(alpha_at(&t, 200, 160), 255, "the shirt below it");
+        assert_eq!(alpha_at(&t, 250, 170), 255);
+        // the same pan with nothing behind it: no hairline is left along the rim
+        let inside =
+            |x: u32, y: u32, r: f32| ((x as f32 - 250.0) / (150.0 + r)).hypot((y as f32 - 100.0) / (50.0 + r)) < 1.0;
+        let i = DynamicImage::ImageRgba8(RgbaImage::from_fn(400, 200, |x, y| {
+            if inside(x, y, 0.0) { Rgba([60, 55, 50, 255]) } else { Rgba([120, 160, 185, 255]) }
+        }));
+        let cut = GrayImage::from_fn(400, 200, |x, y| Luma([if inside(x, y, 2.0) { 255 } else { 0 }]));
+        let mut t = TouchUp::new(&i, &cut, 0.0);
+        t.paint(&Stroke { erase: true, smart: true, radius: 80.0, points: vec![[200.0, 100.0], [300.0, 100.0]] });
+        assert!((160..340).all(|x| (30..170).all(|y| alpha_at(&t, x, y) < 8)));
     }
 
     #[test]

@@ -367,6 +367,14 @@ export type EditResize =
   | { mode: "height"; h: number }
   | { mode: "percent"; percent: number }
   | { mode: "fit" | "exact"; w: number; h: number };
+/** a brush stroke correcting the cut-out, in pixels of the full, unrotated picture */
+export interface EditStroke {
+  erase: boolean;
+  /** stop at edges: only what belongs to the picture under the centre of the brush */
+  smart: boolean;
+  radius: number;
+  points: [number, number][];
+}
 export interface EditRequest {
   input: string;
   rotate: number;
@@ -374,7 +382,7 @@ export interface EditRequest {
   flipV: boolean;
   crop?: { x: number; y: number; w: number; h: number };
   resize?: EditResize;
-  removeBg?: { color?: string; feather: number };
+  removeBg?: { color?: string; feather: number; strokes?: EditStroke[] };
   outputDir?: string;
   overwrite?: boolean;
   /** write exactly here, replacing what is there (Save / Save as) */

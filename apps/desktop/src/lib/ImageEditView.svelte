@@ -1,6 +1,6 @@
 <script lang="ts">
   import { friendlyError } from "./errors";
-  import { ChevronDown, Copy, Crop, Download, FlipHorizontal2, FlipVertical2, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, ScanText, Sparkles, SquareDashed, X } from "@lucide/svelte";
+  import { Brush, ChevronDown, Copy, Crop, Download, Eraser, FlipHorizontal2, FlipVertical2, LoaderCircle, Lock, LockOpen, RotateCcw, RotateCw, Save, ScanText, Sparkles, SquareDashed, Undo2, X } from "@lucide/svelte";
   import { save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { api } from "./api";
   import { t } from "./i18n.svelte";
@@ -8,11 +8,15 @@
   import OutputLoc from "./OutputLoc.svelte";
   import RunStatus from "./RunStatus.svelte";
   import ToolLayout from "./ToolLayout.svelte";
+  import { keys } from "./platform";
   import { app } from "./store.svelte";
-  import type { EditRequest, EditPreview, EditResize } from "./types";
+  import type { EditRequest, EditPreview, EditResize, EditStroke } from "./types";
   import { basename, formatBytes } from "./util";
 
   const path = $derived(app.editFor ?? "");
+
+  /** saving */
+  let busy = $state(false);
 
   // ---- the image
   let preview = $state<EditPreview | null>(null);
@@ -99,8 +103,10 @@
 
   function geometryChanged() {
     crop = null;
+    painted = [];
   }
   function startCrop(id: string) {
+    brush = "off";
     aspect = id;
     const r = ASPECTS.find((a) => a.id === id)?.r ?? null;
     let w = dispW * 0.8;
@@ -240,26 +246,32 @@
   let bgLoading = $state(false);
   let bgErr = $state("");
   const bgShow = $derived(bgOn && modelReady && !!bgImg && bgKey === path);
+  let sentStrokes: EditStroke[] = [];
   $effect(() => {
     const color = bgFill === "transparent" ? null : bgFill === "white" ? "#ffffff" : bgColor;
     if (!bgOn || !modelReady || !path || !preview || (color && !/^#[0-9a-f]{6}$/i.test(color))) {
       bgImg = null;
       bgLoading = false;
+      painted = [];
       bgErr = "";
       return;
     }
     const p = path;
     const f = feather;
+    const st = strokes;
+    const wait = st === sentStrokes ? 250 : 0; // a finished stroke shows at once, sliders settle first
+    sentStrokes = st;
     bgLoading = true;
     bgErr = "";
     let stale = false;
     const timer = setTimeout(() => {
       api
-        .edBgPreview(p, undefined, color, f)
+        .edBgPreview(p, undefined, color, f, st)
         .then((url) => {
           if (stale) return;
           bgImg = url;
           bgKey = p;
+          painted = [];
           bgLoading = false;
         })
         .catch((e) => {
@@ -267,13 +279,69 @@
           if (stale || /superseded/i.test(m)) return;
           bgErr = m;
           bgLoading = false;
+          painted = [];
         });
-    }, 250);
+    }, wait);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
   });
+
+  // ---- brush: take parts out of the cut-out or bring them back. Strokes are kept in pixels of the picture on disk, so
+  // they stay in place when it is rotated, mirrored or cropped; `painted` shows them until the new preview is there.
+  type Painted = { erase: boolean; smart: boolean; size: number; pts: { x: number; y: number }[] };
+  let brush = $state<"off" | "erase" | "restore">("off");
+  let brushSize = $state(40);
+  let brushSmart = $state(true);
+  let strokes = $state.raw<EditStroke[]>([]);
+  let painted = $state.raw<Painted[]>([]);
+  let stroke = $state.raw<Painted | null>(null);
+  let brushAt = $state.raw<{ x: number; y: number } | null>(null);
+  const brushOn = $derived(brush !== "off" && bgShow && !busy);
+  function pickBrush(b: "erase" | "restore") {
+    brush = brush === b ? "off" : b;
+    ocrPick = false;
+    ocrSel = null;
+  }
+  /** a point of the preview in pixels of the picture as it is on disk */
+  function toSource(p: { x: number; y: number }): [number, number] {
+    const [u, v] = [p.x / dispW, p.y / dispH];
+    let [x, y] = rot === 90 ? [v, 1 - u] : rot === 180 ? [1 - u, 1 - v] : rot === 270 ? [1 - v, u] : [u, v];
+    if (mirror) x = 1 - x;
+    return [x * preview!.width, y * preview!.height];
+  }
+  function brushDown(e: PointerEvent) {
+    if (e.button !== 0 || !brushOn) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    stroke = { erase: brush === "erase", smart: brushSmart, size: brushSize, pts: [pt(e, false)] };
+  }
+  function brushMove(e: PointerEvent) {
+    const p = pt(e, false);
+    brushAt = p;
+    if (!stroke) return;
+    const last = stroke.pts[stroke.pts.length - 1];
+    if (Math.hypot(p.x - last.x, p.y - last.y) >= Math.max(1, stroke.size * 0.06)) stroke = { ...stroke, pts: [...stroke.pts, p] };
+  }
+  function brushUp() {
+    if (!stroke) return;
+    const s = stroke;
+    stroke = null;
+    painted = [...painted, s];
+    strokes = [...strokes, { erase: s.erase, smart: s.smart, radius: (s.size / 2) * (tw / dispW), points: s.pts.map(toSource) }];
+  }
+  function undoStroke() {
+    if (busy || stroke || !strokes.length) return;
+    strokes = strokes.slice(0, -1);
+    painted = painted.slice(0, -1);
+  }
+  function onUndoKey(e: KeyboardEvent) {
+    if (brush === "off" || !strokes.length || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+    if (e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && e.target.type !== "range")) return;
+    e.preventDefault();
+    undoStroke();
+  }
 
   // ---- text recognition: the whole picture, or a frame drawn over it
   let ocrBusy = $state(false);
@@ -330,7 +398,6 @@
   }
 
   // ---- save: the edits are unsaved changes to the file; Save writes them into it, Save as into a new file
-  let busy = $state(false);
   let done = $state<{ output: string; width: number; height: number; bytes: number } | null>(null);
   let menuOpen = $state(false);
   const pending = $derived(rot !== 0 || mirror || !!crop || !!resizeReq || bgOn);
@@ -360,8 +427,37 @@
     resizeMode = "off";
     bgOn = false;
     bgFill = "transparent";
+    brush = "off";
+    strokes = [];
+    painted = [];
+    stroke = null;
     ocrPick = false;
     ocrSel = null;
+  }
+
+  const pendingEdits = (): EditRequest => ({
+    input: path,
+    rotate: rot,
+    flipH: mirror,
+    flipV: false,
+    crop: cropPx ?? undefined,
+    resize: resizeReq,
+    removeBg: bgOn ? { color: bgFill === "transparent" ? undefined : bgFill === "white" ? "#ffffff" : bgColor, feather, strokes } : undefined,
+  });
+
+  /** the picture as it looks now goes to the clipboard, the file stays as it is */
+  let copying = $state(false);
+  async function copyImage() {
+    if (busy || copying || !preview || (bgOn && !modelReady)) return;
+    copying = true;
+    try {
+      await api.editCopy(pendingEdits());
+      app.toast("success", t("image.copied"));
+    } catch (e) {
+      app.toast("error", friendlyError(String(e)));
+    } finally {
+      copying = false;
+    }
   }
 
   async function save(as = false) {
@@ -381,16 +477,7 @@
     }
     busy = true;
     done = null;
-    const req: EditRequest = {
-      input: path,
-      rotate: rot,
-      flipH: mirror,
-      flipV: false,
-      crop: cropPx ?? undefined,
-      resize: resizeReq,
-      removeBg: bgOn ? { color: bgFill === "transparent" ? undefined : bgFill === "white" ? "#ffffff" : bgColor, feather } : undefined,
-      output: target,
-    };
+    const req: EditRequest = { ...pendingEdits(), output: target };
     try {
       const r = await api.editRun(req);
       app.addHistory({ kind: "convert", name: basename(path), outputs: [r.output], to: r.output.split(".").pop()?.toLowerCase() ?? outExt, bytes: r.bytes });
@@ -409,10 +496,13 @@
   $effect(() => {
     wide = bodyW >= 560;
   });
+  const imgStyle = $derived(
+    `width:${imgW}px;height:${imgH}px;left:${(dispW - imgW) / 2}px;top:${(dispH - imgH) / 2}px;transform:rotate(${rot}deg) scaleX(${mirror ? -1 : 1});transform-origin:center;transition:transform 160ms ease`,
+  );
   const checker = "background-color:#2a2f3a;background-image:conic-gradient(#343a47 25%,transparent 0 50%,#343a47 0 75%,transparent 0);background-size:14px 14px";
 </script>
 
-<svelte:window bind:innerHeight={innerH} />
+<svelte:window bind:innerHeight={innerH} onkeydown={onUndoKey} />
 
 {#if !path}
   <ToolLayout><FilePick tool="image" /></ToolLayout>
@@ -428,6 +518,9 @@
       {#if pending}
         <button onclick={() => resetAll()} disabled={busy} class="chip shrink-0">{t("common.reset")}</button>
       {/if}
+      <button onclick={copyImage} disabled={busy || copying || !preview || (bgOn && !modelReady)} class="chip shrink-0" title={t("image.copy_hint")} aria-label={t("image.copy_hint")}>
+        {#if copying}<LoaderCircle size={13} class="animate-spin" />{:else}<Copy size={13} />{/if}<span class="hidden sm:inline">{t("image.copy")}</span>
+      </button>
       <div class="relative flex shrink-0">
         <button onclick={() => save()} disabled={busy || !pending || (bgOn && !modelReady)} class="btn-primary !rounded-r-none" title={saveTarget === path ? t("image.save_over", { name: basename(path) }) : t("image.saves_as", { name: basename(saveTarget) })}>
           {#if busy}<LoaderCircle size={14} class="animate-spin" />{bgOn ? t("image.removing") : t("image.saving")}{:else}<Save size={14} />{t("common.save")}{/if}
@@ -453,12 +546,16 @@
     <div class="card p-1.5">
       <div bind:clientWidth={frameW} class="flex items-center justify-center" style="height:{BH}px;{checker};border-radius:8px">
         <div bind:this={wrapEl} class="relative select-none overflow-hidden" style="width:{dispW}px;height:{dispH}px;touch-action:none">
+          {#if brushOn && brush === "restore"}
+            <!-- what was cut away, faintly, to see where to paint -->
+            <img src={preview.dataUrl} alt="" draggable="false" class="pointer-events-none absolute max-w-none" style="{imgStyle};opacity:.35" />
+          {/if}
           <img
             src={bgShow ? bgImg : preview.dataUrl}
             alt={t("image.preview")}
             draggable="false"
             class="pointer-events-none absolute max-w-none"
-            style="width:{imgW}px;height:{imgH}px;left:{(dispW - imgW) / 2}px;top:{(dispH - imgH) / 2}px;transform:rotate({rot}deg) scaleX({mirror ? -1 : 1});transform-origin:center;transition:transform 160ms ease"
+            style={imgStyle}
           />
           {#if crop}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -491,6 +588,22 @@
             <div class="absolute inset-0 z-10" style="cursor:crosshair;touch-action:none;{ocrPick && !ocrSel ? 'background:rgb(0 0 0 / .25)' : ''}" onpointerdown={ocrDown} onpointermove={ocrMove} onpointerup={ocrUp} onpointercancel={ocrUp}>
               {#if ocrSel}
                 <div class="pointer-events-none absolute" style="left:{ocrSel.x}px;top:{ocrSel.y}px;width:{ocrSel.w}px;height:{ocrSel.h}px;box-shadow:0 0 0 999px rgb(0 0 0 / .45);outline:1.5px dashed var(--accent);border-radius:2px"></div>
+              {/if}
+            </div>
+          {/if}
+          {#if brushOn}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div class="absolute inset-0 z-10" style="cursor:none;touch-action:none" onpointerdown={brushDown} onpointermove={brushMove} onpointerup={brushUp} onpointercancel={brushUp} onpointerleave={() => (brushAt = null)}>
+              <svg class="pointer-events-none absolute inset-0" width={dispW} height={dispH} fill="none" stroke-linecap="round" stroke-linejoin="round">
+                {#each stroke ? [...painted, stroke] : painted as s, i (i)}
+                  <path d="M{s.pts[0].x} {s.pts[0].y}{s.pts.map((p) => `L${p.x} ${p.y}`).join('')}" stroke={s.erase ? "#ff4d5e" : "#3ddc84"} stroke-width={s.size} opacity="0.45" />
+                {/each}
+              </svg>
+              {#if brushAt}
+                <div class="pointer-events-none absolute rounded-full" style="left:{brushAt.x - brushSize / 2}px;top:{brushAt.y - brushSize / 2}px;width:{brushSize}px;height:{brushSize}px;border:1.5px solid #fff;box-shadow:0 0 0 1px rgb(0 0 0 / .55), inset 0 0 0 1px rgb(0 0 0 / .35)"></div>
+                {#if brushSmart && brushSize >= 12}
+                  <div class="pointer-events-none absolute rounded-full" style="left:{brushAt.x - 2}px;top:{brushAt.y - 2}px;width:4px;height:4px;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0 / .55)"></div>
+                {/if}
               {/if}
             </div>
           {/if}
@@ -544,6 +657,32 @@
             <div class="mb-1 flex items-center justify-between text-[12px]"><span class="font-medium">{t("image.soft_edge")}</span><span class="badge-val">{feather === 0 ? t("common.off") : `${feather} px`}</span></div>
             <input type="range" min="0" max="8" step="0.5" bind:value={feather} class="slider" style="--pct:{(feather / 8) * 100}%; --safe:100%" aria-label={t("image.soft_edge_aria")} disabled={busy} />
           </div>
+          {#if bgShow}
+            <div>
+              <div class="mb-1 flex h-6 items-center justify-between text-[12px]">
+                <span class="font-medium">{t("image.brush")}</span>
+                {#if strokes.length}<button onclick={undoStroke} disabled={busy} class="ico-btn !size-6" title="{t('image.brush_undo')} ({keys('Ctrl+Z')})" aria-label={t("image.brush_undo")}><Undo2 size={13} /></button>{/if}
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick={() => pickBrush("erase")} disabled={busy} aria-pressed={brush === "erase"} class="chip flex-1 justify-center {brush === 'erase' ? 'is-set' : ''}"><Eraser size={13} />{t("image.brush_erase")}</button>
+                <button onclick={() => pickBrush("restore")} disabled={busy} aria-pressed={brush === "restore"} class="chip flex-1 justify-center {brush === 'restore' ? 'is-set' : ''}"><Brush size={13} />{t("image.brush_restore")}</button>
+              </div>
+            </div>
+            {#if brush !== "off"}
+              <div>
+                <div class="mb-1 flex items-center justify-between text-[12px]"><span class="font-medium">{t("image.brush_size")}</span><span class="badge-val">{brushSize} px</span></div>
+                <input type="range" min="4" max="160" step="2" bind:value={brushSize} class="slider" style="--pct:{((brushSize - 4) / 156) * 100}%; --safe:100%" aria-label={t("image.brush_size")} disabled={busy} />
+                <p class="mt-1 text-[10.5px] text-muted">{t(brush === "erase" ? "image.brush_hint_erase" : "image.brush_hint_restore")}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="text-[12px] font-medium">{t("image.brush_edges")}</div>
+                  <p class="text-[10.5px] text-muted">{t("image.brush_edges_sub")}</p>
+                </div>
+                <button role="switch" aria-checked={brushSmart} aria-label={t("image.brush_edges")} onclick={() => (brushSmart = !brushSmart)} disabled={busy} class="switch shrink-0"><span></span></button>
+              </div>
+            {/if}
+          {/if}
           {#if bgErr}<p class="text-[10.5px] text-danger">{friendlyError(bgErr)}</p>{/if}
           {#if saveTarget !== path}<p class="text-[10.5px] text-muted">{t("image.bg_format", { format: outExt.toUpperCase() })}</p>{/if}
         {/if}
@@ -605,7 +744,7 @@
       <div class="card space-y-2 px-3 py-2.5">
         <div class="flex flex-wrap items-center gap-1.5">
           <button onclick={() => runOcr(null)} disabled={busy || ocrBusy} class="chip !h-6 !gap-1 !px-2.5 !text-[11px]"><ScanText size={12} />{t("image.ocr_all")}</button>
-          <button onclick={() => { ocrPick = !ocrPick; ocrSel = null; }} disabled={busy || ocrBusy} class="chip !h-6 !gap-1 !px-2.5 !text-[11px] {ocrPick ? 'is-set' : ''}" aria-pressed={ocrPick}><SquareDashed size={12} />{t("image.ocr_area")}</button>
+          <button onclick={() => { ocrPick = !ocrPick; ocrSel = null; brush = "off"; }} disabled={busy || ocrBusy} class="chip !h-6 !gap-1 !px-2.5 !text-[11px] {ocrPick ? 'is-set' : ''}" aria-pressed={ocrPick}><SquareDashed size={12} />{t("image.ocr_area")}</button>
         </div>
         {#if ocrPick}<p class="text-[10.5px] text-muted">{t("image.ocr_area_hint")}</p>{/if}
         {#if ocrText !== null}
