@@ -24,6 +24,9 @@
   let loadedFor = $state("");
   let reloads = $state(0);
   $effect(() => {
+    if (path) return () => void api.editClose().catch(() => {});
+  });
+  $effect(() => {
     const p = path;
     const n = reloads;
     if (!p || `${p}|${n}` === loadedFor) return;

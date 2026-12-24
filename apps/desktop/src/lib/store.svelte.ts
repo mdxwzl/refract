@@ -343,7 +343,7 @@ class AppStore {
         this.byId.set(it.id, it);
         added++;
         if (f.format?.category === "image") {
-          api.thumbnail(f.path).then((t) => (it.thumb = t ? `data:image/png;base64,${t}` : null)).catch(() => {});
+          this.loadThumb(it);
         }
       }
       if (!added && found.length) this.toast("info", t("toast.already_queued"));
@@ -356,6 +356,22 @@ class AppStore {
       this.adding = false;
     }
     return result;
+  }
+  /** Thumbnails decode the whole picture, so only a few at a time: a folder of photos would fill the memory. */
+  private thumbQueue: QueueItem[] = [];
+  private thumbsRunning = 0;
+  private loadThumb(it: QueueItem) {
+    this.thumbQueue.push(it);
+    if (this.thumbsRunning < 4) void this.thumbWorker();
+  }
+  private async thumbWorker() {
+    this.thumbsRunning++;
+    for (let it = this.thumbQueue.shift(); it; it = this.thumbQueue.shift()) {
+      if (!this.byId.has(it.id)) continue; // removed from the queue meanwhile
+      const png = await api.thumbnail(it.path).catch(() => null);
+      it.thumb = png ? `data:image/png;base64,${png}` : null;
+    }
+    this.thumbsRunning--;
   }
   async browseFiles(opts: { compress?: boolean } = {}) {
     const r = await openDialog({ multiple: true, title: opts.compress ? t("compress.choose_files") : t("toast.dialog_add") });
@@ -949,6 +965,19 @@ class AppStore {
       this.status = await api.backendStatus();
     } catch (e) {
       this.toast("error", String(e));
+    }
+  }
+  /** Versions of the engines, for Settings. Asking starts every engine, so only once and again after a change. */
+  toolVersions = $state<Record<string, string>>({});
+  private versionsAt = -1;
+  async loadToolVersions() {
+    const at = this.toolsVersion;
+    if (this.versionsAt === at) return;
+    this.versionsAt = at;
+    try {
+      this.toolVersions = await api.toolVersions();
+    } catch {
+      this.versionsAt = -1;
     }
   }
   /** Queue an install; installs run one at a time (winget and Homebrew don't like parallel runs). */

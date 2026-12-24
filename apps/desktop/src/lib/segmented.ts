@@ -69,9 +69,4 @@ export function initSegmented() {
   mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["aria-pressed", "disabled"] });
   scan(document.body);
   document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>(".seg").forEach(queue));
-
-  // pause the slow brand animations while the window is hidden
-  const vis = () => document.documentElement.classList.toggle("is-hidden", document.hidden);
-  document.addEventListener("visibilitychange", vis);
-  vis();
 }

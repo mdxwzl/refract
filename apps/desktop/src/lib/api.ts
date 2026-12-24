@@ -23,6 +23,8 @@ export const api = {
   cancelAll: () => invoke<void>("cancel_all"),
   backendStatus: () => invoke<Status>("backend_status"),
   installTool: (key: string) => invoke<void>("install_tool", { key }),
+  /** Starts every engine once: takes a second or two. */
+  toolVersions: () => invoke<Record<string, string>>("tool_versions"),
   toolDisk: () => invoke<{ key: string; size: number | null; removal: "managed" | "winget" | "brew" | "manual" }[]>("tool_disk"),
   uninstallTool: (key: string) => invoke<string>("uninstall_tool", { key }),
   openPath: (path: string) => invoke<void>("open_path", { path }),
@@ -35,6 +37,8 @@ export const api = {
   compressEstimate: (path: string, format: string, level: number, opts?: Record<string, string>) =>
     invoke<CompressEstimate>("compress_estimate", { path, format, level, opts }),
   editPreview: (path: string) => invoke<EditPreview>("edit_preview", { path }),
+  /** Frees the memory of the picture that was open in the editor. */
+  editClose: () => invoke<void>("edit_close"),
   editRun: (req: EditRequest) => invoke<EditDone>("edit_run", { req }),
   pdfInfo: (path: string) => invoke<PdfInfo>("pdf_info", { path }),
   pdfLangs: () => invoke<string[]>("pdf_langs"),

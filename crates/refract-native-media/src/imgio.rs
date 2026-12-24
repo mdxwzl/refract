@@ -266,6 +266,7 @@ fn save_webp(img: &DynamicImage, out: &Path, opts: &Options) -> Result<()> {
     cfg.lossless = opts.bool_or("lossless", false) as i32;
     cfg.quality = opts.i64_or("quality", 85).clamp(1, 100) as f32;
     cfg.method = 4;
+    cfg.thread_level = 1;
     let enc = webp::Encoder::from_rgba(rgba.as_raw(), w, h);
     let mem = enc.encode_advanced(&cfg).map_err(|e| Error::Other(format!("WebP encoding failed: {e:?}")))?;
     std::fs::write(out, &*mem)?;

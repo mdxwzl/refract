@@ -248,27 +248,26 @@ fn encode_jpeg(img: &DynamicImage, o: &Options, quality: u8, out: &Path) -> Resu
 }
 
 fn encode_png(img: &DynamicImage, o: &Options, out: &Path) -> Result<()> {
-    let img = if o.str("mode") == Some("lossy") {
-        quantize(
-            img,
-            o.i64_or("colors", 256).clamp(2, 256) as u32,
-            o.i64_or("dither", 100).clamp(0, 100) as f32 / 100.0,
-        )?
-    } else {
-        img.clone()
-    };
+    let opts = oxipng::Options::from_preset(o.i64_or("oxipng-level", 2).clamp(0, 6) as u8);
+    if o.str("mode") == Some("lossy") {
+        let colors = o.i64_or("colors", 256).clamp(2, 256) as u32;
+        let dither = o.i64_or("dither", 100).clamp(0, 100) as f32 / 100.0;
+        // handed over as palette and indices: writing full RGBA first would make oxipng search for the palette again
+        let png = quantize(img, colors, dither)?.create_optimized_png(&opts).map_err(Error::other)?;
+        std::fs::write(out, png)?;
+        return Ok(());
+    }
     let plain = out.with_extension("plain.png");
-    imgio::save(img, "png", &plain, &Options::new())?;
+    imgio::save(img.clone(), "png", &plain, &Options::new())?;
     let bytes = std::fs::read(&plain)?;
     let _ = std::fs::remove_file(&plain);
-    let opts = oxipng::Options::from_preset(o.i64_or("oxipng-level", 2).clamp(0, 6) as u8);
     let smaller = oxipng::optimize_from_memory(&bytes, &opts).map_err(Error::other)?;
     std::fs::write(out, if smaller.len() < bytes.len() { smaller } else { bytes })?;
     Ok(())
 }
 
-/// Reduce to at most `colors` colors and return the remapped RGBA image.
-fn quantize(img: &DynamicImage, colors: u32, dither: f32) -> Result<DynamicImage> {
+/// Reduce to at most `colors` colors: an image with a palette.
+fn quantize(img: &DynamicImage, colors: u32, dither: f32) -> Result<oxipng::RawImage> {
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width() as usize, rgba.height() as usize);
     let px: Vec<imagequant::RGBA> = rgba.pixels().map(|p| imagequant::RGBA::new(p[0], p[1], p[2], p[3])).collect();
@@ -279,14 +278,8 @@ fn quantize(img: &DynamicImage, colors: u32, dither: f32) -> Result<DynamicImage
     let mut res = attr.quantize(&mut qi).map_err(Error::other)?;
     res.set_dithering_level(dither).map_err(Error::other)?;
     let (palette, indices) = res.remapped(&mut qi).map_err(Error::other)?;
-    let mut out = Vec::with_capacity(indices.len() * 4);
-    for i in indices {
-        let c = palette[i as usize];
-        out.extend_from_slice(&[c.r, c.g, c.b, c.a]);
-    }
-    image::RgbaImage::from_raw(w as u32, h as u32, out)
-        .map(DynamicImage::ImageRgba8)
-        .ok_or_else(|| Error::other("quantizer returned a malformed buffer"))
+    oxipng::RawImage::new(w as u32, h as u32, oxipng::ColorType::Indexed { palette }, oxipng::BitDepth::Eight, indices)
+        .map_err(Error::other)
 }
 
 /// Pixel budget for estimates; larger images are downscaled and the size scaled back up.

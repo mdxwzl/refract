@@ -5,6 +5,16 @@ the top of its GitHub release. How to keep this file is described in [CLAUDE.md]
 
 ## [Unreleased]
 
+### Changed
+- Refract needs far less CPU: the animated background and logo redraw less often and pause while you use another window.
+- The download page, the tools and the engine list are ready at once instead of after several seconds.
+- Long file lists scroll smoothly.
+- Compressing PNG and writing WebP is faster, using more processor cores.
+- The image editor frees the memory of a picture when you close it.
+
+### Fixed
+- Installing an engine during a conversion no longer blocks the format lists until that conversion is done.
+
 ## [0.4.18] - 2026-12-24
 
 ### Added

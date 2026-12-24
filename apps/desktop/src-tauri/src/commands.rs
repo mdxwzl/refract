@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, RwLock};
 use std::time::Instant;
 
 use base64::Engine as _;
@@ -9,8 +9,8 @@ use refract_core::{ConvertRequest, Error, Format, OptionSpec, Options, default_o
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::AppState;
 use crate::jobs::Pool;
+use crate::{AppState, SharedEngine};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -328,7 +328,7 @@ fn default_concurrency() -> usize {
     std::thread::available_parallelism().map_or(2, std::num::NonZero::get).clamp(1, 6)
 }
 
-fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandle, job: Job, overwrite: bool) {
+fn run_job(engine: &SharedEngine, pool: &Pool, handle: &AppHandle, job: Job, overwrite: bool) {
     let cancel = pool.get(&job.id);
     let fail = |e: Error| {
         let _ = handle.emit("job-error", Failed { id: job.id.clone(), message: e.to_string(), code: e.code().into() });
@@ -378,7 +378,9 @@ fn run_job(engine: &RwLock<refract_core::Engine>, pool: &Pool, handle: &AppHandl
         let _ = handle.emit("job-progress", Progress { id: job.id.clone(), progress: f });
     };
     let _ = handle.emit("job-progress", Progress { id: job.id.clone(), progress: 0.0 });
-    let result = engine.read().unwrap().convert(&req, &progress, &cancel);
+    // a copy of the pointer, not the lock: this can take hours
+    let engine = engine.read().unwrap().clone();
+    let result = engine.convert(&req, &progress, &cancel);
     pool.release(&output);
     pool.forget(&job.id);
     match result {
@@ -507,7 +509,6 @@ pub struct ToolStatus {
     unlocks: &'static str,
     homepage: &'static str,
     path: Option<String>,
-    version: Option<String>,
     can_install: bool,
 }
 
@@ -538,7 +539,6 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
                     name: t.name,
                     unlocks: t.unlocks,
                     homepage: t.homepage,
-                    version: path.as_ref().and_then(|_| tools::version(t.key)),
                     path: path.map(|p| p.to_string_lossy().into_owned()),
                     can_install: refract_external::install::can_install(t.key),
                 }
@@ -552,6 +552,26 @@ pub async fn backend_status(state: State<'_, AppState>) -> CmdResult<Status> {
             whisper_models: refract_external::whisper::installed_models(),
             version: env!("CARGO_PKG_VERSION"),
         }
+    })
+    .await
+    .map_err(join_err)
+}
+
+/// `f` for every tool key at the same time, one thread each: the work is waiting for processes and folders.
+fn for_each_tool<T: Send>(f: impl Fn(&'static str) -> Option<T> + Sync) -> Vec<T> {
+    let f = &f;
+    std::thread::scope(|s| {
+        let threads: Vec<_> = tools::TOOLS.iter().map(|t| s.spawn(move || f(t.key))).collect();
+        threads.into_iter().filter_map(|t| t.join().ok().flatten()).collect()
+    })
+}
+
+/// Versions of the installed tools. Starts every one of them, which takes seconds, so it is not part of
+/// [`backend_status`].
+#[tauri::command]
+pub async fn tool_versions() -> CmdResult<BTreeMap<&'static str, String>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        for_each_tool(|key| Some((key, tools::version(key)?))).into_iter().collect()
     })
     .await
     .map_err(join_err)
@@ -595,7 +615,7 @@ pub fn install_tool(handle: AppHandle, state: State<'_, AppState>, key: String) 
         }
         .map_err(|e| e.to_string());
         if res.is_ok() {
-            engine.write().unwrap().refresh();
+            crate::rebuild_engine(&engine);
         }
         let (ok, message) = match res {
             Ok(m) => (true, m),
@@ -617,15 +637,13 @@ pub struct ToolDisk {
 #[tauri::command]
 pub async fn tool_disk() -> CmdResult<Vec<ToolDisk>> {
     tauri::async_runtime::spawn_blocking(|| {
-        tools::TOOLS
-            .iter()
-            .filter(|t| t.key != "ffprobe" && tools::find(t.key).is_some())
-            .map(|t| ToolDisk {
-                key: t.key.to_string(),
-                size: refract_external::install::tool_size(t.key),
-                removal: refract_external::install::removal(t.key),
+        for_each_tool(|key| {
+            (key != "ffprobe" && tools::find(key).is_some()).then(|| ToolDisk {
+                key: key.to_string(),
+                size: refract_external::install::tool_size(key),
+                removal: refract_external::install::removal(key),
             })
-            .collect()
+        })
     })
     .await
     .map_err(|e| e.to_string())
@@ -637,7 +655,7 @@ pub async fn uninstall_tool(state: State<'_, AppState>, key: String) -> CmdResul
     let engine = state.engine.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let res = refract_external::install::uninstall_tool(&key).map_err(|e| e.to_string());
-        engine.write().unwrap().refresh();
+        crate::rebuild_engine(&engine);
         res
     })
     .await

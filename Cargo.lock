@@ -3229,7 +3229,9 @@ checksum = "caf5d73b959dfbe5d6b5cd3ca8de5265c7bc58297f20560a60a1d2ba6a19991f"
 dependencies = [
  "arrayvec",
  "once_cell",
+ "rayon",
  "rgb",
+ "thread_local",
 ]
 
 [[package]]
@@ -3263,6 +3265,7 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+ "rayon",
 ]
 
 [[package]]
@@ -5006,6 +5009,7 @@ dependencies = [
  "indexmap 2.15.0",
  "libdeflater",
  "log",
+ "rayon",
  "rgb",
  "rustc-hash",
 ]

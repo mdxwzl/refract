@@ -23,13 +23,26 @@ use std::sync::{Arc, RwLock};
 use tauri::{Emitter, WindowEvent};
 
 pub struct AppState {
-    pub engine: Arc<RwLock<Engine>>,
+    pub engine: SharedEngine,
     pub pool: Arc<jobs::Pool>,
 }
 
+/// The engine in use. Hold the lock only to clone the inner `Arc`: installing a tool swaps in a new engine, and
+/// running conversions keep theirs.
+pub type SharedEngine = Arc<RwLock<Arc<Engine>>>;
+
+/// Look for the external tools again, after one was installed or removed.
+pub fn rebuild_engine(engine: &SharedEngine) {
+    refract_core::tools::clear_cache();
+    let fresh = Arc::new(refract_backends::engine());
+    *engine.write().unwrap() = fresh;
+}
+
 pub fn run() {
-    let state =
-        AppState { engine: Arc::new(RwLock::new(refract_backends::engine())), pool: Arc::new(jobs::Pool::default()) };
+    let state = AppState {
+        engine: Arc::new(RwLock::new(Arc::new(refract_backends::engine()))),
+        pool: Arc::new(jobs::Pool::default()),
+    };
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -75,6 +88,7 @@ pub fn run() {
             commands::backend_status,
             commands::install_tool,
             commands::tool_disk,
+            commands::tool_versions,
             commands::uninstall_tool,
             commands::open_path,
             commands::reveal_path,
@@ -90,6 +104,7 @@ pub fn run() {
             explorer::set_explorer_menu,
             commands::thumbnail,
             edit::edit_preview,
+            edit::edit_close,
             edit::edit_run,
             edit::edit_bg_preview,
             edit::edit_ocr,

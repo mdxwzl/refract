@@ -98,8 +98,9 @@
   // installed engines: size on disk and how they can be removed
   let disk = $state<Record<string, { size: number | null; removal: "managed" | "winget" | "brew" | "manual" }>>({});
   $effect(() => {
-    void app.status; // re-measure after installs and removals
+    if (!app.status) return; // re-measure after installs and removals
     api.toolDisk().then((l) => (disk = Object.fromEntries(l.map((d) => [d.key, d])))).catch(() => {});
+    void app.loadToolVersions();
   });
   let confirmRemove = $state<string | null>(null);
   let removing = $state<string | null>(null);
@@ -448,7 +449,7 @@
               <div class="min-w-0 flex-1">
                 <div class="font-medium">{tOr(`tool.name.${tl.key}`, tl.name)}</div>
                 <div class="truncate text-[11px] text-muted" title={tl.path ?? ""}>
-                  {#if tl.path}{tl.version ?? t("welcome.installed")}{#if disk[tl.key]?.size}{" · "}{formatBytes(disk[tl.key].size!)}{/if}
+                  {#if tl.path}{app.toolVersions[tl.key] ?? t("welcome.installed")}{#if disk[tl.key]?.size}{" · "}{formatBytes(disk[tl.key].size!)}{/if}
                   {:else}{tOr(`tools.${tl.key}.unlocks`, tl.unlocks)}{#if ENGINE_SIZE[tl.key] && tl.canInstall}{" · "}{ENGINE_SIZE[tl.key]}{/if}{/if}
                 </div>
               </div>

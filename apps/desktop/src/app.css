@@ -209,6 +209,10 @@ button:disabled {
   scrollbar-color: rgb(128 140 160 / 0.25) transparent;
 }
 
+/* Decorative animations that never end run in steps() of about 15 frames a second (30 for the beam). They are so slow
+   that it looks the same, but on a 240 Hz screen every redraw of the whole window counts: the smooth versions kept
+   one to two CPU cores busy. They pause while the window is hidden or not in use (html.is-idle). */
+
 /* ---- ambient background: dark, a hint of blue, one soft light from the top left, fine grain ---- */
 .ambient {
   position: fixed;
@@ -237,7 +241,7 @@ button:disabled {
   top: -62%;
   background: radial-gradient(closest-side, rgb(var(--acc-rgb) / var(--glow-a)), rgb(var(--acc-rgb) / calc(var(--glow-a) * 0.4)) 50%, transparent);
   filter: blur(24px);
-  animation: sway 18s ease-in-out infinite alternate;
+  animation: sway 36s steps(68) infinite;
 }
 .ambient .g2 {
   width: 70%;
@@ -246,7 +250,7 @@ button:disabled {
   top: -36%;
   background: radial-gradient(closest-side, rgb(var(--light2-rgb) / var(--glow-b)), transparent);
   filter: blur(30px);
-  animation: orbit 24s ease-in-out infinite;
+  animation: orbit 24s steps(120) infinite;
 }
 .ambient::after {
   content: "";
@@ -254,11 +258,25 @@ button:disabled {
   inset: 0;
   background: linear-gradient(to bottom, transparent 45%, rgb(0 0 0 / var(--falloff)));
 }
+/* there and back; the extra stops slow it down at both ends, steps() has no easing of its own */
 @keyframes sway {
-  0% {
+  0%,
+  100% {
     transform: translate(-14%, 0) scale(1);
   }
-  100% {
+  12.5%,
+  87.5% {
+    transform: translate(-10.2%, 0.9%) scale(1.018);
+  }
+  25%,
+  75% {
+    transform: translate(-1%, 3%) scale(1.06);
+  }
+  37.5%,
+  62.5% {
+    transform: translate(8.2%, 5.1%) scale(1.102);
+  }
+  50% {
     transform: translate(12%, 6%) scale(1.12);
   }
 }
@@ -409,16 +427,24 @@ button:disabled {
     box-shadow: inset 0 0 0 1px rgb(var(--acc-rgb) / 0.45);
   }
   .stage .float {
-    animation: float 5s ease-in-out infinite;
+    animation: float 5s steps(38) infinite;
   }
   .stage .beam {
+    position: relative;
     width: 160px;
     height: 2px;
     border-radius: 2px;
-    background: linear-gradient(90deg, transparent, var(--sp1), var(--sp2), var(--sp3), transparent);
-    background-size: 200% 100%;
+    overflow: hidden;
     opacity: 0.8;
-    animation: beam 3.2s linear infinite;
+  }
+  /* the light moves as a layer of its own: animating background-position repaints it for every frame */
+  .stage .beam::before {
+    content: "";
+    position: absolute;
+    inset: 0 -400% 0 0;
+    background: linear-gradient(90deg, transparent, var(--sp1), var(--sp2), var(--sp3), transparent) 0 0 / 40% 100%;
+    will-change: transform;
+    animation: beam 3.2s steps(96) infinite;
   }
   .strip-beam {
     position: absolute;
@@ -1108,12 +1134,10 @@ button:disabled {
     transform: translateY(-4px);
   }
 }
+/* one length of the gradient (two beam widths) */
 @keyframes beam {
   from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
+    transform: translateX(-40%);
   }
 }
 @keyframes check-pop {
@@ -1613,16 +1637,16 @@ button:disabled {
 .sidebar:hover .brand-line {
   opacity: 0.6;
 }
+/* Logo.svelte plays the sheen now and then */
 .logo-sheen {
   transform: translateX(-30px) skewX(-18deg);
-  animation: sheen 9s cubic-bezier(0.4, 0, 0.2, 1) 2s infinite;
 }
 .brand:hover .logo-sheen {
   animation: sheen 1.1s cubic-bezier(0.4, 0, 0.2, 1);
 }
 @keyframes sheen {
-  0% { transform: translateX(-30px) skewX(-18deg); }
-  14%, 100% { transform: translateX(34px) skewX(-18deg); }
+  from { transform: translateX(-30px) skewX(-18deg); }
+  to { transform: translateX(34px) skewX(-18deg); }
 }
 .logo-fan {
   opacity: 0;
@@ -1631,10 +1655,9 @@ button:disabled {
 .brand:hover .logo-fan {
   opacity: 1;
 }
-html.is-hidden .logo-sheen,
-html.is-hidden .ambient .g1,
-html.is-hidden .stage .float,
-html.is-hidden .stage .beam {
+html.is-idle .ambient i,
+html.is-idle .stage .float,
+html.is-idle .stage .beam::before {
   animation-play-state: paused;
 }
 
@@ -1643,11 +1666,15 @@ html.is-hidden .stage .beam {
   background: none;
   padding-left: 22px;
   gap: 4px;
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px);
   mask-image: linear-gradient(90deg, transparent, #000 20px);
   transition: opacity 160ms;
+}
+/* only while the actions are shown: a blur on every row made long lists scroll at a quarter of the speed */
+.item:hover .row-actions,
+.item:focus-within .row-actions {
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
 }
 .row-act {
   transition:
@@ -1662,7 +1689,9 @@ html.is-hidden .stage .beam {
   flex-shrink: 0;
 }
 @container queue (min-width: 700px) {
-  .row-actions {
+  .row-actions,
+  .item:hover .row-actions,
+  .item:focus-within .row-actions {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     -webkit-mask-image: none;

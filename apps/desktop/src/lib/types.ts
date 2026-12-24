@@ -57,7 +57,6 @@ export interface ToolStatus {
   unlocks: string;
   homepage: string;
   path: string | null;
-  version: string | null;
   canInstall: boolean;
 }
 export interface BackendStatus {

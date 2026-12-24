@@ -11,8 +11,8 @@ refract-native-media.workspace = true
 refract-external.workspace = true
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 serde.workspace = true
-oxipng = { version = "10.2.1", default-features = false }
-imagequant = { version = "4.4.1", default-features = false }
+oxipng = { version = "10.2.1", default-features = false, features = ["parallel"] }
+imagequant = { version = "4.4.1", default-features = false, features = ["threads"] }
 jpeg-encoder = "0.6"
 webp = "0.3"
 

@@ -32,9 +32,9 @@ pub async fn edit_preview(path: String) -> CmdResult<EditPreview> {
     tauri::async_runtime::spawn_blocking(move || {
         let p = Path::new(&path);
         let bytes = std::fs::metadata(p).map_err(|e| e.to_string())?.len();
-        let img = edit::open(p).map_err(|e| e.to_string())?;
+        let img = decoded(&path)?;
         let (width, height) = (img.width(), img.height());
-        let small = if width > 1000 || height > 800 { img.thumbnail(1000, 800) } else { img };
+        let small = if width > 1000 || height > 800 { img.thumbnail(1000, 800) } else { (*img).clone() };
         let mut buf = std::io::Cursor::new(Vec::new());
         let (mime, small) =
             if small.color().has_alpha() { ("png", small) } else { ("jpeg", DynamicImage::ImageRgb8(small.to_rgb8())) };
@@ -161,12 +161,11 @@ impl EditRequest {
 
 /// The picture with every pending edit applied.
 fn render(req: &EditRequest, edits: &Edits) -> Result<DynamicImage, String> {
-    let Some(bg) = &req.remove_bg else {
-        let img = edit::open(Path::new(&req.input)).map_err(|e| e.to_string())?;
-        return edit::apply(img, edits).map_err(|e| e.to_string());
-    };
-    // the background step runs on the whole picture, as the preview did: reuse its decode and mask
     let src = decoded(&req.input)?;
+    let Some(bg) = &req.remove_bg else {
+        return edit::apply((*src).clone(), edits).map_err(|e| e.to_string());
+    };
+    // the background step runs on the whole picture, as the preview did: reuse its mask
     let (mask, feather) = cut_mask(&req.input, &src, bg.feather.max(0.0), &bg.strokes)?;
     let edits = Edits { remove_bg: edits.remove_bg.map(|b| BgOptions { feather, ..b }), ..edits.clone() };
     edit::apply_with_mask((*src).clone(), &edits, Some(&mask)).map_err(|e| e.to_string())
@@ -247,7 +246,8 @@ pub async fn edit_run(state: State<'_, AppState>, req: EditRequest) -> CmdResult
     .map_err(|e| e.to_string())?
 }
 
-/// The last decoded source image, so dragging the feather slider does not decode the file again.
+/// The last decoded source image, so that the preview, the background removal and the feather slider do not decode the
+/// file again. A large photo takes a few hundred MB, so [`edit_close`] lets go of it.
 type Decoded = Option<(String, std::time::SystemTime, Arc<DynamicImage>)>;
 static DECODED: Mutex<Decoded> = Mutex::new(None);
 
@@ -263,6 +263,13 @@ fn decoded(path: &str) -> Result<Arc<DynamicImage>, String> {
     let img = Arc::new(edit::open(Path::new(path)).map_err(|e| e.to_string())?);
     *slot = Some((path.to_string(), mtime, img.clone()));
     Ok(img)
+}
+
+/// The picture was closed in the editor: free the memory it needs.
+#[tauri::command]
+pub async fn edit_close() {
+    *DECODED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *TOUCHED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// The background mask of the last picture cut out (path, modified time): the preview runs the model once and
@@ -361,15 +368,16 @@ pub async fn edit_bg_preview(
         }
         // Geometry first at full size (cheap; crop coordinates are in full-size pixels), then shrink.
         let geo = if edits.is_empty() {
-            (*src).clone()
+            src.clone()
         } else {
-            edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?
+            Arc::new(edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?)
         };
         let small = if geo.width().max(geo.height()) > BG_PREVIEW_SIDE {
             geo.thumbnail(BG_PREVIEW_SIDE, BG_PREVIEW_SIDE)
         } else {
-            geo
+            (*geo).clone()
         };
+        drop(geo);
         if token.is_cancelled() {
             return Err(superseded());
         }
@@ -421,9 +429,9 @@ pub async fn edit_ocr(path: String, edits: Option<EditsBeforeBg>) -> CmdResult<S
         };
         let src = decoded(&path)?;
         let img = if edits.is_empty() {
-            (*src).clone()
+            src
         } else {
-            edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?
+            Arc::new(edit::apply((*src).clone(), &edits).map_err(|e| e.to_string())?)
         };
         crate::ocr::recognize(&img)
     })
